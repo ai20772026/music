@@ -494,7 +494,8 @@ struct AggregatePageView: View {
         case .radars:
             ForEach(home?.radars ?? []) { radar in
                 NavigationLink(value: Destination.radarPlaylist(radar.id)) {
-                    CoverCardBody(coverURL: radar.coverURL, title: radar.title, subtitle: radar.subtitle)
+                    CoverCardBody(coverURL: radar.coverURL?.resizedImageURL(384),
+                                  title: radar.title, subtitle: radar.subtitle)
                 }
                 .buttonStyle(.cardPress)
             }
