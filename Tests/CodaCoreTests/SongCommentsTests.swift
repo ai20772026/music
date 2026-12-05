@@ -50,6 +50,15 @@ struct SongCommentsTests {
         #expect(page.items(for: .hot).isEmpty)
     }
 
+    @Test func preservesExternalCommentID() throws {
+        let data = Data("""
+        {"comments":[{"commentId":99,"externalID":"remote-99"}]}
+        """.utf8)
+        let page = try JSONDecoder().decode(SongCommentsPage.self, from: data)
+        let comment = try #require(page.comments.first)
+        #expect(comment.externalID == "remote-99")
+    }
+
     @Test func paginatesWithoutDuplicatingOverlappingRows() async throws {
         var offsets: [Int] = []
         let first = try commentsPage(ids: [1, 2], more: true)
