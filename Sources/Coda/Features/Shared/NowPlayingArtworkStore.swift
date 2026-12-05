@@ -1,4 +1,5 @@
 import Combine
+import OSLog
 import SwiftUI
 
 /// Shares the current track artwork and palette between app surfaces.
@@ -9,18 +10,27 @@ final class NowPlayingArtworkStore: ObservableObject {
     @Published private(set) var colors: ArtworkColors = .fallback
     @Published private(set) var artwork: PlatformImage?
     @Published private(set) var trackID: Int?
+    @Published private(set) var animatedArtworkURL: URL?
 
     private struct Request: Equatable {
         let trackID: Int
-        let artworkURL: String
-        let imageURL: URL
+        let artworkURL: String?
+        let imageURL: URL?
+        let artist: String?
+        let album: String?
+        let title: String?
     }
 
     private let imageLoader: ImageLoader
+    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Coda", category: "AnimatedArtwork")
     private var request: Request?
     private var loadTask: Task<Void, Never>?
+    private var animatedArtworkTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     private var artworkURL: String?
+    private var artist: String?
+    private var album: String?
+    private var title: String?
     private var artworkIsNeeded = false
 
     init(
@@ -31,24 +41,54 @@ final class NowPlayingArtworkStore: ObservableObject {
     ) {
         self.imageLoader = imageLoader
 
-        guard let player else { return }
-        player.$currentTrack
-            .sink { [weak self] track in
-                self?.update(trackID: track?.id, artworkURL: track?.album.picUrl)
+        if let player {
+            player.$currentTrack
+                .sink { [weak self] track in
+                    self?.update(
+                        trackID: track?.id,
+                        artworkURL: track?.album.picUrl,
+                        artist: track?.artistNames,
+                        album: track?.album.name,
+                        title: track?.name
+                    )
+                }
+                .store(in: &cancellables)
+        }
+
+        #if os(iOS)
+        SettingsManager.shared.$animatedArtworkEnabled
+            .dropFirst()
+            .sink { [weak self] isEnabled in
+                self?.animatedArtworkSettingChanged(isEnabled)
             }
             .store(in: &cancellables)
+        #endif
     }
 
     convenience init() {
         self.init(player: PlayerService.shared)
     }
 
-    func update(trackID: Int?, artworkURL: String?) {
-        guard self.trackID != trackID || self.artworkURL != artworkURL else { return }
+    func update(
+        trackID: Int?,
+        artworkURL: String?,
+        artist: String? = nil,
+        album: String? = nil,
+        title: String? = nil
+    ) {
+        guard self.trackID != trackID
+                || self.artworkURL != artworkURL
+                || self.artist != artist
+                || self.album != album
+                || self.title != title else { return }
 
         cancelArtworkLoad()
         self.trackID = trackID
         self.artworkURL = artworkURL
+        self.artist = artist
+        self.album = album
+        self.title = title
+        animatedArtworkURL = nil
         // Keep the visible artwork and tint until its replacement is ready.
         // Clearing a stopped queue still releases the previous track's assets.
         if trackID == nil {
@@ -69,47 +109,91 @@ final class NowPlayingArtworkStore: ObservableObject {
             cancelArtworkLoad()
             artwork = nil
             colors = .fallback
+            animatedArtworkURL = nil
         }
     }
 
     private func loadArtworkForCurrentTrack() {
-        guard artworkIsNeeded else { return }
-
-        guard let trackID,
-              let artworkURL,
-              let imageURL = artworkURL.resizedImageURL(1536) else {
-            return
-        }
+        guard artworkIsNeeded, let trackID else { return }
 
         let request = Request(
             trackID: trackID,
             artworkURL: artworkURL,
-            imageURL: imageURL
+            imageURL: artworkURL?.resizedImageURL(1536),
+            artist: artist,
+            album: album,
+            title: title
         )
         self.request = request
-        let imageLoader = imageLoader
-        loadTask = Task { [weak self] in
-            let image = await imageLoader(request.imageURL) { [weak self] preview in
-                guard !Task.isCancelled, let self, self.request == request else { return }
-                self.artwork = preview
-                self.colors = ArtworkPalette.extract(from: preview, cacheKey: request.artworkURL)
-            }
-            guard !Task.isCancelled,
-                  let self,
-                  self.request == request else {
-                return
-            }
 
-            self.loadTask = nil
-            guard let image else { return }
-            self.artwork = image
-            self.colors = ArtworkPalette.extract(from: image, cacheKey: request.artworkURL)
+        if let imageURL = request.imageURL {
+            let imageLoader = imageLoader
+            loadTask = Task { [weak self] in
+                let image = await imageLoader(imageURL) { [weak self] preview in
+                    guard !Task.isCancelled, let self, self.request == request else { return }
+                    self.artwork = preview
+                    self.colors = ArtworkPalette.extract(from: preview, cacheKey: request.artworkURL ?? imageURL.absoluteString)
+                }
+                guard !Task.isCancelled,
+                      let self,
+                      self.request == request else {
+                    return
+                }
+
+                self.loadTask = nil
+                guard let image else { return }
+                self.artwork = image
+                self.colors = ArtworkPalette.extract(from: image, cacheKey: request.artworkURL ?? imageURL.absoluteString)
+            }
         }
+
+        #if os(iOS)
+        loadAnimatedArtwork(for: request)
+        #endif
     }
 
     private func cancelArtworkLoad() {
         loadTask?.cancel()
         loadTask = nil
+        animatedArtworkTask?.cancel()
+        animatedArtworkTask = nil
         request = nil
     }
+
+    #if os(iOS)
+    private func animatedArtworkSettingChanged(_ isEnabled: Bool) {
+        animatedArtworkTask?.cancel()
+        animatedArtworkTask = nil
+        animatedArtworkURL = nil
+        guard isEnabled, artworkIsNeeded, let request else { return }
+        loadAnimatedArtwork(for: request)
+    }
+
+    private func loadAnimatedArtwork(for request: Request) {
+        guard SettingsManager.shared.animatedArtworkEnabled,
+              let artist = request.artist?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !artist.isEmpty,
+              let album = request.album?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !album.isEmpty else { return }
+
+        animatedArtworkTask = Task { [weak self] in
+            do {
+                let result = try await AnimatedArtworkAPI.shared.search(
+                    artist: artist,
+                    album: album,
+                    title: request.title
+                )
+                guard !Task.isCancelled, let self, self.request == request else { return }
+                self.animatedArtworkURL = result?.preferredURL
+                self.animatedArtworkTask = nil
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, let self, self.request == request else { return }
+                self.animatedArtworkTask = nil
+                self.logger.error("Animated artwork lookup failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+    #endif
 }

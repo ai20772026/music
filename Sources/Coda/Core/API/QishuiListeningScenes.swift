@@ -8,7 +8,7 @@ struct QishuiListeningScene: Identifiable, Codable, Hashable {
 
     var id: String { mode }
 
-    static let defaultRecommendation = Self(title: String(localized: "默认推荐"), mode: "default", sceneID: nil)
+    static let defaultRecommendation = Self(title: String(localized: "默认模式"), mode: "default", sceneID: nil)
 
     static let preferences = [
         defaultRecommendation,

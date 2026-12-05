@@ -269,6 +269,7 @@ struct MusicLibraryHeaderLayout<Eyebrow: View, Metadata: View, Actions: View>: V
     let title: String
     let icon: String?
     let coverURL: String?
+    var animatedArtworkURL: URL? = nil
     var description: String? = nil
     var circularCover = false
     var isLoading = false
@@ -404,6 +405,11 @@ struct MusicLibraryHeaderLayout<Eyebrow: View, Metadata: View, Actions: View>: V
         }
         .frame(width: artworkSize, height: artworkSize)
         .overlay {
+            #if os(iOS)
+            if let animatedArtworkURL {
+                AnimatedArtworkVideo(url: animatedArtworkURL)
+            }
+            #endif
             if let icon {
                 Color.black.opacity(0.18)
                 Image(systemName: icon)

@@ -30,7 +30,7 @@ enum HomeDiscoverySlot: String, CaseIterable {
         case .radios: return String(localized: "电台")
         case .forYou: return String(localized: "专属好歌")
         case .hiddenGems: return String(localized: "小众宝藏")
-        case .personalPlaylists: return String(localized: "个性化歌单")
+        case .personalPlaylists: return String(localized: "心流智能推荐")
         case .encounterSongs: return String(localized: "偶遇心动单曲")
         case .treasurePlaylists: return String(localized: "宝藏歌单库")
         case .similarSongs: return String(localized: "心动收藏相似推荐")

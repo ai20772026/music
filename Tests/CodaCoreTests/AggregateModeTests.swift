@@ -50,30 +50,6 @@ import Testing
         #expect(QishuiSceneCache.load(userID: "b", defaults: defaults).isEmpty)
     }
 
-    @MainActor @Test func featuredCardsStillLoadingKeepTheirPlace() {
-        let home = AggregateProviderHome(provider: .netease, userID: "featured-slots")
-        #expect(home.awaitsDaily)
-        #expect(home.awaitsRadars)
-        #expect(home.awaitsFeaturedPlaylists)
-        let qishui = AggregateProviderHome(provider: .qishui, userID: "featured-slots")
-        #expect(!qishui.awaitsRadars)
-        #expect(!qishui.awaitsFeaturedPlaylists)
-        #expect(qishui.isLoadingScenes)
-    }
-
-    @Test func homeModulesCoverEachPlatformsSlots() {
-        for provider in MusicProvider.allCases {
-            let modules = provider.homeModules
-            #expect(Set(modules).count == modules.count)
-            let slots = modules.compactMap { module -> HomeDiscoverySlot? in
-                if case .discovery(let slot) = module { return slot } else { return nil }
-            }
-            // QQ's trending repeats its 「猜你喜欢」 card.
-            let expected = provider.homeDiscoverySlots.filter { !(provider == .qq && $0 == .trending) }
-            #expect(Set(slots) == Set(expected))
-        }
-    }
-
     @MainActor @Test func identifiersFindTheirPlatform() async throws {
         let api = PlatformMusicAPI.shared
         let song = ProviderSong(id: 1, name: "a", artists: "b", album: "c", coverURL: nil, duration: 1,
@@ -95,12 +71,6 @@ import Testing
         }
         #expect(AggregateHomeModel.artists(in: tracks) == "甲、乙、丙")
         #expect(AggregateHomeModel.artists(in: tracks, limit: 2).hasPrefix("甲、乙"))
-    }
-
-    @Test func modulesMostlyCoveredByAnEarlierOneAreRepeats() {
-        #expect(AggregateProviderHome.repeats([1, 2, 3, 4], of: [[1, 2, 9]]))
-        #expect(!AggregateProviderHome.repeats([1, 2, 3, 4], of: [[1, 8, 9]]))
-        #expect(!AggregateProviderHome.repeats([], of: [[1]]))
     }
 
     @MainActor @Test func chartsOfEveryPlatformTakeTurnsAndSurviveAFailure() async throws {

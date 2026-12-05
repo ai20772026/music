@@ -8,6 +8,7 @@ struct PlaylistHeader<Actions: View>: View {
     var phoneLayout = PhonePageLayout()
     private var usesWideDetailHeader: Bool { !phoneLayout.isEnabled }
     let artworkURL: String?
+    var animatedArtworkURL: URL? = nil
     let title: String
     let subtitle: String
     let avatarURL: String?
@@ -21,7 +22,8 @@ struct PlaylistHeader<Actions: View>: View {
     var body: some View {
         Group {
             if usesWideDetailHeader {
-                IPadDetailHeader(artworkURL: artworkURL, title: title,
+                IPadDetailHeader(artworkURL: artworkURL, animatedArtworkURL: animatedArtworkURL,
+                                     title: title,
                                      subtitle: subtitle, avatarURL: avatarURL,
                                      metadataText: metadataText, searchText: $filter,
                                      searchFocused: $searchFocused, searchPlaceholder: searchPlaceholder,
@@ -36,7 +38,8 @@ struct PlaylistHeader<Actions: View>: View {
                     .padding(.horizontal, phoneLayout.contentInset)
                     .padding(.top, Theme.Spacing.small)
 
-                    PlaylistDetailHero(artworkURL: artworkURL, title: title,
+                    PlaylistDetailHero(artworkURL: artworkURL, animatedArtworkURL: animatedArtworkURL,
+                                           title: title,
                                            subtitle: subtitle, avatarURL: avatarURL,
                                            metadataText: metadataText, isLoading: isLoading,
                                            bottomPadding: 0, actions: actions)
@@ -78,6 +81,7 @@ struct PlaylistDetailHero<Actions: View>: View {
     var phoneLayout = PhonePageLayout()
     private var usesWideDetailHeader: Bool { !phoneLayout.isEnabled }
     let artworkURL: String?
+    var animatedArtworkURL: URL? = nil
     let title: String
     let subtitle: String
     let avatarURL: String?
@@ -95,7 +99,8 @@ struct PlaylistDetailHero<Actions: View>: View {
 
     var body: some View {
         if usesWideDetailHeader {
-            IPadDetailHeader(artworkURL: artworkURL, title: title,
+            IPadDetailHeader(artworkURL: artworkURL, animatedArtworkURL: animatedArtworkURL,
+                                 title: title,
                                  subtitle: subtitle, avatarURL: avatarURL,
                                  metadataText: metadataText, circularArtwork: circularArtwork,
                                  showsAvatar: showsAvatar, isLoading: isLoading, actions: actions)
@@ -190,6 +195,13 @@ struct PlaylistDetailHero<Actions: View>: View {
                 SkeletonView(cornerRadius: circularArtwork ? size / 2 : 12)
             } else {
                 CachedAsyncImage(url: artworkURL?.resizedImageURL(1536), animated: false)
+                    .overlay {
+                        #if os(iOS)
+                        if let animatedArtworkURL {
+                            AnimatedArtworkVideo(url: animatedArtworkURL)
+                        }
+                        #endif
+                    }
             }
         }
             .frame(width: size, height: size)
@@ -202,6 +214,7 @@ struct PlaylistDetailHero<Actions: View>: View {
 /// content and actions; search placement and bottom alignment live here.
 private struct IPadDetailHeader<Actions: View>: View {
     let artworkURL: String?
+    var animatedArtworkURL: URL? = nil
     let title: String
     let subtitle: String
     let avatarURL: String?
@@ -216,6 +229,7 @@ private struct IPadDetailHeader<Actions: View>: View {
 
     var body: some View {
         MusicLibraryHeaderLayout(title: title, icon: nil, coverURL: artworkURL,
+                                 animatedArtworkURL: animatedArtworkURL,
                                  circularCover: circularArtwork, isLoading: isLoading, usesPlaylistActions: true,
                                  searchText: searchText, searchFocused: searchFocused,
                                  searchPlaceholder: searchPlaceholder) {

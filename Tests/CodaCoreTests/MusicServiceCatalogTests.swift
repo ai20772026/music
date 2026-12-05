@@ -24,6 +24,8 @@ struct MusicServiceCatalogTests {
             #expect(!MusicProvider.qq.supports(feature))
         }
         #expect(MusicProvider.qq.dailySongsTitle == "每日 30 首")
+        #expect(MusicProvider.kugou.dailySongsTitle == "每日 30 首")
+        #expect(QishuiListeningScene.defaultRecommendation.title == "默认模式")
         #expect(ExploreCategory.all(of: [.qq]).map(\.title) == ["推荐歌单"])
         #expect(ExploreCategory.all(of: [.kugou]).map(\.title) == ["推荐歌单", "热门歌单", "最新", "热藏", "飙升"])
     }

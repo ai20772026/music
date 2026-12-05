@@ -85,29 +85,9 @@ enum MusicServiceCatalog {
     ]
 }
 
-/// A module one platform puts on the home page.
-enum HomeModule: Hashable {
-    case discovery(HomeDiscoverySlot)
-    case scenes, albums, artists
-
-    var id: String {
-        switch self {
-        case .discovery(let slot): return "discovery:\(slot.rawValue)"
-        case .scenes: return "scenes"
-        case .albums: return "albums"
-        case .artists: return "artists"
-        }
-    }
-}
-
 extension MusicProvider {
     func supports(_ feature: MusicServiceFeature) -> Bool {
         MusicServiceCatalog.mappings[feature]?.endpoint(for: self) != nil
-    }
-    /// What each platform puts on the home page. A module without content is
-    /// left out, and so are all modules of a disabled platform.
-    var homeModules: [HomeModule] {
-        homeDiscoverySlots.map { .discovery($0) }
     }
     var homeDiscoverySlots: [HomeDiscoverySlot] {
         if self == .qishui { return [.radios] }
@@ -116,6 +96,8 @@ extension MusicProvider {
         if self == .kugou { return [.playlists, .trending, .forYou, .newSongs, .hiddenGems] }
         return supports(.regionalSongs) ? [.playlists, .trending, .regional] : [.playlists, .trending]
     }
-    var dailySongsTitle: String { self == .qq ? String(localized: "每日 30 首") : String(localized: "每日推荐") }
+    var dailySongsTitle: String {
+        [.qq, .kugou].contains(self) ? String(localized: "每日 30 首") : String(localized: "每日推荐")
+    }
     var playlistSectionTitle: String { self == .netease ? String(localized: "创建的歌单") : String(localized: "我的歌单") }
 }

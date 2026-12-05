@@ -9,6 +9,7 @@ struct NowPlayingPortraitArtwork: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let image: PlatformImage?
+    let animatedArtworkURL: URL?
     let isArtworkPage: Bool
     let isPlaying: Bool
 
@@ -28,6 +29,9 @@ struct NowPlayingPortraitArtwork: View {
                 Image(platformImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
+            }
+            if let animatedArtworkURL {
+                AnimatedArtworkVideo(url: animatedArtworkURL, isPlaying: isArtworkPage && isPlaying)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

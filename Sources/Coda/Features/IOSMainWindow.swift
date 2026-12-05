@@ -916,9 +916,9 @@ public struct IOSMainWindow: View {
             .animation(.spring(duration: 0.35), value: player.hasCurrentTrack)
     }
 
-    /// The player loads its own artwork; the shared copy serves the ambient background.
+    /// Share artwork while either the ambient background or the now-playing page needs it.
     private var needsSharedArtwork: Bool {
-        settings.showMainWindowAmbientBackground
+        settings.showMainWindowAmbientBackground || (player.showNowPlaying && settings.animatedArtworkEnabled)
     }
 
     @ViewBuilder

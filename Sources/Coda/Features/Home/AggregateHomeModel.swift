@@ -16,15 +16,11 @@ final class AggregateProviderHome: ObservableObject, Identifiable {
     @Published private(set) var daily: [Track] = []
     @Published private(set) var radars: [NeteaseAPI.RadarPlaylist] = []
     @Published private(set) var isLoadingDaily = false
-    /// Parts of the featured row that have answered once, successfully or not.
-    @Published private(set) var settledParts: Set<FeaturedPart> = []
-    enum FeaturedPart { case daily, radars }
+    @Published private(set) var isLoadingRadars = false
     @Published private(set) var dailyError: String?
+    @Published private(set) var radarError: String?
     private let dailyGate = PanelRefreshGate()
     private let radarGate = PanelRefreshGate()
-    @Published private(set) var albums: [AlbumSummary] = []
-    @Published private(set) var artists: [ArtistSummary] = []
-    private let catalogGate = PanelRefreshGate()
     @Published private(set) var scenes: [QishuiListeningScene] = []
     /// Until the first answer, successful or not. The last known modes show meanwhile.
     @Published private(set) var isLoadingScenes: Bool
@@ -53,13 +49,6 @@ final class AggregateProviderHome: ObservableObject, Identifiable {
         return items.filter { !PlatformMusicAPI.shared.isBodianDaily($0.id) }
     }
 
-    /// The platform's playlist shelves, personal ones first.
-    var featuredPlaylists: [PlaylistSummary] { featuredSlots.flatMap(playlists) }
-
-    private var featuredSlots: [HomeDiscoverySlot] {
-        provider.homeDiscoverySlots.filter { !$0.showsSongRows && $0 != .radios }
-    }
-
     /// Not cancelled by the page that asked for it: a page that restarts its load
     /// while the accounts settle would otherwise drop requests already under way,
     /// and the gates would turn the second attempt away.
@@ -68,35 +57,28 @@ final class AggregateProviderHome: ObservableObject, Identifiable {
         await MusicProviderContext.scope(provider) {
             await Task {
                 async let songs: Void = loadDaily(force: force)
-                async let shelves: Void = discovery.load(loggedIn: isSignedIn, force: force)
+                async let shelves: Void = loadDiscovery(force: force)
                 async let similar: Void = loadSuggestions(force: force)
                 async let radar: Void = loadRadars(force: force)
-                async let catalog: Void = loadCatalog(force: force)
                 async let modes: Void = loadScenes(force: force)
-                _ = await (songs, shelves, similar, radar, catalog, modes)
+                _ = await (songs, shelves, similar, radar, modes)
             }.value
         }
     }
 
-    var awaitsDaily: Bool {
-        isSignedIn && provider.supports(.dailySongs) && daily.isEmpty && !settledParts.contains(.daily)
-    }
-    var awaitsRadars: Bool {
-        isSignedIn && provider.supports(.radarPlaylists) && radars.isEmpty && !settledParts.contains(.radars)
-    }
-    /// Whether playlists for the featured row may still arrive.
-    var awaitsFeaturedPlaylists: Bool {
-        featuredSlots.contains { discovery.contents[$0] == nil && discovery.loadingSlots.contains($0) }
+    private func loadDiscovery(force: Bool) async {
+        guard provider == .kugou || provider == .bodian else { return }
+        await discovery.load(loggedIn: isSignedIn, force: force)
     }
 
     private func loadDaily(force: Bool) async {
-        guard isSignedIn, provider.supports(.dailySongs) else { return }
+        guard provider != .bodian, isSignedIn, provider.supports(.dailySongs) else { return }
         let key = "\(MusicProviderContext.shared.authenticationKey ?? ""):\(SidebarResources.dailyPeriod())"
         guard let ticket = dailyGate.begin(key: key, lifetime: 1800, force: force) else { return }
         isLoadingDaily = true
         var success = false
         defer {
-            if dailyGate.isCurrent(ticket) { isLoadingDaily = false; settledParts.insert(.daily) }
+            if dailyGate.isCurrent(ticket) { isLoadingDaily = false }
             dailyGate.finish(ticket, success: success)
         }
         do {
@@ -109,22 +91,6 @@ final class AggregateProviderHome: ObservableObject, Identifiable {
             guard dailyGate.accepts(ticket) else { return }
             dailyError = error.localizedDescription
         }
-    }
-
-    private func loadCatalog(force: Bool) async {
-        guard provider.supports(.newAlbums) || provider.supports(.topArtists),
-              let ticket = catalogGate.begin(key: MusicProviderContext.shared.authenticationKey ?? "", lifetime: 1800, force: force) else { return }
-        var success = false
-        defer { catalogGate.finish(ticket, success: success) }
-        let provider = provider
-        async let newAlbums = provider.supports(.newAlbums) ? try? await NeteaseAPI.newAlbums(limit: 30) : []
-        async let topArtists = provider.supports(.topArtists) ? try? await NeteaseAPI.topArtists(limit: 60) : []
-        let (freshAlbums, freshArtists) = await (newAlbums, topArtists)
-        guard catalogGate.accepts(ticket) else { return }
-        // A failed half keeps its previous content and is asked again next time.
-        if let freshAlbums { albums = freshAlbums }
-        if let freshArtists { artists = freshArtists }
-        success = freshAlbums != nil && freshArtists != nil
     }
 
     private func loadScenes(force: Bool) async {
@@ -148,47 +114,25 @@ final class AggregateProviderHome: ObservableObject, Identifiable {
         daily.replaceRecommendation(rejected, with: replacement)
     }
 
-    /// Song modules the featured row does not already cover.
-    var songSlots: [HomeDiscoverySlot] {
-        var shown = [Set(daily.map(\.id))]
-        return provider.homeDiscoverySlots.filter { slot in
-            guard slot.showsSongRows else { return false }
-            // QQ fills this module from the same feed as its 「猜你喜欢」 card.
-            if provider == .qq, slot == .trending { return false }
-            guard case .songs(let tracks) = discovery.contents[slot] else { return true }
-            let ids = Set(tracks.map(\.id))
-            guard !Self.repeats(ids, of: shown) else { return false }
-            shown.append(ids)
-            return true
-        }
-    }
-
-    /// Whether at least half of a module was already offered by one before it.
-    nonisolated static func repeats(_ ids: Set<Int>, of shown: [Set<Int>]) -> Bool {
-        !ids.isEmpty && shown.contains { $0.intersection(ids).count * 2 >= ids.count }
-    }
-
-    /// Playlist shelves without the cards in the featured row or an earlier shelf.
-    func playlistShelves(excluding featured: Set<Int>) -> [(slot: HomeDiscoverySlot, playlists: [PlaylistSummary])] {
-        var seen = featured
-        return provider.homeDiscoverySlots.compactMap { slot in
-            guard !slot.showsSongRows else { return nil }
-            let fresh = playlists(in: slot).filter { seen.insert($0.id).inserted }
-            return fresh.isEmpty ? nil : (slot, fresh)
-        }
-    }
-
     private func loadRadars(force: Bool) async {
         guard isSignedIn, provider.supports(.radarPlaylists),
               let ticket = radarGate.begin(key: MusicProviderContext.shared.authenticationKey ?? "", lifetime: 900, force: force) else { return }
+        isLoadingRadars = true
         var success = false
         defer {
-            if radarGate.isCurrent(ticket) { settledParts.insert(.radars) }
+            if radarGate.isCurrent(ticket) { isLoadingRadars = false }
             radarGate.finish(ticket, success: success)
         }
-        guard let fresh = try? await NeteaseAPI.radarPlaylists(), radarGate.accepts(ticket) else { return }
-        radars = fresh
-        success = true
+        do {
+            let fresh = try await NeteaseAPI.radarPlaylists()
+            guard radarGate.accepts(ticket) else { return }
+            radars = fresh
+            radarError = nil
+            success = true
+        } catch {
+            guard radarGate.accepts(ticket) else { return }
+            radarError = error.localizedDescription
+        }
     }
 
     func loadSuggestions(force: Bool) async {
@@ -210,6 +154,8 @@ enum AggregateFeatureAction: Hashable {
     case fm(MusicProvider)
     case qqScene
     case qishuiScene(QishuiListeningScene)
+    case heartbeat
+    case similarArtists
 }
 
 struct AggregateFeature: Identifiable {
@@ -229,21 +175,6 @@ struct AggregateFeature: Identifiable {
         default: return nil
         }
     }
-}
-
-/// A place in the featured row: its card, or where one is about to arrive.
-enum AggregateFeatureSlot: Identifiable {
-    case card(AggregateFeature)
-    case placeholder(id: String)
-
-    var id: String {
-        switch self {
-        case .card(let feature): return feature.id
-        case .placeholder(let id): return "placeholder:" + id
-        }
-    }
-
-    var feature: AggregateFeature? { if case .card(let feature) = self { return feature } else { return nil } }
 }
 
 @MainActor
@@ -283,19 +214,18 @@ final class AggregateHomeModel: ObservableObject {
         }
     }
 
-    /// Cards take turns by platform, so every platform appears near the start of the row.
-    /// Cards still loading keep their place, so nothing moves as they arrive.
-    var featureSlots: [AggregateFeatureSlot] {
-        let groups = homes.map(featureSlots)
+    /// Interleave dynamic cards so each platform appears near the start of the row.
+    var featureCards: [AggregateFeature] {
+        let groups = homes.map(features)
         return (0..<(groups.map(\.count).max() ?? 0)).flatMap { index in
             groups.compactMap { $0.indices.contains(index) ? $0[index] : nil }
         }
     }
 
-    private func featureSlots(of home: AggregateProviderHome) -> [AggregateFeatureSlot] {
+    private func features(of home: AggregateProviderHome) -> [AggregateFeature] {
         let provider = home.provider
         var mixes: [AggregateFeature] = []
-        if !home.daily.isEmpty {
+        if provider != .bodian, !home.daily.isEmpty {
             mixes.append(.init(id: "daily:\(home.id)", provider: provider, artwork: .mix(variant: 0),
                                headline: home.dailyTitle, caption: String(localized: "专属推荐"),
                                detail: Self.artists(in: home.daily),
@@ -304,10 +234,7 @@ final class AggregateHomeModel: ObservableObject {
         // Continuous recommendations follow the account's taste.
         switch (provider == .qishui || home.isSignedIn) ? provider : nil {
         case .qishui:
-            mixes.append(.init(id: "scene:\(home.id)", provider: provider, artwork: .mix(variant: 1),
-                               headline: String(localized: "汽水推荐"), caption: String(localized: "连续推荐"),
-                               detail: String(localized: "根据你的口味，一首接一首"),
-                               action: .qishuiScene(.defaultRecommendation)))
+            break
         case .qq:
             mixes.append(.init(id: "fm:\(home.id)", provider: provider, artwork: .mix(variant: 1),
                                headline: String(localized: "猜你喜欢"), caption: String(localized: "连续推荐"),
@@ -316,41 +243,14 @@ final class AggregateHomeModel: ObservableObject {
         default:
             if provider.supports(.personalFM) {
                 mixes.append(.init(id: "fm:\(home.id)", provider: provider, artwork: .mix(variant: 1),
-                                   headline: String(localized: "私人漫游"), caption: String(localized: "连续推荐"),
+                                   headline: provider == .kugou ? String(localized: "私人漫游")
+                                       : provider == .bodian ? String(localized: "AI DJ")
+                                       : String(localized: "漫游"),
+                                   caption: String(localized: "连续推荐"),
                                    detail: String(localized: "根据你的口味，一首接一首"), action: .fm(provider)))
             }
         }
-        var covers = home.radars.prefix(3).map { radar in
-            AggregateFeature(id: "radar:\(radar.id)", provider: provider,
-                             artwork: .cover(radar.coverURL?.resizedImageURL(512)), headline: radar.title,
-                             caption: String(localized: "专属雷达"),
-                             detail: radar.subtitle ?? String(localized: "为你推荐的专属雷达"),
-                             action: .open(.radarPlaylist(radar.id)))
-        }
-        let known = Set(home.radars.map(\.id))
-        covers += home.featuredPlaylists.filter { !known.contains($0.id) }.prefix(max(0, 4 - covers.count)).map { playlist in
-            AggregateFeature(id: "playlist:\(playlist.id)", provider: provider,
-                             artwork: .cover(playlist.coverURL?.resizedImageURL(512)), headline: playlist.name,
-                             caption: String(localized: "推荐歌单"),
-                             detail: playlist.copywriter ?? playlist.creator?.nickname ?? provider.name,
-                             action: .open(.playlist(playlist.id)))
-        }
-        var mixSlots = mixes.map(AggregateFeatureSlot.card)
-        if home.awaitsDaily { mixSlots.insert(.placeholder(id: "daily:\(home.id)"), at: 0) }
-        // Radars come before playlists: until they answer, no cover has a settled place.
-        var coverSlots = home.awaitsRadars ? [] : covers.map(AggregateFeatureSlot.card)
-        if home.awaitsRadars || home.awaitsFeaturedPlaylists {
-            for index in coverSlots.count..<max(coverSlots.count, 4) {
-                coverSlots.append(.placeholder(id: "cover\(index):\(home.id)"))
-            }
-        }
-        // Mix, cover, mix, cover…
-        var result: [AggregateFeatureSlot] = []
-        for index in 0..<max(mixSlots.count, coverSlots.count) {
-            if mixSlots.indices.contains(index) { result.append(mixSlots[index]) }
-            if coverSlots.indices.contains(index) { result.append(coverSlots[index]) }
-        }
-        return result
+        return mixes
     }
 
     static func artists(in tracks: [Track], limit: Int = 6) -> String {

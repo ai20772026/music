@@ -1,4 +1,5 @@
 import SwiftUI
+import OSLog
 
 struct AlbumDetailView: View {
     let albumID: Int
@@ -18,6 +19,7 @@ struct AlbumDetailView: View {
     @State private var filter = ""
     @State private var searchFocused = false
     @State private var isSubscribing = false
+    @State private var animatedArtworkURL: URL?
     @ObservedObject private var downloads = DownloadManager.shared
     #if os(iOS)
     @ObservedObject private var localAlbumFavorites = LocalAlbumFavoritesStore.shared
@@ -25,14 +27,25 @@ struct AlbumDetailView: View {
 
     private let player = PlayerService.shared
     @EnvironmentObject private var account: AccountStore
+    @EnvironmentObject private var settings: SettingsManager
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.replaceDestination) private var replaceDestination
+    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Coda", category: "AnimatedArtwork")
 
     private var isCompact: Bool { phoneLayout.isEnabled }
 
     var phoneLayout = PhonePageLayout()
     private var usesPlaylistStyle: Bool { phoneLayout.isEnabled }
+
+    private var animatedArtworkLookupKey: String {
+        #if os(iOS)
+        guard settings.animatedArtworkEnabled, let album else { return "disabled" }
+        return "\(album.artist?.name ?? tracks.first?.artistNames ?? "")|\(album.name)"
+        #else
+        return "disabled"
+        #endif
+    }
 
     init(albumID: Int, provider: MusicProvider? = nil) {
         self.albumID = albumID
@@ -141,12 +154,42 @@ struct AlbumDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .task(id: animatedArtworkLookupKey) {
+            await loadAnimatedArtwork()
+        }
     }
 
     private var provider: MusicProvider { providerOverride ?? account.provider(for: albumID) }
 
     private func destination(for id: Int) -> Destination {
         providerOverride.map { .providerAlbum($0, id) } ?? .album(id)
+    }
+
+    private func loadAnimatedArtwork() async {
+        #if os(iOS)
+        animatedArtworkURL = nil
+        guard settings.animatedArtworkEnabled,
+              let album,
+              let artist = album.artist?.name ?? tracks.first?.artistNames,
+              !artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !album.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+
+        do {
+            let result = try await AnimatedArtworkAPI.shared.search(artist: artist, album: album.name)
+            guard !Task.isCancelled else { return }
+            animatedArtworkURL = result?.preferredURL
+        } catch is CancellationError {
+            return
+        } catch let error as URLError where error.code == .cancelled {
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            animatedArtworkURL = nil
+            logger.error("Album artwork lookup failed: \(error.localizedDescription, privacy: .public)")
+        }
+        #endif
     }
 
     private var isCollected: Bool {
@@ -224,7 +267,7 @@ struct AlbumDetailView: View {
     @ViewBuilder
     private func albumHeader(_ album: AlbumDetail) -> some View {
         PlaylistHeader(
-            artworkURL: album.picUrl, title: album.name,
+            artworkURL: album.picUrl, animatedArtworkURL: animatedArtworkURL, title: album.name,
             subtitle: album.artist?.name ?? String(localized: "专辑"),
             avatarURL: album.artist?.picUrl,
             metadataText: album.publishTime > 0 ? "\(tracks.count) 首歌曲 · \(totalDuration) · \(Formatters.date(fromMS: album.publishTime))" : "\(tracks.count) 首歌曲 · \(totalDuration)",

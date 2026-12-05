@@ -89,6 +89,15 @@ struct SettingsView: View {
                             Text(appearance.displayName).tag(appearance)
                         }
                     }
+                    Toggle(isOn: $settings.animatedArtworkEnabled) {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                            Text("Apple Music 动态封面")
+                            Text("按歌曲信息查询动画封面；歌名、歌手和专辑名会发送到 artwork.m8tec.top")
+                                .font(Theme.Typography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityLabel("Apple Music 动态封面")
                     Toggle(isOn: $settings.keepNowPlayingAwake) {
                         VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                             Text("播放页常亮")
