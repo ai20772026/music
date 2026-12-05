@@ -174,6 +174,7 @@ struct MyGoCommunityPage: Equatable {
 }
 
 struct ExternalPluginSearchPage {
+    let pluginKind: ExternalPluginKind
     let pluginID: String
     let source: String
     let tracks: [Track]
@@ -511,9 +512,10 @@ final class ExternalPluginStore: ObservableObject {
         return result
     }
 
-    func searchSongs(_ keyword: String, limit: Int, offset: Int) async -> [ExternalPluginSearchPage] {
+    func searchSongs(_ keyword: String, limit: Int, offset: Int,
+                     pluginID: String? = nil) async -> [ExternalPluginSearchPage] {
         var pages: [ExternalPluginSearchPage] = []
-        for plugin in plugins where plugin.isEnabled {
+        for plugin in plugins where plugin.isEnabled && (pluginID == nil || plugin.id == pluginID) {
             do {
                 let result: [String: Any]
                 switch kind {
@@ -524,6 +526,7 @@ final class ExternalPluginStore: ObservableObject {
                     result = try Self.object(from: raw)
                     let tracks = result["tracks"] as? [[String: Any]] ?? []
                     pages.append(ExternalPluginSearchPage(
+                        pluginKind: kind,
                         pluginID: plugin.id,
                         source: "\(kind == .myGo ? "MyGo" : "MusicFree") · \(plugin.name)",
                         tracks: tracks.compactMap { Self.track($0, plugin: plugin, kind: kind, durationInMilliseconds: true) },
@@ -538,6 +541,7 @@ final class ExternalPluginStore: ObservableObject {
                         throw ImportError.invalidScript
                     }
                     pages.append(ExternalPluginSearchPage(
+                        pluginKind: kind,
                         pluginID: plugin.id,
                         source: "\(kind == .myGo ? "MyGo" : "MusicFree") · \(plugin.name)",
                         tracks: tracks.compactMap { Self.track($0, plugin: plugin, kind: kind, durationInMilliseconds: false) },
@@ -546,6 +550,7 @@ final class ExternalPluginStore: ObservableObject {
                 }
             } catch {
                 pages.append(ExternalPluginSearchPage(
+                    pluginKind: kind,
                     pluginID: plugin.id,
                     source: "\(kind == .myGo ? "MyGo" : "MusicFree") · \(plugin.name)",
                     tracks: [], hasMore: false,
@@ -577,12 +582,17 @@ final class ExternalPluginStore: ObservableObject {
                     let page = offset / max(limit, 1) + 1
                     let raw = try await invoke(plugin, function: "search",
                                                arguments: [keyword, page, searchType])
-                    let result = try Self.object(from: raw)
-                    guard let data = result["data"] as? [[String: Any]] else {
-                        throw ImportError.invalidScript
+                    if raw.trimmingCharacters(in: .whitespacesAndNewlines) == "null" {
+                        items = []
+                        hasMore = false
+                    } else {
+                        let result = try Self.object(from: raw)
+                        guard let data = result["data"] as? [[String: Any]] else {
+                            throw ImportError.invalidScript
+                        }
+                        items = data
+                        hasMore = result["isEnd"] as? Bool == false
                     }
-                    items = data
-                    hasMore = result["isEnd"] as? Bool == false
                 }
                 let mapped = items.compactMap {
                     Self.catalogItem($0, plugin: plugin, kind: kind, mediaKind: mediaKind)

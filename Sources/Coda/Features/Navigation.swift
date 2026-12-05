@@ -88,8 +88,10 @@ private struct MainColumnPlayerBar: View {
 enum SidebarItem: Hashable {
     case downloaded
     case home
+    case explore
     case fm
     case search
+    case my
     case account
     case settings
     case likedSongs
@@ -103,6 +105,7 @@ enum SidebarItem: Hashable {
 enum Destination: Hashable {
     case sidebar(SidebarItem)
     case downloaded, downloadTasks
+    case accountManagement
     case openSourceLicenses
     #if os(macOS)
     case shortcuts
@@ -110,6 +113,7 @@ enum Destination: Hashable {
     case playlist(Int)
     case radarPlaylist(Int)
     case album(Int)
+    case providerAlbum(MusicProvider, Int)
     case artist(Int)
     case artistSection(Int, ArtistSection)
     case daily
@@ -122,6 +126,7 @@ enum Destination: Hashable {
     case collections
     #if os(iOS)
     case localFavorites
+    case localAlbumFavorites
     case bilibili
     case externalPluginMedia(ExternalPluginMediaReference)
     case externalPluginBrowse(ExternalPluginBrowseReference)
@@ -219,6 +224,8 @@ struct DestinationsModifier: ViewModifier {
             SidebarDestinationView(item: item)
         case .downloaded:
             DownloadedMusicView()
+        case .accountManagement:
+            MusicAccountsManagementView()
         case .downloadTasks:
             DownloadTasksView()
         case .openSourceLicenses:
@@ -233,6 +240,8 @@ struct DestinationsModifier: ViewModifier {
             PlaylistDetailView(playlistID: id, recommendationContext: .radar)
         case .album(let id):
             AlbumDetailView(albumID: id)
+        case .providerAlbum(let provider, let id):
+            AlbumDetailView(albumID: id, provider: provider)
         case .artist(let id):
             ArtistDetailView(artistID: id)
         case .artistSection(let id, let section):
@@ -256,6 +265,8 @@ struct DestinationsModifier: ViewModifier {
         #if os(iOS)
         case .localFavorites:
             LocalFavoritesView()
+        case .localAlbumFavorites:
+            LocalAlbumFavoritesView()
         case .bilibili:
             BilibiliView()
         case .externalPluginMedia(let reference):

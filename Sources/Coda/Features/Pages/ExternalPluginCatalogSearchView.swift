@@ -4,6 +4,8 @@ struct ExternalPluginCatalogSearchView: View {
     let query: String
     let mediaKind: ExternalPluginMediaKind
     var compact = false
+    var pluginKind: ExternalPluginKind? = nil
+    var pluginID: String? = nil
 
     @State private var pages: [ExternalPluginCatalogPage] = []
     @State private var isLoading = false
@@ -36,7 +38,7 @@ struct ExternalPluginCatalogSearchView: View {
                 }
             }
         }
-        .task(id: "\(mediaKind.rawValue):\(query)") {
+        .task(id: "\(mediaKind.rawValue):\(query):\(pluginKind?.rawValue ?? ""):\(pluginID ?? "")") {
             await loadInitial()
         }
     }
@@ -111,9 +113,15 @@ struct ExternalPluginCatalogSearchView: View {
 
     private func loadInitial() async {
         pages = []
+        loadingPluginIDs = []
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         isLoading = true
         defer { isLoading = false }
+        if let pluginKind {
+            pages = await ExternalPluginRegistry.store(for: pluginKind).searchMedia(
+                query, kind: mediaKind, limit: pageSize, offset: 0, pluginID: pluginID)
+            return
+        }
         async let musicFree = ExternalPluginRegistry.musicFree.searchMedia(
             query, kind: mediaKind, limit: pageSize, offset: 0)
         async let myGo = ExternalPluginRegistry.myGo.searchMedia(

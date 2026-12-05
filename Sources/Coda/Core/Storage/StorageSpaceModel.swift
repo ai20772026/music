@@ -68,6 +68,40 @@ final class StorageSpaceModel: ObservableObject {
         }
     }
 
+    func clearRebuildableData() async {
+        guard !isClearing, !isLoading else { return }
+        isClearing = true
+        message = nil
+        defer { isClearing = false }
+
+        var failed = false
+        do { try await images.clear() } catch { failed = true }
+        #if os(macOS)
+        await EngineAudioCache.shared.removeAll()
+        #else
+        do { try await AudioCache.shared.clear() } catch { failed = true }
+        #endif
+
+        let temporaryURLs = Self.appDataLocations.filter { $0.kind == .temporary }.map(\.url)
+        let rebuildableURLs = Self.appDataLocations
+            .filter { $0.kind.isDeletable && $0.kind != .networkCache && $0.kind != .temporary }
+            .map(\.url)
+        let cutoff = Date().addingTimeInterval(-Self.inUseWindow)
+        let spared = QishuiAudio.directory
+        let appDataFailed = await Task.detached(priority: .userInitiated) {
+            let temporaryFailed = Self.remove(temporaryURLs, keepingModifiedAfter: cutoff, sparing: [spared])
+            let rebuildableFailed = Self.remove(rebuildableURLs)
+            return temporaryFailed || rebuildableFailed
+        }.value
+        failed = failed || appDataFailed
+
+        #if os(iOS)
+        await DownloadManager.shared.refreshCachedTracks()
+        #endif
+        message = failed ? String(localized: "部分项目未能清理") : String(localized: "已清理可重新生成的数据")
+        await reload(clearMessage: false)
+    }
+
     /// Deletes one rebuildable kind of app data. Folders are emptied rather
     /// than removed, so stores that created them at launch keep writing.
     func clear(_ kind: AppDataKind) async {

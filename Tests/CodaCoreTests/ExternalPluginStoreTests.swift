@@ -481,6 +481,29 @@ struct ExternalPluginStoreTests {
         #expect(track.externalPlugin?.remoteID == "/music/1")
     }
 
+    @Test @MainActor func treatsUndefinedMusicFreeCatalogSearchAsUnsupportedType() async throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("external-plugins-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = ExternalPluginStore(kind: .musicFree, fileURL: file)
+        let script = """
+        module.exports = {
+          search(query, page, type) {
+            if (type === "music") return { data: [], isEnd: true };
+          }
+        };
+        """
+        try store.importMusicFree(Data(script.utf8), fileName: "gequbao.js")
+
+        for kind in [ExternalPluginMediaKind.album, .artist, .playlist] {
+            let pages = await store.searchMedia("Song", kind: kind, limit: 12, offset: 0)
+            let page = try #require(pages.first)
+            #expect(page.items.isEmpty)
+            #expect(page.error == nil)
+            #expect(!page.hasMore)
+        }
+    }
+
     @Test @MainActor func loadsMusicFreeLyricsUsingTextDecoderWithoutMusicInfo() async throws {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("external-plugins-\(UUID().uuidString).json")

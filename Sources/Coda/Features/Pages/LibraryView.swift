@@ -7,10 +7,6 @@ struct LibraryView: View {
     @Environment(\.openDestination) private var openDestination
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var aggregate = AggregateMode.shared
-    #if os(iOS)
-    @ObservedObject private var localFavorites = LocalFavoritesStore.shared
-    #endif
-    @State private var showSettings = false
 
     var phoneLayout = PhonePageLayout()
     private var isPhone: Bool { phoneLayout.isEnabled }
@@ -29,33 +25,6 @@ struct LibraryView: View {
             async let saved: Void = AggregateCollections.shared.refresh(force: force)
             await refresh(force: force)
             await saved
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    showSettings = true
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .accessibilityLabel("设置")
-            }
-        }
-        .sheet(isPresented: $showSettings) {
-            NavigationStack {
-                SettingsView()
-                    .navigationTitle("设置")
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") {
-                                showSettings = false
-                            }
-                        }
-                    }
-            }
-            .environment(\.openDestination, { destination in
-                showSettings = false
-                openDestination(destination)
-            })
         }
     }
 
@@ -119,7 +88,9 @@ struct LibraryView: View {
             onLogin: { showLogin = true },
             onCloud: { openPhoneShortcut(.cloud) },
             onRecents: { openPhoneShortcut(.recents, requiresLogin: false) },
-            onDownloads: { openPhoneShortcut(.downloaded, requiresLogin: false) }
+            onDownloads: { openPhoneShortcut(.downloaded, requiresLogin: false) },
+            showsRecents: false,
+            showsDownloads: false
         ) {
             profileMoreActions
         }
@@ -136,13 +107,13 @@ struct LibraryView: View {
     @ViewBuilder
     private var profileMoreActions: some View {
         #if os(iOS)
-        Button { openPhoneShortcut(.localFavorites, requiresLogin: false) } label: {
-            Label("本地收藏夹 (\(localFavorites.tracks.count))", systemImage: "bookmark")
-        }
         Button { openPhoneShortcut(.bilibili, requiresLogin: false) } label: {
             Label("哔哩哔哩", systemImage: "play.rectangle")
         }
         #endif
+        Button { openDestination(.accountManagement) } label: {
+            Label("账号管理", systemImage: "person.2")
+        }
         if !aggregate.providers.isEmpty {
             Button { openPhoneShortcut(.collections, requiresLogin: false) } label: {
                 Label("我的收藏", systemImage: "star")

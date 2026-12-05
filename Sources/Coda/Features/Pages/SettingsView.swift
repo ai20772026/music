@@ -3,7 +3,6 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var settings: SettingsManager
     @EnvironmentObject private var account: AccountStore
-    @StateObject private var accountsPresentation = MusicAccountsPresentation()
     @Environment(\.openDestination) private var openDestination
     @StateObject private var storageModel = StorageSpaceModel()
     @State private var pendingStorageDeletion: StorageItem?
@@ -12,6 +11,7 @@ struct SettingsView: View {
     @StateObject private var customSourcesPresentation = CustomSourcesPresentation()
     @StateObject private var fileImporter = FilePicker()
     #if os(iOS)
+    @StateObject private var bilibiliAccountPresentation = BilibiliAccountPresentation()
     /// Edit mode for the whole Form; only the custom-source section turns it on, to reorder.
     @State private var editMode: EditMode = .inactive
     #endif
@@ -38,20 +38,23 @@ struct SettingsView: View {
             settingsForm
                 .accessibilityIdentifier("settingsForm")
         }
-        .modifier(MusicAccountsPresenter(presentation: accountsPresentation))
+        #if os(iOS)
+        .modifier(BilibiliAccountPresenter(presentation: bilibiliAccountPresentation))
+        #endif
         .modifier(CustomSourcesPresenter(presentation: customSourcesPresentation))
     }
 
     private var settingsForm: some View {
         Form {
             Group {
-                MusicAccountsSection(presentation: accountsPresentation)
                 #if os(macOS)
 
                 AutoMixSettingsSection()
                 #endif
 
                 #if os(iOS)
+                BilibiliAccountManagementSection(presentation: bilibiliAccountPresentation)
+
                 Section("哔哩哔哩") {
                     Button {
                         openDestination(.bilibili)

@@ -833,8 +833,10 @@ public struct IOSMainWindow: View {
 
     @State private var showLogin = false
     @State private var homePath: [Destination] = []
+    @State private var explorePath: [Destination] = []
     @State private var searchPath: [Destination] = []
     @State private var libraryPath: [Destination] = []
+    @State private var myPath: [Destination] = []
     @State private var iPadPath: [Destination] = []
 
     public init() {}
@@ -858,7 +860,7 @@ public struct IOSMainWindow: View {
             .environmentObject(player)
             .environmentObject(account)
         .onChange(of: account.sessionRevision) { _ in
-            homePath = []; searchPath = []; libraryPath = []; iPadPath = []
+            homePath = []; explorePath = []; searchPath = []; libraryPath = []; myPath = []; iPadPath = []
         }
             .environmentObject(settings)
             .environmentObject(toasts)
@@ -1112,9 +1114,10 @@ public struct IOSMainWindow: View {
             Tab("推荐", systemImage: "house", value: .home) {
                 tabStack(.home) { HomeView() }
             }
-            // A regular tab: the search field lives in the page, not the bar,
-            // and the 精选 playlist shelves sit under it.
-            Tab("探索", systemImage: "safari", value: .search) {
+            Tab("探索", systemImage: "safari", value: .explore) {
+                tabStack(.explore) { ExploreView() }
+            }
+            Tab("搜索", systemImage: "magnifyingglass", value: .search) {
                 tabStack(.search) { SearchView(query: "").id(account.sessionRevision) }
             }
             Tab(value: .library) {
@@ -1125,6 +1128,9 @@ public struct IOSMainWindow: View {
                 } icon: {
                     Image(uiImage: LibraryStackIcon.tabBarImage)
                 }
+            }
+            Tab("我的", systemImage: "person.crop.circle", value: .my) {
+                tabStack(.my) { MyView() }
             }
         }
         // A tap on the bar goes through `tabSelection`, so it still pushes the pages;
@@ -1145,8 +1151,10 @@ public struct IOSMainWindow: View {
                 let width = proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
                 ZStack {
                     page(.home, width: width) { tabStack(.home) { HomeView() } }
+                    page(.explore, width: width) { tabStack(.explore) { ExploreView() } }
                     page(.search, width: width) { tabStack(.search) { SearchView(query: "").id(account.sessionRevision) } }
                     page(.library, width: width) { tabStack(.library) { LibraryView(showLogin: $showLogin) } }
+                    page(.my, width: width) { tabStack(.my) { MyView() } }
                 }
             }
             // Changes made under Cover Flow's own row push follow at once.
@@ -1320,8 +1328,10 @@ public struct IOSMainWindow: View {
     private func popToRoot(_ tab: IOSTab) {
         switch tab {
         case .home: homePath = []
+        case .explore: explorePath = []
         case .search: searchPath = []
         case .library: libraryPath = []
+        case .my: myPath = []
         }
     }
 
@@ -1376,8 +1386,10 @@ public struct IOSMainWindow: View {
     private func binding(for tab: IOSTab) -> Binding<[Destination]> {
         switch tab {
         case .home: return $homePath
+        case .explore: return $explorePath
         case .search: return $searchPath
         case .library: return $libraryPath
+        case .my: return $myPath
         }
     }
 }

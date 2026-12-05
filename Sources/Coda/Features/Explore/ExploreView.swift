@@ -1,5 +1,133 @@
 import SwiftUI
 
+struct ExploreView: View {
+    @ObservedObject private var aggregate = AggregateMode.shared
+    #if os(iOS)
+    @ObservedObject private var musicFreePlugins = ExternalPluginRegistry.musicFree
+    @ObservedObject private var myGoPlugins = ExternalPluginRegistry.myGo
+    #endif
+    private var phoneLayout = PhonePageLayout()
+
+    var body: some View {
+        let providers = aggregate.browsingProviders
+        let activeProviders = Set(providers)
+        let platforms = AppPlatformRegistry.all().filter { platform in
+            guard let provider = platform.provider else { return true }
+            return activeProviders.contains(provider)
+        }
+        ScenePreservingScrollView {
+            LazyVStack(alignment: .leading, spacing: HomeLayout.sectionSpacing) {
+                AppTabRootTitleHeader(pageGapBelow: HomeLayout.sectionSpacing + 8)
+                ForEach(platforms) { platform in
+                    switch platform.source {
+                    case .music(let provider):
+                        providerSection(provider)
+                    case .plugin(let kind, let pluginID):
+                        #if os(iOS)
+                        pluginSection(platform.name, kind: kind, pluginID: pluginID)
+                        #else
+                        EmptyView()
+                        #endif
+                    }
+                }
+                if platforms.isEmpty {
+                    EmptyStateView(icon: "safari", title: "没有可探索的平台",
+                                   subtitle: "启用平台后，这里会按平台展示推荐歌单和排行榜")
+                        .frame(maxWidth: .infinity, minHeight: 280)
+                }
+                PlayerClearanceSpacer()
+            }
+            .padding(.horizontal, phoneLayout.contentInset)
+            .pageHeaderTopPadding(phoneLayout.contentInset)
+            .appTabRootTitleLift(pageTopPadding: phoneLayout.contentInset)
+        }
+        .appTabRootNavigationTitle(String(localized: "探索"))
+    }
+
+    private func providerSection(_ provider: MusicProvider) -> some View {
+        let playlistSlots = provider.homeDiscoverySlots.filter { !$0.showsSongRows && $0 != .radios }
+        return VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+            HStack(spacing: Theme.Spacing.control) {
+                PlatformMark(provider: provider, size: 28)
+                Text(provider.name)
+                    .font(Theme.Typography.sectionTitle)
+                    .lineLimit(1)
+                Spacer()
+            }
+
+            HStack(spacing: Theme.Spacing.control) {
+                if let first = playlistSlots.first {
+                    browseCard("推荐歌单", icon: "sparkles",
+                               destination: .aggregate(.discovery(provider, first)))
+                } else {
+                    browseCard("推荐歌单", icon: "sparkles",
+                               destination: .platformPlaylists(provider))
+                }
+
+                if let next = playlistSlots.dropFirst().first {
+                    browseCard("其他歌单", icon: "music.note.list",
+                               destination: .aggregate(.discovery(provider, next)))
+                } else {
+                    browseCard("其他歌单", icon: "music.note.list",
+                               destination: .platformPlaylists(provider))
+                }
+
+                browseCard("排行榜", icon: "chart.bar",
+                           destination: .providerToplists(provider))
+            }
+        }
+        .padding(Theme.Spacing.component)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
+        .accessibilityIdentifier("explore-provider-\(provider.rawValue)")
+    }
+
+    #if os(iOS)
+    private func pluginSection(_ name: String, kind: ExternalPluginKind, pluginID: String) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+            HStack(spacing: Theme.Spacing.control) {
+                Image(systemName: "puzzlepiece.extension")
+                    .font(.system(size: 24))
+                    .foregroundStyle(Theme.accent)
+                Text(name)
+                    .font(Theme.Typography.sectionTitle)
+                    .lineLimit(1)
+                Spacer()
+            }
+            NavigationLink(value: Destination.externalPluginBrowse(.init(
+                pluginID: pluginID, pluginKind: kind, page: "__home__", title: name, payload: nil
+            ))) {
+                Label("打开插件主页", systemImage: "square.grid.2x2")
+                    .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                    .padding(.horizontal, Theme.Spacing.component)
+                    .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: Theme.Radius.large))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(Theme.Spacing.component)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
+        .accessibilityIdentifier("explore-plugin-\(kind.rawValue)-\(pluginID)")
+    }
+    #endif
+
+    private func browseCard(_ title: LocalizedStringKey, icon: String, destination: Destination) -> some View {
+        NavigationLink(value: destination) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                Text(title)
+                    .font(Theme.Typography.secondary.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+            .padding(.horizontal, Theme.Spacing.component)
+            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// Every aggregated platform's charts, one two-row cover shelf per platform.
 struct ToplistsView: View {
     @EnvironmentObject private var account: AccountStore

@@ -81,6 +81,16 @@ extension EnvironmentValues {
     }
 }
 
+private struct TrackSourceControlsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+extension EnvironmentValues {
+    var trackSourceControlsEnabled: Bool {
+        get { self[TrackSourceControlsKey.self] }
+        set { self[TrackSourceControlsKey.self] = newValue }
+    }
+}
+
 struct TrackRow: View {
     /// Shared with the home chart header to keep its disclosure on the rank centerline.
     static let chartRankColumnWidth: CGFloat = 52
@@ -119,6 +129,8 @@ struct TrackRow: View {
     @Environment(\.denseTrackRows) private var denseRows
     @Environment(\.trackVersions) private var trackVersions
     @Environment(\.showsTrackPlatformMarks) private var showsPlatformMarks
+    @Environment(\.trackSourceControlsEnabled) private var sourceControlsEnabled
+    @ObservedObject private var sourcePolicies = TrackSourcePolicyStore.shared
     @ScaledMetric(relativeTo: .body) private var compactAlbumRowHeight: CGFloat = 50
     // Native cells retain this view graph when rebound to another song. Scope
     // transient state and asynchronous completions to the song they belong to.
@@ -346,7 +358,19 @@ struct TrackRow: View {
 
     private func playSelectedTrack() {
         if needsNetwork { ToastCenter.shared.show(String(localized: "此歌曲需要联网播放")) }
-        else if isPlayable { onPlay() }
+        else if isPlayable {
+            guard let fixedProvider = sourcePolicies.fixedProvider(for: track) else {
+                onPlay()
+                return
+            }
+            if fixedProvider == track.provider {
+                onPlay()
+            } else if let version = versions.first(where: { $0.provider == fixedProvider }) {
+                player.play(tracks: [version.item], source: .none)
+            } else {
+                ToastCenter.shared.show("固定音源「\(fixedProvider.name)」当前不可用")
+            }
+        }
     }
 
     private func toggleLocalFavorite() {
@@ -595,7 +619,7 @@ struct TrackRow: View {
 
     @ViewBuilder
     private var contextMenuItems: some View {
-        Button("播放") { onPlay() }
+        Button("播放") { playSelectedTrack() }
         if track.externalPlugin == nil, track.platformSong?.source != .bilibili {
             TrackDownloadActions(track: track)
         }
@@ -607,12 +631,68 @@ struct TrackRow: View {
         }
         #endif
         Button("下一首播放") {
-            player.addToPlayNext(track)
+            guard sourcePolicies.fixedProvider(for: track) != nil else {
+                player.addToPlayNext(track)
+                return
+            }
+            guard let fixedTrack = sourcePolicies.preferredTrack(for: track) else {
+                ToastCenter.shared.show("固定音源歌曲信息不可用，请改为自动策略后重试")
+                return
+            }
+            player.addToPlayNext(fixedTrack)
         }
-        if versions.count > 1 {
+        if sourceControlsEnabled {
+            if versions.count > 1 {
+                Menu("切换音源") {
+                    ForEach(versions, id: \.provider) { version in
+                        Button(version.provider.name) {
+                            player.play(tracks: [version.item], source: .none, honorsSourcePolicy: false)
+                        }
+                    }
+                }
+            }
+            let availableProviders = versions.reduce(into: [MusicProvider]()) { result, version in
+                if !result.contains(version.provider) { result.append(version.provider) }
+            }
+            let providers = availableProviders.isEmpty ? [track.provider] : availableProviders
+            let fixedProvider = sourcePolicies.fixedProvider(for: track)
+            Menu("音源策略") {
+                Button {
+                    sourcePolicies.setAutomatic(for: track)
+                } label: {
+                    if fixedProvider == nil {
+                        Label("自动", systemImage: "checkmark")
+                    } else {
+                        Text("自动")
+                    }
+                }
+                ForEach(providers, id: \.self) { provider in
+                    Button {
+                        guard let selectedTrack = versions.first(where: { $0.provider == provider })?.item
+                                ?? (provider == track.provider ? track : nil) else {
+                            ToastCenter.shared.show("固定音源「\(provider.name)」当前不可用")
+                            return
+                        }
+                        do {
+                            try sourcePolicies.setFixed(provider, for: track, to: selectedTrack)
+                        } catch {
+                            ToastCenter.shared.show(error.localizedDescription)
+                        }
+                    } label: {
+                        if fixedProvider == provider {
+                            Label("固定：\(provider.name)", systemImage: "checkmark")
+                        } else {
+                            Text("固定：\(provider.name)")
+                        }
+                    }
+                }
+            }
+        } else if versions.count > 1 {
             Menu("播放平台") {
                 ForEach(versions, id: \.provider) { version in
-                    Button(version.provider.name) { player.play(tracks: [version.item], source: .none) }
+                    Button(version.provider.name) {
+                        player.play(tracks: [version.item], source: .none, honorsSourcePolicy: false)
+                    }
                 }
             }
         }

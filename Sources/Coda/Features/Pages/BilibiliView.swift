@@ -222,11 +222,8 @@ final class BilibiliPlaybackController {
 struct BilibiliView: View {
     @StateObject private var model = BilibiliViewModel()
     @ObservedObject private var player = PlayerService.shared
-    @ObservedObject private var syncService = SyncService.shared
     @State private var query = ""
     @State private var selectedVideo: BilibiliVideo?
-    @State private var showsQRLogin = false
-    @State private var accountName: String?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -425,43 +422,8 @@ struct BilibiliView: View {
             }
             .navigationTitle("哔哩哔哩")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    if BilibiliIOSAPI.shared.isLoggedIn {
-                        Menu(accountName ?? "已登录") {
-                            Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right",
-                                   role: .destructive) {
-                                Task { await logoutBilibili() }
-                            }
-                        }
-                    } else {
-                        Menu {
-                            Button("扫码登录", systemImage: "qrcode") { showsQRLogin = true }
-                            if syncService.enabled, syncService.connected, !syncService.bilibiliLogins.isEmpty {
-                                Menu("恢复登录") {
-                                    ForEach(syncService.bilibiliLogins, id: \.revision) { record in
-                                        if let login = record.payload {
-                                            Button("\(login.nickname) · \(login.accountID)") {
-                                                Task { await restoreBilibiliLogin(record, nickname: login.nickname) }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } label: {
-                            Label("登录", systemImage: "qrcode")
-                        }
-                    }
-                }
-            }
-            .sheet(isPresented: $showsQRLogin) {
-                BilibiliQRLoginView {
-                    Task { await completeBilibiliLogin() }
-                }
-            }
             .task {
                 await model.load()
-                await refreshBilibiliAccountName()
             }
             .task(id: query) {
                 guard model.section == .search else { return }
@@ -473,44 +435,6 @@ struct BilibiliView: View {
                 BilibiliVideoDetailView(video: video)
             }
         }
-
-    private func refreshBilibiliAccountName() async {
-        guard BilibiliIOSAPI.shared.isLoggedIn else { accountName = nil; return }
-        do {
-            accountName = try await BilibiliIOSAPI.shared.verifiedLogin()?.nickname
-        } catch {
-            model.errorMessage = error.localizedDescription
-        }
-    }
-
-    private func completeBilibiliLogin() async {
-        await refreshBilibiliAccountName()
-        await syncService.synchronizeNow(publishing: [.bilibiliLogin])
-        await model.load(query: query)
-    }
-
-    private func restoreBilibiliLogin(
-        _ record: SyncRecord<SyncedBilibiliLogin>, nickname: String
-    ) async {
-        do {
-            try await syncService.importBilibiliLogin(record)
-            accountName = nickname
-            await model.load(query: query)
-        } catch {
-            model.errorMessage = error.localizedDescription
-        }
-    }
-
-    private func logoutBilibili() async {
-        do {
-            try BilibiliIOSAPI.shared.logout()
-            AccountStore.shared.resetBilibiliFavoriteStatus()
-            accountName = nil
-            await syncService.synchronizeNow(publishing: [.bilibiliLogin])
-        } catch {
-            model.errorMessage = error.localizedDescription
-        }
-    }
 
     private func play(_ video: BilibiliVideo) async {
         do {
@@ -526,6 +450,139 @@ struct BilibiliView: View {
         }
     }
 }
+
+#if os(iOS)
+@MainActor
+final class BilibiliAccountPresentation: ObservableObject {
+    @Published var showsQRLogin = false
+    @Published private(set) var isLoggedIn = BilibiliIOSAPI.shared.isLoggedIn
+    @Published private(set) var accountName: String?
+    @Published var errorMessage: String?
+
+    private let syncService = SyncService.shared
+
+    func refresh() async {
+        guard BilibiliIOSAPI.shared.isLoggedIn else {
+            isLoggedIn = false
+            accountName = nil
+            return
+        }
+        isLoggedIn = true
+        do {
+            accountName = try await BilibiliIOSAPI.shared.verifiedLogin()?.nickname
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func completeLogin() async {
+        await refresh()
+        await syncService.synchronizeNow(publishing: [.bilibiliLogin])
+    }
+
+    func restoreLogin(_ record: SyncRecord<SyncedBilibiliLogin>, nickname: String) async {
+        do {
+            try await syncService.importBilibiliLogin(record)
+            isLoggedIn = true
+            accountName = nickname
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func logout() async {
+        do {
+            try BilibiliIOSAPI.shared.logout()
+            AccountStore.shared.resetBilibiliFavoriteStatus()
+            isLoggedIn = false
+            accountName = nil
+            await syncService.synchronizeNow(publishing: [.bilibiliLogin])
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct BilibiliAccountManagementSection: View {
+    @ObservedObject var presentation: BilibiliAccountPresentation
+    @ObservedObject private var syncService = SyncService.shared
+
+    private var hasRestorableLogins: Bool {
+        syncService.enabled && syncService.connected && !syncService.bilibiliLogins.isEmpty
+    }
+
+    var body: some View {
+        Section {
+            HStack {
+                Label("哔哩哔哩", systemImage: "play.rectangle.fill")
+                Spacer()
+                StatusDot(
+                    color: presentation.isLoggedIn ? .green : .gray,
+                    help: presentation.isLoggedIn ? "已登录" : "未登录",
+                    accessibilityLabel: presentation.isLoggedIn ? "哔哩哔哩已登录" : "哔哩哔哩未登录"
+                )
+                Text(presentation.accountName ?? (presentation.isLoggedIn ? "已登录" : "未登录"))
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Button(presentation.isLoggedIn ? "切换账号" : "扫码登录", systemImage: "qrcode") {
+                presentation.showsQRLogin = true
+            }
+            .modifier(AccountActionStyle())
+
+            if hasRestorableLogins {
+                Menu {
+                    ForEach(syncService.bilibiliLogins, id: \.revision) { record in
+                        if let login = record.payload {
+                            Button("\(login.nickname) · \(login.accountID)") {
+                                Task { await presentation.restoreLogin(record, nickname: login.nickname) }
+                            }
+                        }
+                    }
+                } label: {
+                    Label("从其他设备恢复", systemImage: "arrow.clockwise")
+                }
+                .modifier(AccountActionStyle())
+            }
+
+            if presentation.isLoggedIn {
+                Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    Task { await presentation.logout() }
+                }
+                .modifier(AccountActionStyle())
+            }
+        } header: {
+            Text("哔哩哔哩账号")
+        } footer: {
+            Text("登录后可使用 B 站收藏、评论和点赞等账号功能。")
+        }
+        .task { await presentation.refresh() }
+    }
+}
+
+struct BilibiliAccountPresenter: ViewModifier {
+    @ObservedObject var presentation: BilibiliAccountPresentation
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $presentation.showsQRLogin) {
+                BilibiliQRLoginView {
+                    Task { await presentation.completeLogin() }
+                }
+            }
+            .alert("哔哩哔哩账号操作失败",
+                   isPresented: Binding(
+                    get: { presentation.errorMessage != nil },
+                    set: { if !$0 { presentation.errorMessage = nil } }
+                   )) {
+                Button("好", role: .cancel) { presentation.errorMessage = nil }
+            } message: {
+                Text(presentation.errorMessage ?? "")
+            }
+    }
+}
+#endif
 
 struct BilibiliQRLoginView: View {
     @Environment(\.dismiss) private var dismiss

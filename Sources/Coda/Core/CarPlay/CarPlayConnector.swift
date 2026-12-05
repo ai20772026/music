@@ -192,7 +192,7 @@ public final class CarPlayConnector: NSObject {
 
     // MARK: - Root template
 
-    /// Builds the CPTabBarTemplate (Recommend / Curated / Roaming / Library) — mirrors the App's IOSTab layout 1:1.
+    /// Builds the four CarPlay destinations; these remain distinct from the five app tabs.
     private func makeRootTemplate() -> CPTabBarTemplate {
         let recommend = CPListTemplate(title: "推荐", sections: [])
         recommend.tabImage = UIImage(systemName: "house")

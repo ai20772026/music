@@ -87,14 +87,11 @@ enum MusicServiceCatalog {
 
 /// A module one platform puts on the home page.
 enum HomeModule: Hashable {
-    /// Songs similar to the liked ones.
-    case similar
     case discovery(HomeDiscoverySlot)
     case scenes, albums, artists
 
     var id: String {
         switch self {
-        case .similar: return "similar"
         case .discovery(let slot): return "discovery:\(slot.rawValue)"
         case .scenes: return "scenes"
         case .albums: return "albums"
@@ -111,11 +108,10 @@ extension MusicProvider {
     /// left out, and so are all modules of a disabled platform.
     var homeModules: [HomeModule] {
         switch self {
-        case .netease: return [.similar, .discovery(.trending), .discovery(.regional), .discovery(.playlists), .albums, .artists]
-        case .qq: return [.similar, .discovery(.newSongs), .discovery(.playlists), .discovery(.radios), .albums, .artists]
-        case .kugou: return [.discovery(.trending), .discovery(.forYou), .discovery(.newSongs), .discovery(.hiddenGems),
-                             .discovery(.playlists), .albums, .artists]
-        case .qishui: return [.scenes, .discovery(.radios)]
+        case .netease: return [.discovery(.playlists)]
+        case .qq: return [.discovery(.playlists)]
+        case .kugou: return [.discovery(.forYou), .discovery(.trending), .discovery(.newSongs)]
+        case .qishui: return []
         case .bodian: return [.discovery(.encounterSongs), .discovery(.similarSongs), .discovery(.personalPlaylists),
                               .discovery(.treasurePlaylists), .discovery(.themePlaylists)]
         }
@@ -123,7 +119,7 @@ extension MusicProvider {
     var homeDiscoverySlots: [HomeDiscoverySlot] {
         if self == .qishui { return [.radios] }
         if self == .bodian { return [.personalPlaylists, .encounterSongs, .treasurePlaylists, .similarSongs, .themePlaylists] }
-        if self == .qq { return [.playlists, .trending, .newSongs, .radios] }
+        if self == .qq { return [.playlists] }
         if self == .kugou { return [.playlists, .trending, .forYou, .newSongs, .hiddenGems] }
         return supports(.regionalSongs) ? [.playlists, .trending, .regional] : [.playlists, .trending]
     }

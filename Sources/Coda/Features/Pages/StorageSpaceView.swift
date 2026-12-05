@@ -66,9 +66,33 @@ struct StorageSpaceSections: View {
                 }
                 .accessibilityIdentifier("storageDownloadQuality")
 
-                ForEach(StorageItem.visible, id: \.self) { item in
-                    itemRow(item)
+                Button {
+                    Task { await model.clearRebuildableData() }
+                } label: {
+                    HStack {
+                        Label("清理", systemImage: "sparkles")
+                        Spacer()
+                        Text(format(cleanableBytes)).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    .contentShape(Rectangle())
                 }
+                .disabled(busy || cleanableBytes == 0)
+                .accessibilityIdentifier("storageClearRebuildable")
+
+                Button {
+                    pendingDeletion = .appData(.networkCache)
+                } label: {
+                    HStack {
+                        Label("清理网络缓存", systemImage: "network")
+                        Spacer()
+                        Text(bytes(.appData(.networkCache)).map(format) ?? "—")
+                            .foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .disabled(busy || bytes(.appData(.networkCache)) == 0)
+                .accessibilityIdentifier("storageClearNetworkCache")
 
                 #if os(macOS)
                 LabeledContent {
@@ -110,7 +134,7 @@ struct StorageSpaceSections: View {
                 Text("存储空间")
             } footer: {
                 VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                    Text("可删除的项目会在需要时重新获取或生成；最近 10 分钟内写入的歌曲与临时文件会暂时保留。账号资料在退出登录后删除，下载索引随已下载歌曲一同删除。")
+                    Text("清理会移除可重新获取或生成的数据；最近 10 分钟内写入的歌曲与临时文件会暂时保留。网络缓存可单独清理。")
                 }
                 .font(Theme.Typography.caption)
                 .foregroundStyle(.secondary)
@@ -120,6 +144,12 @@ struct StorageSpaceSections: View {
     }
 
     private var busy: Bool { model.isLoading || model.isClearing }
+    private var cleanableBytes: Int64 {
+        StorageItem.visible
+            .filter { $0.isDeletable && $0 != .appData(.networkCache) }
+            .compactMap(bytes)
+            .reduce(0, +)
+    }
     #if os(iOS)
     /// Tag 0 is the automatic limit; the rest are megabytes.
     private var cacheLimitSelection: Binding<Int> {
@@ -164,44 +194,6 @@ struct StorageSpaceSections: View {
             return snapshot.unavailableCategories.contains(.appData) ? nil : snapshot.appData[kind] ?? 0
         }
     }
-    private func isClearing(_ item: StorageItem) -> Bool {
-        switch item {
-        case .cache(let category): model.clearingCategory == category
-        case .appData(let kind): model.clearingAppData == kind
-        }
-    }
-    private func itemRow(_ item: StorageItem) -> some View {
-        let size = bytes(item)
-        return HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.control) {
-            // The detail sits in the label title so it aligns under the title, not the icon.
-            Label {
-                VStack(alignment: .leading, spacing: Theme.Spacing.micro) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(item.title)
-                        Spacer()
-                        Text(size.map(format) ?? "—").monospacedDigit().foregroundStyle(.secondary)
-                    }
-                    Text(item.detail)
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            } icon: {
-                Image(systemName: item.icon)
-            }
-            if item.isDeletable {
-                if isClearing(item) {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button("删除", role: .destructive) { pendingDeletion = item }
-                        .buttonStyle(.borderless)
-                        .disabled(busy || (size ?? 0) == 0)
-                        .accessibilityLabel(Text("删除\(item.title)"))
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-    }
 }
 
 /// Hosts the storage deletion dialog and refresh work on the enclosing Form.
@@ -218,7 +210,9 @@ private struct StorageSpaceHost: ViewModifier {
             .confirmationDialog(pendingDeletion.map { String(localized: "删除\($0.title)？") } ?? "",
                                 isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
                                 titleVisibility: .visible, presenting: pendingDeletion) { item in
-                Button("删除", role: .destructive) { Task { await model.clear(item) } }
+                Button(item == .appData(.networkCache) ? "清理网络缓存" : "删除", role: .destructive) {
+                    Task { await model.clear(item) }
+                }
                 Button("取消", role: .cancel) {}
             } message: { item in
                 Text(item.detail)

@@ -128,7 +128,7 @@ final class AggregateProviderHome: ObservableObject, Identifiable {
     }
 
     private func loadScenes(force: Bool) async {
-        guard provider.homeModules.contains(.scenes),
+        guard provider == .qishui,
               let ticket = scenesGate.begin(key: MusicProviderContext.shared.authenticationKey ?? "", lifetime: 900, force: force) else { return }
         isLoadingScenes = scenes.isEmpty
         var success = false
@@ -209,7 +209,7 @@ enum AggregateFeatureAction: Hashable {
     case open(Destination)
     case fm(MusicProvider)
     case qqScene
-    case qishuiScene
+    case qishuiScene(QishuiListeningScene)
 }
 
 struct AggregateFeature: Identifiable {
@@ -255,7 +255,8 @@ final class AggregateHomeModel: ObservableObject {
     /// Keeps each platform's loaded page; a changed account starts over.
     func sync() {
         let mode = AggregateMode.shared
-        let next = mode.browsingProviders.map { provider -> AggregateProviderHome in
+        let providers = AppPlatformRegistry.musicProviders(intersecting: mode.browsingProviders)
+        let next = providers.map { provider -> AggregateProviderHome in
             let userID = mode.userID(of: provider) ?? AggregateProviderHome.guestID
             return homes.first { $0.provider == provider && $0.userID == userID }
                 ?? AggregateProviderHome(provider: provider, userID: userID)
@@ -301,11 +302,12 @@ final class AggregateHomeModel: ObservableObject {
                                action: .open(.aggregate(.daily(provider))), tracks: home.daily))
         }
         // Continuous recommendations follow the account's taste.
-        switch home.isSignedIn ? provider : nil {
+        switch (provider == .qishui || home.isSignedIn) ? provider : nil {
         case .qishui:
             mixes.append(.init(id: "scene:\(home.id)", provider: provider, artwork: .mix(variant: 1),
                                headline: String(localized: "汽水推荐"), caption: String(localized: "连续推荐"),
-                               detail: String(localized: "根据你的口味，一首接一首"), action: .qishuiScene))
+                               detail: String(localized: "根据你的口味，一首接一首"),
+                               action: .qishuiScene(.defaultRecommendation)))
         case .qq:
             mixes.append(.init(id: "fm:\(home.id)", provider: provider, artwork: .mix(variant: 1),
                                headline: String(localized: "猜你喜欢"), caption: String(localized: "连续推荐"),

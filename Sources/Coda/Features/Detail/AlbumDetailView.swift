@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AlbumDetailView: View {
     let albumID: Int
+    private let providerOverride: MusicProvider?
 
     @State private var album: AlbumDetail?
     @State private var tracks: [Track] = []
@@ -18,6 +19,9 @@ struct AlbumDetailView: View {
     @State private var searchFocused = false
     @State private var isSubscribing = false
     @ObservedObject private var downloads = DownloadManager.shared
+    #if os(iOS)
+    @ObservedObject private var localAlbumFavorites = LocalAlbumFavoritesStore.shared
+    #endif
 
     private let player = PlayerService.shared
     @EnvironmentObject private var account: AccountStore
@@ -29,6 +33,11 @@ struct AlbumDetailView: View {
 
     var phoneLayout = PhonePageLayout()
     private var usesPlaylistStyle: Bool { phoneLayout.isEnabled }
+
+    init(albumID: Int, provider: MusicProvider? = nil) {
+        self.albumID = albumID
+        providerOverride = provider
+    }
 
     private var displayedTracks: [Track] {
         let query = filter.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -76,7 +85,9 @@ struct AlbumDetailView: View {
     private var otherAlbumLoading: HorizontalPageLoading {
         otherAlbumPages.loading { limit, offset in
             guard let id = otherAlbumArtistID else { return .init(items: [], hasMore: false) }
-            let result = try await NeteaseAPI.artistAlbums(id: id, limit: limit, offset: offset)
+            let result = try await MusicProviderContext.scope(provider) {
+                try await NeteaseAPI.artistAlbums(id: id, limit: limit, offset: offset)
+            }
             return .init(items: result.hotAlbums, hasMore: result.more ?? (result.hotAlbums.count == limit))
         }
     }
@@ -111,7 +122,7 @@ struct AlbumDetailView: View {
 
                         ProfileDetailCoverShelf(itemCount: otherAlbums.count, resetKey: albumID, loading: otherAlbumLoading) { visibleCount in
                             ForEach(otherAlbums.prefix(visibleCount)) { item in
-                                NavigationLink(value: Destination.album(item.id)) {
+                                NavigationLink(value: destination(for: item.id)) {
                                     CoverCardBody(coverURL: item.picUrl?.resizedImageURL(384),
                                                   title: item.name,
                                                   subtitle: Formatters.date(fromMS: item.publishTime))
@@ -132,7 +143,11 @@ struct AlbumDetailView: View {
         #endif
     }
 
-    private var provider: MusicProvider { account.provider(for: albumID) }
+    private var provider: MusicProvider { providerOverride ?? account.provider(for: albumID) }
+
+    private func destination(for id: Int) -> Destination {
+        providerOverride.map { .providerAlbum($0, id) } ?? .album(id)
+    }
 
     private var isCollected: Bool {
         guard provider == account.provider else { return AggregateCollections.shared.isCollected(album: albumID) }
@@ -163,7 +178,9 @@ struct AlbumDetailView: View {
             refreshGate.finish(ticket, success: success)
         }
         do {
-            let response = try await NeteaseAPI.album(id: albumID)
+            let response = try await MusicProviderContext.scope(provider) {
+                try await NeteaseAPI.album(id: albumID)
+            }
             guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
             album = response.album
             tracks = response.songs
@@ -173,16 +190,25 @@ struct AlbumDetailView: View {
                 await refreshCollection(force: force)
                 guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
                 isSubscribed = isCollected
-            } else if provider.supports(.collectionAlbums), account.isLoggedIn(on: provider), let dynamic = try? await NeteaseAPI.albumDynamic(id: albumID) {
-                guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
-                isSubscribed = dynamic.isSub ?? false
+            } else if provider.supports(.collectionAlbums), account.isLoggedIn(on: provider) {
+                let dynamic = try? await MusicProviderContext.scope(provider) {
+                    try await NeteaseAPI.albumDynamic(id: albumID)
+                }
+                if let dynamic {
+                    guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
+                    isSubscribed = dynamic.isSub ?? false
+                }
             }
             isLoading = false
-            if let artistID = response.album.artist?.id,
-               let albums = try? await NeteaseAPI.artistAlbums(id: artistID, limit: 12) {
-                guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
-                otherAlbumArtistID = artistID
-                otherAlbumPages.replace(albums.hotAlbums, hasMore: albums.more ?? (albums.hotAlbums.count == 12))
+            if let artistID = response.album.artist?.id {
+                let albums = try? await MusicProviderContext.scope(provider) {
+                    try await NeteaseAPI.artistAlbums(id: artistID, limit: 12)
+                }
+                if let albums {
+                    guard refreshGate.accepts(ticket), binding == MusicProviderContext.shared.authenticationKey else { return }
+                    otherAlbumArtistID = artistID
+                    otherAlbumPages.replace(albums.hotAlbums, hasMore: albums.more ?? (albums.hotAlbums.count == 12))
+                }
             }
             success = refreshGate.accepts(ticket) && binding == MusicProviderContext.shared.authenticationKey
         } catch {
@@ -217,6 +243,31 @@ struct AlbumDetailView: View {
                 saveAccessibilityIdentifier: "albumSubscribe"
             ) {
                 Menu {
+                    #if os(iOS)
+                    Button {
+                        let favorite = LocalAlbumFavorite(
+                            albumID: albumID,
+                            provider: provider,
+                            name: album.name,
+                            artistName: album.artist?.name ?? "",
+                            coverURL: album.picUrl,
+                            publishTime: album.publishTime
+                        )
+                        do {
+                            try localAlbumFavorites.toggle(favorite)
+                            ToastCenter.shared.show(localAlbumFavorites.contains(albumID: albumID, provider: provider)
+                                                    ? String(localized: "已添加到本地收藏专辑")
+                                                    : String(localized: "已从本地收藏专辑移除"))
+                        } catch {
+                            ToastCenter.shared.show("保存本地专辑收藏失败：\(error.localizedDescription)")
+                        }
+                    } label: {
+                        Label(localAlbumFavorites.contains(albumID: albumID, provider: provider)
+                              ? "从本地收藏专辑移除" : "添加到本地收藏专辑",
+                              systemImage: localAlbumFavorites.contains(albumID: albumID, provider: provider)
+                                ? "bookmark.slash" : "bookmark")
+                    }
+                    #endif
                     if let artist = album.artist {
                         NavigationLink(value: Destination.artist(artist.id)) {
                             Label("查看歌手", systemImage: "person.fill")
@@ -268,7 +319,9 @@ struct AlbumDetailView: View {
         Task {
             defer { isSubscribing = false }
             do {
-                try await NeteaseAPI.subscribeAlbum(id: albumID, subscribe: target)
+                try await MusicProviderContext.scope(provider) {
+                    try await NeteaseAPI.subscribeAlbum(id: albumID, subscribe: target)
+                }
                 guard binding == MusicProviderContext.shared.authenticationKey else { return }
                 isSubscribed = target
                 ToastCenter.shared.show(isSubscribed ? String(localized: "已收藏专辑") : String(localized: "已取消收藏"))

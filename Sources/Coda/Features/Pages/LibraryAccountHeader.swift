@@ -36,6 +36,8 @@ struct LibraryAccountHeader<More: View>: View {
     let onCloud: () -> Void
     let onRecents: () -> Void
     let onDownloads: () -> Void
+    var showsRecents = true
+    var showsDownloads = true
     @ViewBuilder var more: () -> More
 
     @State private var selection: MusicProvider?
@@ -110,14 +112,18 @@ struct LibraryAccountHeader<More: View>: View {
                 .opacity(hasCloud ? 1 : 0.4)
                 .accessibilityLabel("云盘")
                 .accessibilityIdentifier("profileCloud")
-            Spacer(minLength: 8)
-            Button(action: onRecents) { LibraryShortcutCircle(icon: "clock") }
-                .buttonStyle(.pressable)
-                .accessibilityLabel("最近")
-            Spacer(minLength: 8)
-            Button(action: onDownloads) { LibraryShortcutCircle(icon: "arrow.down") }
-                .buttonStyle(.pressable)
-                .accessibilityLabel("下载")
+            if showsRecents {
+                Spacer(minLength: 8)
+                Button(action: onRecents) { LibraryShortcutCircle(icon: "clock") }
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel("最近")
+            }
+            if showsDownloads {
+                Spacer(minLength: 8)
+                Button(action: onDownloads) { LibraryShortcutCircle(icon: "arrow.down") }
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel("下载")
+            }
             Spacer(minLength: 8)
             Menu { more() } label: { LibraryShortcutCircle(icon: "ellipsis", interactive: true) }
                 #if os(macOS)

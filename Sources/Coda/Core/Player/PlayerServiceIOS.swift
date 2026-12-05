@@ -464,7 +464,7 @@ final class PlayerService: ObservableObject {
     ///   lists that place in the Dock menu's recently played section; callers
     ///   playing an ad-hoc selection (search results, a single track) omit it.
     func play(tracks: [Track], source: PlaySource, startAt track: Track? = nil,
-              context: PlayContext? = nil) {
+              context: PlayContext? = nil, honorsSourcePolicy: Bool = true) {
         guard !tracks.isEmpty else { return }
         tracks.forEach { PlatformMusicAPI.shared.restore($0) }
         if let context { recordRecent(context) }
@@ -479,7 +479,8 @@ final class PlayerService: ObservableObject {
         } else {
             currentIndex = tracks.firstIndex(where: { $0.id == startTrack.id }) ?? 0
         }
-        startPlaying(activeQueue[currentIndex])
+        startPlaying(activeQueue[currentIndex], followsPlatformOrder: honorsSourcePolicy,
+                     appliesSourcePolicy: honorsSourcePolicy)
         qishuiContinuation.reset()
     }
 
@@ -1227,7 +1228,23 @@ final class PlayerService: ObservableObject {
     ///   the user or by the account order, so the song plays as given.
     private func startPlaying(_ track: Track,
                               localLease: OfflinePlaybackLease? = nil, resumeAt: TimeInterval = 0,
-                              followsPlatformOrder: Bool = true) {
+                              followsPlatformOrder: Bool = true, appliesSourcePolicy: Bool = true) {
+        let requestedTrack = track
+        let sourcePolicies = TrackSourcePolicyStore.shared
+        let fixedTrack = appliesSourcePolicy ? sourcePolicies.preferredTrack(for: requestedTrack) : nil
+        let track = fixedTrack ?? requestedTrack
+        let followsPlatformOrder = followsPlatformOrder && fixedTrack == nil
+        let effectiveLocalLease = fixedTrack?.identityKey == requestedTrack.identityKey ? localLease : nil
+        if let fixedTrack {
+            func fixedVersion(_ candidate: Track) -> Track {
+                guard let preferred = sourcePolicies.preferredTrack(for: candidate),
+                      preferred.identityKey == fixedTrack.identityKey else { return candidate }
+                return preferred
+            }
+            queue = queue.map(fixedVersion)
+            shuffledQueue = shuffledQueue.map(fixedVersion)
+            playNextList = playNextList.map(fixedVersion)
+        }
         fmLoadID = nil
         cancelQishuiFeedLoad()
         qishuiFeedDrained = false
@@ -1295,7 +1312,7 @@ final class PlayerService: ObservableObject {
                 return
             }
             guard generation == resolveGeneration else { return }
-            await resolveAndLoad(track, generation: generation, localLease: localLease, resumeAt: resumeAt)
+            await resolveAndLoad(track, generation: generation, localLease: effectiveLocalLease, resumeAt: resumeAt)
         }
         trackResolution = (generation, resolution)
         Task {

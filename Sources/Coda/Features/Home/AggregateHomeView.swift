@@ -10,13 +10,17 @@ struct AggregateHomeView: View {
     @StateObject private var model = AggregateHomeModel.shared
     @ObservedObject private var accounts = MusicAccountManager.shared
 
+    private var providers: [MusicProvider] {
+        AppPlatformRegistry.musicProviders(intersecting: mode.browsingProviders)
+    }
+
     private var providerKey: String {
-        mode.browsingProviders.map { "\($0.rawValue):\(mode.userID(of: $0) ?? "")" }.joined(separator: "|")
+        providers.map { "\($0.rawValue):\(mode.userID(of: $0) ?? "")" }.joined(separator: "|")
     }
 
     /// The liked library arrives after the page; similar songs wait for it.
     private var likedKey: String {
-        mode.browsingProviders.map { "\($0.rawValue):\(mode.likedIDs(of: $0).isEmpty)" }.joined(separator: "|")
+        providers.map { "\($0.rawValue):\(mode.likedIDs(of: $0).isEmpty)" }.joined(separator: "|")
     }
 
     var body: some View {
@@ -28,10 +32,10 @@ struct AggregateHomeView: View {
             VStack(alignment: .leading, spacing: HomeLayout.sectionSpacing) {
                 AppTabRootTitleHeader(pageGapBelow: HomeLayout.sectionSpacing + 8)
                 LazyVStack(alignment: .leading, spacing: HomeLayout.sectionSpacing) {
-                    if mode.browsingProviders.isEmpty {
+                    if providers.isEmpty {
                         emptyPage
                     } else {
-                        AggregateFeaturedRow(slots: slots, resetKey: providerKey)
+                        AggregateFeaturedRow(slots: slots, homes: model.homes, resetKey: providerKey)
                             .pageHeaderTopPadding(8)
                         // One flat list, one view per section: platforms that expand into a
                         // changing number of rows make the lazy stack lose track of its rows.
@@ -75,15 +79,23 @@ struct AggregateHomeView: View {
     }
 }
 
-/// 「专属精选推荐」: one row of tall cards across all platforms.
+/// One card per provider; its recommendation options stay together.
 private struct AggregateFeaturedRow: View {
-    private let slots: [AggregateFeatureSlot]
+    private struct ProviderFeatures: Identifiable {
+        let home: AggregateProviderHome
+        let features: [AggregateFeature]
+        var id: String { home.id }
+    }
+
+    private let groups: [ProviderFeatures]
     private let resetKey: String
     private var phoneLayout = PhonePageLayout()
 
-    /// Before the first platform's page exists, the row is all placeholders.
-    init(slots: [AggregateFeatureSlot], resetKey: String) {
-        self.slots = slots.isEmpty ? (0..<5).map { .placeholder(id: "initial\($0)") } : slots
+    init(slots: [AggregateFeatureSlot], homes: [AggregateProviderHome], resetKey: String) {
+        let features = slots.compactMap(\.feature)
+        groups = homes.map { home in
+            ProviderFeatures(home: home, features: features.filter { $0.provider == home.provider })
+        }
         self.resetKey = resetKey
     }
 
@@ -93,22 +105,15 @@ private struct AggregateFeaturedRow: View {
                 .font(Theme.Typography.sectionTitle.bold())
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, phoneLayout.contentInset)
-            HorizontalPagingScrollView(itemCount: slots.count, resetKey: resetKey,
+            HorizontalPagingScrollView(itemCount: groups.count, resetKey: resetKey,
                                        pageSize: 10, horizontalInset: phoneLayout.contentInset,
                                        spacing: Theme.Spacing.control) { visibleCount in
                 LazyHStack(spacing: Theme.Spacing.control) {
-                    ForEach(slots.prefix(visibleCount)) { slot in
-                        if let feature = slot.feature {
-                            AggregateFeatureCard(feature: feature)
-                        } else {
-                            SkeletonView(cornerRadius: Theme.Radius.cover)
-                                .frame(width: FeaturedCard.width, height: FeaturedCard.height)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel("正在加载推荐卡片")
-                        }
+                    ForEach(groups.prefix(visibleCount)) { group in
+                        AggregateProviderFeatureCard(home: group.home, features: group.features)
                     }
                 }
-                .frame(height: FeaturedCard.height)
+                .frame(height: FeaturedCard.height, alignment: .top)
             } placeholder: {
                 EmptyView()
             }
@@ -119,73 +124,157 @@ private struct AggregateFeaturedRow: View {
     }
 }
 
-private struct AggregateFeatureCard: View {
-    let feature: AggregateFeature
+private struct AggregateProviderFeatureCard: View {
+    let home: AggregateProviderHome
+    let features: [AggregateFeature]
     @Environment(\.openDestination) private var openDestination
-    @State private var isHovering = false
-    @State private var hoverExit: Task<Void, Never>?
-    private let player = PlayerService.shared
+    @ObservedObject private var player = PlayerService.shared
 
-    init(feature: AggregateFeature) { self.feature = feature }
+    private var provider: MusicProvider { home.provider }
+
+    private var options: [AggregateFeature] {
+        var result = features
+        if provider == .qishui {
+            result.removeAll {
+                if case .qishuiScene(_) = $0.action { return true }
+                return false
+            }
+            let scenes = home.scenes.isEmpty ? QishuiListeningScene.preferences : home.scenes
+            result.append(contentsOf: QishuiListeningScene.preferences.map { scene in
+                AggregateFeature(id: "scene:\(provider.rawValue):\(scene.id)", provider: provider,
+                                 artwork: .mix(variant: 1), headline: scene.title,
+                                 caption: String(localized: "听歌模式"), detail: provider.name,
+                                 action: .qishuiScene(scene))
+            })
+            if scenes.contains(where: { scene in
+                !QishuiListeningScene.preferences.contains(where: { $0.id == scene.id })
+            }) {
+                result.append(AggregateFeature(
+                    id: "other-scenes:\(provider.rawValue)", provider: provider,
+                    artwork: .mix(variant: 0), headline: String(localized: "其他模式"),
+                    caption: String(localized: "更多听歌模式"), detail: provider.name,
+                    action: .open(.aggregate(.qishuiModes(provider)))))
+            }
+        }
+        if provider == .netease, !home.suggestions.likedTracks.isEmpty {
+            result.append(AggregateFeature(
+                id: "similar:\(home.id)", provider: provider,
+                artwork: .mix(variant: 0), headline: String(localized: "相似歌曲"),
+                caption: String(localized: "专属推荐"), detail: String(localized: "根据你喜爱的歌曲推荐"),
+                action: .open(.aggregate(.liked(provider))), tracks: home.suggestions.likedTracks))
+        }
+        if provider == .netease, let track = player.currentTrack, track.provider == provider,
+           let artist = track.artists.first, artist.id > 0 {
+            result.append(AggregateFeature(
+                id: "similar-artists:\(home.id):\(artist.id)", provider: provider,
+                artwork: .mix(variant: 0), headline: String(localized: "相似艺人"),
+                caption: String(localized: "基于当前播放"), detail: artist.name,
+                action: .open(.artistSection(artist.id, .similar))))
+        }
+        if [.netease, .qq, .kugou].contains(provider) {
+            result.append(AggregateFeature(
+                id: "toplists:\(provider.rawValue)", provider: provider,
+                artwork: .mix(variant: 0), headline: String(localized: "排行榜"),
+                caption: String(localized: "音乐榜单"), detail: provider.name,
+                action: .open(.providerToplists(provider))))
+        }
+        return result
+    }
 
     var body: some View {
-        Button(action: open) {
-            FeaturedCard(provider: feature.provider, artwork: feature.artwork, headline: feature.headline,
-                         caption: feature.caption, detail: feature.detail)
-                #if os(macOS)
-                // Inside the label, so the button scales with its card.
-                .overlay(alignment: .topTrailing) { playButton }
-                #endif
-        }
-        .buttonStyle(.interactiveCard)
-        #if os(iOS)
-        // On iOS a button inside another's label may lose its taps.
-        .overlay(alignment: .topTrailing) { playButton }
-        #endif
-        .scrollAwareHover(perform: hover)
-        .onDisappear {
-            hoverExit?.cancel()
-            isHovering = false
-        }
-        .contextMenu { Button("播放", systemImage: "play.fill", action: play) }
-        .accessibilityAction(named: "播放", play)
-    }
-
-    private var playButton: some View {
-        FeaturedCardPlayButton(provider: feature.provider, visible: isHovering, action: play)
-    }
-
-    private func hover(_ hovering: Bool) {
-        hoverExit?.cancel()
-        #if os(iOS)
-        // Pencil hovering ends as the tip touches down; the button must outlive
-        // that tap instead of letting it fall through to the card.
-        if !hovering {
-            hoverExit = Task {
-                try? await Task.sleep(nanoseconds: 400_000_000)
-                if !Task.isCancelled { isHovering = false }
+        VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+            HStack(spacing: Theme.Spacing.small) {
+                PlatformMark(provider: provider, size: 24)
+                Text(provider.name)
+                    .font(Theme.Typography.cardTitle)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
             }
-            return
+            ScrollView(.vertical, showsIndicators: false) {
+                if options.isEmpty {
+                    VStack(spacing: Theme.Spacing.small) {
+                        ForEach(0..<4, id: \.self) { _ in
+                            SkeletonView(cornerRadius: Theme.Radius.standard)
+                                .frame(height: 44)
+                        }
+                    }
+                    .accessibilityLabel("正在加载推荐")
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: Theme.Spacing.small) {
+                        ForEach(options) { feature in
+                            option(feature)
+                        }
+                    }
+                }
+            }
+            .padding(.trailing, 2)
         }
-        #endif
-        isHovering = hovering
+        .padding(Theme.Spacing.component)
+        .frame(width: FeaturedCard.width, height: FeaturedCard.height, alignment: .topLeading)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous)
+                .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("aggregate-feature-provider-\(provider.rawValue)")
     }
 
-    private func open() {
-        if case .open(let destination) = feature.action { openDestination(destination) } else { play() }
+    private func option(_ feature: AggregateFeature) -> some View {
+        Button { open(feature) } label: {
+            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                Image(systemName: icon(for: feature))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                Text(feature.headline)
+                    .font(Theme.Typography.caption.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .padding(.horizontal, Theme.Spacing.small)
+            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("播放", systemImage: "play.fill") { play(feature) }
+        }
+        .accessibilityLabel("\(provider.name)，\(feature.headline)")
     }
 
-    private func play() {
+    private func open(_ feature: AggregateFeature) {
+        if case .open(let destination) = feature.action {
+            openDestination(destination)
+        } else {
+            play(feature)
+        }
+    }
+
+    private func play(_ feature: AggregateFeature) {
         switch feature.action {
-        case .fm(let provider): player.startFM(provider: provider)
-        case .qqScene: player.startFM(provider: .qq, qqScene: .guessYouLike)
-        case .qishuiScene: player.playQishuiScene(.defaultRecommendation)
+        case .fm(let provider):
+            player.startFM(provider: provider)
+        case .qqScene:
+            player.startFM(provider: .qq, qqScene: .guessYouLike)
+        case .qishuiScene(let scene):
+            player.playQishuiScene(scene)
         case .open:
             if !feature.tracks.isEmpty {
                 player.play(tracks: feature.tracks, source: .none)
             } else if let id = feature.playlistID {
                 player.play(context: .playlist(id: id, name: feature.headline))
             }
+        }
+    }
+
+    private func icon(for feature: AggregateFeature) -> String {
+        switch feature.action {
+        case .fm, .qqScene, .qishuiScene: "waveform"
+        case .open(.radarPlaylist): "dot.radiowaves.left.and.right"
+        case .open(.aggregate(.daily)): "sun.max"
+        default: "music.note.list"
         }
     }
 }
@@ -206,22 +295,11 @@ private struct AggregateSection: Identifiable {
     let home: AggregateProviderHome
     let content: Content
 
-    /// Qishui's listening modes, every platform's songs, then playlists, then albums and artists.
+    /// Keep each platform's recommendation modules together and preserve its configured order.
     /// `featured` playlists already have a card in the first row.
     @MainActor
     static func all(in homes: [AggregateProviderHome], featured: Set<Int>) -> [AggregateSection] {
-        let sections = homes.flatMap { modules(of: $0, featured: featured) }
-        return (0...4).flatMap { group in sections.filter { $0.group == group } }
-    }
-
-    private var group: Int {
-        switch content {
-        case .scenes: return 0
-        case .failure, .loading, .songs: return 1
-        case .playlists: return 2
-        case .albums: return 3
-        case .artists: return 4
-        }
+        homes.flatMap { modules(of: $0, featured: featured) }
     }
 
     @MainActor
@@ -239,10 +317,6 @@ private struct AggregateSection: Identifiable {
         for module in home.provider.homeModules {
             let content: Content?
             switch module {
-            case .similar:
-                let tracks = home.suggestions.likedTracks
-                content = tracks.isEmpty ? nil : .songs(tracks, title: String(localized: "根据你喜爱的歌曲推荐"),
-                                                        page: .liked(home.provider))
             case .scenes:
                 content = .scenes(home.scenes)
             case .albums:
@@ -401,13 +475,13 @@ struct AggregateSectionHeader: View {
 }
 
 enum AggregatePage: Hashable {
-    case daily(MusicProvider), liked(MusicProvider)
+    case daily(MusicProvider), liked(MusicProvider), qishuiModes(MusicProvider)
     case discovery(MusicProvider, HomeDiscoverySlot)
     case albums(MusicProvider), artists(MusicProvider)
 
     var provider: MusicProvider {
         switch self {
-        case .daily(let provider), .liked(let provider), .discovery(let provider, _),
+        case .daily(let provider), .liked(let provider), .qishuiModes(let provider), .discovery(let provider, _),
              .albums(let provider), .artists(let provider): return provider
         }
     }
@@ -416,6 +490,7 @@ enum AggregatePage: Hashable {
         switch self {
         case .daily(let provider): return AggregateProviderHome.dailyTitle(of: provider)
         case .liked: return String(localized: "根据你喜爱的歌曲推荐")
+        case .qishuiModes: return String(localized: "其他模式")
         case .discovery(_, let slot): return slot.title
         case .albums: return String(localized: "新碟上架")
         case .artists: return String(localized: "推荐歌手")
@@ -439,13 +514,15 @@ struct AggregatePageView: View {
             guard slot.showsSongRows else { return nil }
             if case .songs(let tracks) = home?.discovery.contents[slot] { return tracks }
             return []
-        case .albums, .artists: return nil
+        case .albums, .artists, .qishuiModes: return nil
         }
     }
 
     var body: some View {
         Group {
-            if let songs {
+            if case .qishuiModes = page {
+                qishuiModesPage
+            } else if let songs {
                 AggregateSongsPage(page: page, home: home, tracks: songs)
             } else {
                 grid
@@ -455,6 +532,46 @@ struct AggregatePageView: View {
             model.sync()
             await home?.load(force: force)
         }
+    }
+
+    private var qishuiModesPage: some View {
+        let scenes = home?.scenes.filter { scene in
+            !QishuiListeningScene.preferences.contains(where: { $0.id == scene.id })
+        } ?? []
+        return ScenePreservingScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.component) {
+                HStack(spacing: Theme.Spacing.control) {
+                    PlatformMark(provider: page.provider, size: 32)
+                    Text(page.title).font(Theme.Typography.detailTitle).lineLimit(1)
+                }
+                if scenes.isEmpty {
+                    EmptyStateView(icon: "waveform", title: "暂无其他听歌模式")
+                        .frame(minHeight: 220)
+                } else {
+                    CardGrid {
+                        ForEach(scenes) { scene in
+                            Button {
+                                PlayerService.shared.playQishuiScene(scene)
+                            } label: {
+                                VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+                                    Image(systemName: "waveform")
+                                        .font(.system(size: 20, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                    Text(scene.title).font(Theme.Typography.cardTitle).lineLimit(2)
+                                    Text(page.provider.name).font(Theme.Typography.secondary).foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+                            }
+                            .buttonStyle(.cardPress)
+                        }
+                    }
+                }
+                PlayerClearanceSpacer()
+            }
+            .padding(.horizontal, Theme.Layout.contentInset)
+            .padding(.top, Theme.Layout.contentInset)
+        }
+        .navigationTitle(page.title)
     }
 
     private var grid: some View {
@@ -495,7 +612,7 @@ struct AggregatePageView: View {
                 }
                 .buttonStyle(.cardPress)
             }
-        case .daily, .liked:
+        case .daily, .liked, .qishuiModes:
             EmptyView()
         }
     }
@@ -534,7 +651,7 @@ private struct AggregateSongsPage: View {
         case .liked: return home?.suggestions.likedError
         case .discovery(_, let slot):
             return home?.discovery.failedSlots.contains(slot) == true ? String(localized: "推荐加载失败，请重试") : nil
-        case .albums, .artists: return nil
+        case .albums, .artists, .qishuiModes: return nil
         }
     }
 

@@ -5,9 +5,9 @@ final class SearchViewModel: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
         case all = "综合"
         case songs = "单曲"
-        case artists = "歌手"
-        case albums = "专辑"
         case playlists = "歌单"
+        case albums = "专辑"
+        case artists = "歌手"
 
         var id: String { rawValue }
     }
@@ -271,11 +271,24 @@ final class SearchSession: ObservableObject {
     enum Scope: Hashable {
         case all
         case platform(MusicProvider)
+        case plugin(ExternalPluginKind, String)
+
+        var id: String {
+            switch self {
+            case .all: "all"
+            case .platform(let provider): "music:\(provider.rawValue)"
+            case .plugin(let kind, let pluginID): "plugin:\(kind.rawValue):\(pluginID)"
+            }
+        }
 
         var title: String {
             switch self {
             case .all: return String(localized: "综合")
             case .platform(let provider): return provider.shortName
+            case .plugin(let kind, let id):
+                return AppPlatformRegistry.all().first {
+                    $0.source == .plugin(kind, id)
+                }?.name ?? id
             }
         }
     }
@@ -325,10 +338,50 @@ final class SearchSession: ObservableObject {
     }
 }
 
+@MainActor
+final class SearchHistoryStore: ObservableObject {
+    static let shared = SearchHistoryStore()
+
+    @Published private(set) var queries: [String]
+    private let storageKey = "search.history"
+
+    private init() {
+        let saved = UserDefaults.standard.stringArray(forKey: storageKey) ?? []
+        queries = Array(saved.prefix(10))
+        if queries.count != saved.count {
+            UserDefaults.standard.set(queries, forKey: storageKey)
+        }
+    }
+
+    func record(_ query: String) {
+        let value = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return }
+        queries.removeAll { $0.localizedCaseInsensitiveCompare(value) == .orderedSame }
+        queries.insert(value, at: 0)
+        queries = Array(queries.prefix(10))
+        UserDefaults.standard.set(queries, forKey: storageKey)
+    }
+
+    func remove(_ query: String) {
+        queries.removeAll { $0 == query }
+        UserDefaults.standard.set(queries, forKey: storageKey)
+    }
+
+    func clear() {
+        queries.removeAll()
+        UserDefaults.standard.removeObject(forKey: storageKey)
+    }
+}
+
 struct SearchView: View {
     private var phoneLayout = PhonePageLayout()
     @StateObject private var session: SearchSession
     @ObservedObject private var mode = AggregateMode.shared
+    @ObservedObject private var history = SearchHistoryStore.shared
+    #if os(iOS)
+    @ObservedObject private var musicFreePlugins = ExternalPluginRegistry.musicFree
+    @ObservedObject private var myGoPlugins = ExternalPluginRegistry.myGo
+    #endif
     @EnvironmentObject private var account: AccountStore
     @State private var searchText: String = ""
     @State private var searchKeywords: [String] = []
@@ -348,6 +401,7 @@ struct SearchView: View {
         searchPage
         .onSubmit(of: .search) {
             session.setQuery(searchText)
+            history.record(searchText)
             #if os(iOS)
             if UIDevice.current.userInterfaceIdiom == .pad, iPadChrome == .legacy {
                 searchFocused = false
@@ -358,7 +412,7 @@ struct SearchView: View {
             session.setQuery(newValue)
         }
         .appTabRootNavigationTitle(searchText.isEmpty
-                                ? String(localized: "探索")
+                                ? String(localized: "搜索")
                                 : String(localized: "搜索：\(searchText)"))
         .onChange(of: mode.searchProviders) { session.platformsChanged(to: $0) }
         .task(id: "\(MusicProviderContext.shared.current.rawValue):keywords:\(searchText)") {
@@ -474,24 +528,39 @@ struct SearchView: View {
                         .accessibilityLabel(searchText.isEmpty ? "热搜" : "搜索建议")
                         .accessibilityHidden(searchKeywords.isEmpty)
                 }
+                if !searchablePlatforms.isEmpty { scopePicker }
                 if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-                    let aggregating = !mode.searchProviders.isEmpty
-                    let model = session.model(aggregating: aggregating)
-                    if aggregating { scopePicker } else { SearchTabPicker(model: model) }
-                    SearchResultsView(model: model, query: searchText,
-                                      merged: aggregating && session.scope == .all ? session : nil,
-                                      providers: mode.searchProviders,
-                                      source: resultsSource(aggregating: aggregating))
-                        .id(aggregating ? session.scope.title : "")
-                        .contentCrossfade(on: session.scope)
+                    #if os(iOS)
+                    if case .plugin(let kind, let pluginID) = session.scope {
+                        ExternalPluginPlatformSearchView(query: searchText, kind: kind, pluginID: pluginID)
+                            .id(session.scope.id)
+                    } else {
+                        regularSearchResults
+                    }
+                    #else
+                    regularSearchResults
+                    #endif
                 } else {
-                    // 探索 has no separate 精选 page in any layout: browse here.
-                    ExploreShelves()
+                    searchHistory
                 }
                 PlayerClearanceSpacer()
             }
             .appTabRootTitleLift()
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var regularSearchResults: some View {
+        let aggregating = !mode.searchProviders.isEmpty
+        let model = session.model(aggregating: aggregating)
+        return Group {
+            if !aggregating { SearchTabPicker(model: model) }
+            SearchResultsView(model: model, query: searchText,
+                              merged: aggregating && session.scope == .all ? session : nil,
+                              providers: mode.searchProviders,
+                              source: resultsSource(aggregating: aggregating),
+                              includePlugins: session.scope == .all)
+                .id(aggregating ? session.scope.id : "")
         }
     }
 
@@ -532,19 +601,75 @@ struct SearchView: View {
         searchFocused = false
         searchText = keyword
         session.setQuery(keyword)
+        history.record(keyword)
+    }
+
+    private var searchHistory: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+            HStack {
+                Text("搜索历史")
+                    .font(Theme.Typography.sectionTitle)
+                Spacer()
+                if !history.queries.isEmpty {
+                    Button("清空") { history.clear() }
+                        .font(Theme.Typography.secondary)
+                }
+            }
+            if history.queries.isEmpty {
+                Text("搜索后会在这里保留最近 10 条记录")
+                    .font(Theme.Typography.secondary)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+            } else {
+                ForEach(history.queries, id: \.self) { query in
+                    HStack {
+                        Button { applyKeyword(query) } label: {
+                            Label(query, systemImage: "clock")
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            history.remove(query)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 36, height: 36)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("删除搜索记录")
+                    }
+                    .frame(minHeight: 40)
+                }
+            }
+        }
+        .padding(.horizontal, Theme.Layout.contentInset)
     }
 
     private var scopePicker: some View {
         Picker("", selection: $session.scope) {
             Text("综合").tag(SearchSession.Scope.all)
-            ForEach(mode.searchProviders) { provider in
-                Text(provider.shortName).tag(SearchSession.Scope.platform(provider))
+            ForEach(searchablePlatforms) { platform in
+                switch platform.source {
+                case .music(let provider):
+                    Text(provider.shortName).tag(SearchSession.Scope.platform(provider))
+                case .plugin(let kind, let id):
+                    Text(platform.name).tag(SearchSession.Scope.plugin(kind, id))
+                }
             }
         }
-        .pickerStyle(.segmented)
+        .pickerStyle(.menu)
         .labelsHidden()
         .padding(.horizontal, Theme.Layout.contentInset)
         .accessibilityIdentifier("searchScopePicker")
+    }
+
+    private var searchablePlatforms: [AppPlatform] {
+        AppPlatformRegistry.all().filter { platform in
+            guard let provider = platform.provider else { return true }
+            return mode.searchProviders.contains(provider)
+        }
     }
 }
 
@@ -603,7 +728,8 @@ struct SearchKindView: View {
                                   query: route.query,
                                   merged: route.source == .merged ? session : nil,
                                   providers: mode.searchProviders,
-                                  source: route.source)
+                                  source: route.source,
+                                  includePlugins: route.source == .merged)
                 PlayerClearanceSpacer()
             }
             .padding(.top, Theme.Layout.contentInset)
@@ -622,17 +748,19 @@ private struct SearchResultsView: View {
     let providers: [MusicProvider]
     /// Where a section title's full list loads its results from.
     let source: SearchKindRoute.Source
+    let includePlugins: Bool
     private var phoneLayout = PhonePageLayout()
     @ObservedObject private var aggregate: AggregateSearch
     @Environment(\.openDestination) private var openDestination
 
     init(model: SearchViewModel, query: String, merged: SearchSession?, providers: [MusicProvider],
-         source: SearchKindRoute.Source) {
+         source: SearchKindRoute.Source, includePlugins: Bool) {
         self.model = model
         self.query = query
         self.merged = merged
         self.providers = providers
         self.source = source
+        self.includePlugins = includePlugins
         _aggregate = ObservedObject(wrappedValue: merged?.aggregate ?? Self.unused)
     }
 
@@ -672,6 +800,7 @@ private struct SearchResultsView: View {
         .environment(\.denseTrackRows, model.tab == .all)
         .environment(\.trackVersions, merged == nil ? [:] : aggregate.versions.songs)
         .environment(\.showsTrackPlatformMarks, false)
+        .environment(\.trackSourceControlsEnabled, true)
         .contentCrossfade(on: model.tab)
         .loadingCrossfade(isPending)
         .task(id: LoadKey(tab: model.tab, query: query, providers: merged == nil ? [] : providers)) {
@@ -756,11 +885,11 @@ private struct SearchResultsView: View {
                                     showsRowSeparators: false)
                 }
             }
-            if !model.artists.isEmpty {
-                Shelf(title: "歌手", seeAll: { showAll(.artists) },
-                      itemCount: model.artists.count, resetKey: model.artists.first?.id,
-                      loading: model.horizontalLoading(for: .artists), circularCover: true, cardWidth: SearchLayout.artistSize) { visibleCount in
-                    artistCards(model.artists.prefix(visibleCount))
+            if !model.playlists.isEmpty {
+                Shelf(title: "歌单", seeAll: { showAll(.playlists) },
+                      itemCount: model.playlists.count, resetKey: model.playlists.first?.id,
+                      loading: model.horizontalLoading(for: .playlists)) { visibleCount in
+                    playlistCards(model.playlists.prefix(visibleCount))
                 }
             }
             if !model.albums.isEmpty {
@@ -770,18 +899,20 @@ private struct SearchResultsView: View {
                     albumCards(model.albums.prefix(visibleCount))
                 }
             }
-            if !model.playlists.isEmpty {
-                Shelf(title: "歌单", seeAll: { showAll(.playlists) },
-                      itemCount: model.playlists.count, resetKey: model.playlists.first?.id,
-                      loading: model.horizontalLoading(for: .playlists)) { visibleCount in
-                    playlistCards(model.playlists.prefix(visibleCount))
+            if !model.artists.isEmpty {
+                Shelf(title: "歌手", seeAll: { showAll(.artists) },
+                      itemCount: model.artists.count, resetKey: model.artists.first?.id,
+                      loading: model.horizontalLoading(for: .artists), circularCover: true, cardWidth: SearchLayout.artistSize) { visibleCount in
+                    artistCards(model.artists.prefix(visibleCount))
                 }
             }
             #if os(iOS)
-            ExternalPluginCatalogSearchView(query: model.query, mediaKind: .artist, compact: true)
-            ExternalPluginCatalogSearchView(query: model.query, mediaKind: .album, compact: true)
-            ExternalPluginCatalogSearchView(query: model.query, mediaKind: .playlist, compact: true)
-            ExternalPluginCatalogSearchView(query: model.query, mediaKind: .show, compact: true)
+            if includePlugins {
+                ExternalPluginSongSearchView(query: model.query, compact: true)
+                ExternalPluginCatalogSearchView(query: model.query, mediaKind: .playlist, compact: true)
+                ExternalPluginCatalogSearchView(query: model.query, mediaKind: .album, compact: true)
+                ExternalPluginCatalogSearchView(query: model.query, mediaKind: .artist, compact: true)
+            }
             #endif
             #if os(iOS)
             if currentEmpty, !model.isLoading,
@@ -799,13 +930,16 @@ private struct SearchResultsView: View {
         case .songs:
             songResults(model.songs)
             songPageFooter
+            #if os(iOS)
+            if includePlugins { ExternalPluginSongSearchView(query: model.query) }
+            #endif
         case .artists:
             CardGrid(minWidth: 140, fixedColumnWidth: false) {
                 artistCards(model.artists)
             }
             .padding(.horizontal, Theme.Layout.contentInset)
             #if os(iOS)
-            ExternalPluginCatalogSearchView(query: model.query, mediaKind: .artist)
+            if includePlugins { ExternalPluginCatalogSearchView(query: model.query, mediaKind: .artist) }
             #endif
         case .albums:
             CardGrid {
@@ -813,7 +947,7 @@ private struct SearchResultsView: View {
             }
             .padding(.horizontal, Theme.Layout.contentInset)
             #if os(iOS)
-            ExternalPluginCatalogSearchView(query: model.query, mediaKind: .album)
+            if includePlugins { ExternalPluginCatalogSearchView(query: model.query, mediaKind: .album) }
             #endif
         case .playlists:
             CardGrid {
@@ -821,7 +955,7 @@ private struct SearchResultsView: View {
             }
             .padding(.horizontal, Theme.Layout.contentInset)
             #if os(iOS)
-            ExternalPluginCatalogSearchView(query: model.query, mediaKind: .playlist)
+            if includePlugins { ExternalPluginCatalogSearchView(query: model.query, mediaKind: .playlist) }
             #endif
         }
     }
