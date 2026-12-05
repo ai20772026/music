@@ -631,6 +631,13 @@ final class PlayerService: ObservableObject {
         // Line lyrics lead by 0.2s. Authored word timing uses its original timestamps.
         lyricsCursor.synchronize(lyrics: lyrics, revision: lyricsRevision, at: seconds, playing: isPlaying && !isBuffering && pendingSeek == nil,
             rate: Double(engine.rate), duration: duration, advanceTime: wordTimed ? 0 : 0.2, timeOffset: lyricsTimeOffset)
+        if let track = currentTrack {
+            let lines = lyrics?.synchronizedLines ?? []
+            let lyric = lyricsCursor.activeIndex.flatMap { index in
+                lines.indices.contains(index) ? lines[index].text : nil
+            }
+            NowPlayingManager.shared.updateLyric(lyric, for: track)
+        }
     }
 
     /// After a user adjustment (progress, lyrics timing/source, audio quality),

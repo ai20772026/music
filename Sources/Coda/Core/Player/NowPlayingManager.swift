@@ -11,6 +11,8 @@ final class NowPlayingManager {
     private var artworkTask: Task<Void, Never>?
     private var playbackStateCancellables: Set<AnyCancellable> = []
     private var info: [String: Any] = [:]
+    private var currentTrackID: String?
+    private var currentLyric: String?
 
     private init() {}
 
@@ -132,9 +134,13 @@ final class NowPlayingManager {
     }
 
     func updateMetadata(for track: Track, duration: TimeInterval) {
+        if currentTrackID != track.identityKey {
+            currentLyric = nil
+        }
+        currentTrackID = track.identityKey
         info = [
             MPMediaItemPropertyTitle: track.name,
-            MPMediaItemPropertyArtist: track.artistNames,
+            MPMediaItemPropertyArtist: Self.mediaArtistText(artist: track.artistNames, lyric: currentLyric),
             MPMediaItemPropertyAlbumTitle: track.album.name,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: 0.0,
@@ -164,6 +170,25 @@ final class NowPlayingManager {
         }
     }
 
+    func updateLyric(_ lyric: String?, for track: Track) {
+        guard currentTrackID == track.identityKey else { return }
+        let cleanedLyric = lyric?
+            .replacingOccurrences(of: "[♪♫♬♩🎵🎶]", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayLyric = cleanedLyric.flatMap { $0.isEmpty ? nil : $0 }
+        guard currentLyric != displayLyric else { return }
+        currentLyric = displayLyric
+        info[MPMediaItemPropertyArtist] = Self.mediaArtistText(artist: track.artistNames, lyric: displayLyric)
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    static func mediaArtistText(artist: String, lyric: String?) -> String {
+        guard let lyric = lyric?.trimmingCharacters(in: .whitespacesAndNewlines), !lyric.isEmpty else {
+            return artist
+        }
+        return lyric
+    }
+
     func updateElapsed(_ elapsed: TimeInterval, rate: Double) {
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed
         info[MPNowPlayingInfoPropertyPlaybackRate] = rate
@@ -174,6 +199,8 @@ final class NowPlayingManager {
     func clear() {
         artworkTask?.cancel()
         artworkTask = nil
+        currentTrackID = nil
+        currentLyric = nil
         info = [:]
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped

@@ -74,34 +74,6 @@ struct ExternalPluginSongSearchView: View {
         }
     }
 
-    struct ExternalPluginPlatformSearchView: View {
-        let query: String
-        let kind: ExternalPluginKind
-        let pluginID: String
-
-        var body: some View {
-            VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                    SectionHeader(title: "单曲")
-                    ExternalPluginSongSearchView(query: query, pluginKind: kind, pluginID: pluginID)
-                }
-                VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                    SectionHeader(title: "歌单")
-                    ExternalPluginCatalogSearchView(query: query, mediaKind: .playlist, pluginKind: kind, pluginID: pluginID)
-                }
-                VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                    SectionHeader(title: "专辑")
-                    ExternalPluginCatalogSearchView(query: query, mediaKind: .album, pluginKind: kind, pluginID: pluginID)
-                }
-                VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                    SectionHeader(title: "歌手")
-                    ExternalPluginCatalogSearchView(query: query, mediaKind: .artist, pluginKind: kind, pluginID: pluginID)
-                }
-            }
-        }
-        #endif
-    }
-
     private func loadMore(_ page: ExternalPluginSearchPage) async {
         let key = loadingKey(for: page)
         guard !loadingPluginIDs.contains(key) else { return }
@@ -127,3 +99,31 @@ struct ExternalPluginSongSearchView: View {
         "\(page.pluginKind.rawValue):\(page.pluginID)"
     }
 }
+
+struct ExternalPluginPlatformSearchView: View {
+    let query: String
+    let kind: ExternalPluginKind
+    let pluginID: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                SectionHeader(title: "单曲")
+                ExternalPluginSongSearchView(query: query, pluginKind: kind, pluginID: pluginID)
+            }
+            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                SectionHeader(title: "歌单")
+                ExternalPluginCatalogSearchView(query: query, mediaKind: .playlist, pluginKind: kind, pluginID: pluginID)
+            }
+            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                SectionHeader(title: "专辑")
+                ExternalPluginCatalogSearchView(query: query, mediaKind: .album, pluginKind: kind, pluginID: pluginID)
+            }
+            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                SectionHeader(title: "歌手")
+                ExternalPluginCatalogSearchView(query: query, mediaKind: .artist, pluginKind: kind, pluginID: pluginID)
+            }
+        }
+    }
+}
+#endif
