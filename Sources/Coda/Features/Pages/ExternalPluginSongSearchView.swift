@@ -29,24 +29,27 @@ struct ExternalPluginSongSearchView: View {
                             .padding(.horizontal, Theme.Layout.contentInset)
                     }
                     ForEach(Array(pages.enumerated()), id: \.offset) { _, page in
+                        let key = loadingKey(for: page)
+                        let isLoadingPage = loadingPluginIDs.contains(key)
                         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
                             SectionHeader(title: LocalizedStringKey(page.source))
                                 .padding(.horizontal, Theme.Layout.contentInset)
                             if !page.tracks.isEmpty {
                                 MusicTrackPanel(tracks: page.tracks, scrollsHorizontally: compact)
-                            } else if let error = page.error {
-                                ErrorStateView(message: error)
+                            }
+                            if let error = page.error, !isLoadingPage {
+                                ErrorStateView(message: error) {
+                                    Task { await loadMore(page) }
+                                }
                                     .frame(minHeight: 100)
                             }
-                            if page.hasMore || page.error != nil {
-                                if loadingPluginIDs.contains(loadingKey(for: page)) {
-                                    ProgressView().frame(maxWidth: .infinity)
-                                } else {
-                                    Button(page.error == nil ? "加载更多" : "重试") {
-                                        Task { await loadMore(page) }
-                                    }
-                                    .frame(maxWidth: .infinity)
+                            if isLoadingPage {
+                                ProgressView().frame(maxWidth: .infinity)
+                            } else if page.error == nil && page.hasMore {
+                                Button("加载更多") {
+                                    Task { await loadMore(page) }
                                 }
+                                .frame(maxWidth: .infinity)
                             }
                         }
                     }
@@ -59,28 +62,42 @@ struct ExternalPluginSongSearchView: View {
     }
 
     private func loadInitial() async {
+        let requestedQuery = query
         pages = []
         loadingPluginIDs = []
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard !requestedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         isLoading = true
-        defer { isLoading = false }
-        if let pluginKind {
-            pages = await ExternalPluginRegistry.store(for: pluginKind)
-                .searchSongs(query, limit: pageSize, offset: 0, pluginID: pluginID)
-        } else {
-            async let musicFree = ExternalPluginRegistry.musicFree.searchSongs(query, limit: pageSize, offset: 0)
-            async let myGo = ExternalPluginRegistry.myGo.searchSongs(query, limit: pageSize, offset: 0)
-            pages = await musicFree + myGo
+        defer {
+            if !Task.isCancelled, query == requestedQuery {
+                isLoading = false
+            }
         }
+        let results: [ExternalPluginSearchPage]
+        if let pluginKind {
+            results = await ExternalPluginRegistry.store(for: pluginKind)
+                .searchSongs(requestedQuery, limit: pageSize, offset: 0, pluginID: pluginID)
+        } else {
+            async let musicFree = ExternalPluginRegistry.musicFree.searchSongs(requestedQuery, limit: pageSize, offset: 0)
+            async let myGo = ExternalPluginRegistry.myGo.searchSongs(requestedQuery, limit: pageSize, offset: 0)
+            results = await musicFree + myGo
+        }
+        guard !Task.isCancelled, query == requestedQuery else { return }
+        pages = results
     }
 
     private func loadMore(_ page: ExternalPluginSearchPage) async {
+        let requestedQuery = query
         let key = loadingKey(for: page)
         guard !loadingPluginIDs.contains(key) else { return }
         loadingPluginIDs.insert(key)
-        defer { loadingPluginIDs.remove(key) }
+        defer {
+            if query == requestedQuery {
+                loadingPluginIDs.remove(key)
+            }
+        }
         let results = await ExternalPluginRegistry.store(for: page.pluginKind).searchSongs(
-            query, limit: pageSize, offset: page.tracks.count, pluginID: page.pluginID)
+            requestedQuery, limit: pageSize, offset: page.nextOffset, pluginID: page.pluginID)
+        guard query == requestedQuery else { return }
         guard let next = results.first,
               let index = pages.firstIndex(where: { $0.pluginKind == page.pluginKind && $0.pluginID == page.pluginID }) else {
             return
@@ -91,6 +108,7 @@ struct ExternalPluginSongSearchView: View {
             pluginID: next.pluginID,
             source: next.source,
             tracks: pages[index].tracks + next.tracks.filter { known.insert($0.id).inserted },
+            nextOffset: next.nextOffset,
             hasMore: next.hasMore,
             error: next.error)
     }

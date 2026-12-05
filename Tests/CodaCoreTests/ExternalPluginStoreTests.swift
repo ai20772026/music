@@ -167,7 +167,11 @@ struct ExternalPluginStoreTests {
         const likedIDs = new Set();
         const track = { id: "remote-1", name: "Song", artists: [{ id: "artist-1", name: "Artist" }],
           album: { id: "album-1", name: "Album" }, duration: 180000 };
-        export function search({ query }) { return { tracks: [track], more: false }; }
+        export function search({ offset }) {
+          return offset === 0
+            ? { tracks: [track, { name: "Invalid result" }], more: true }
+            : { tracks: [{ ...track, id: "remote-2" }], more: false };
+        }
         export function stream({ id, quality }) {
           return { url: "https://cdn.example.com/audio", type: "mp3", quality, bitRate: 320000,
             headers: { "X-Remote-ID": id } };
@@ -202,6 +206,11 @@ struct ExternalPluginStoreTests {
         let pages = await store.searchSongs("Song", limit: 20, offset: 0)
         let track = try #require(pages.first?.tracks.first)
         #expect(track.name == "Song")
+        #expect(pages.first?.tracks.count == 1)
+        #expect(pages.first?.nextOffset == 2)
+        let nextOffset = try #require(pages.first?.nextOffset)
+        let nextPage = await store.searchSongs("Song", limit: 20, offset: nextOffset)
+        #expect(nextPage.first?.tracks.first?.externalPlugin?.remoteID == "remote-2")
         #expect(track.externalPlugin?.pluginID == pluginID)
         #expect(track.id == ExternalPluginTrackReference.localTrackID(pluginID: pluginID, remoteID: "remote-1"))
         let otherReference = ExternalPluginTrackReference(

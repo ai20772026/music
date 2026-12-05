@@ -107,14 +107,7 @@ extension MusicProvider {
     /// What each platform puts on the home page. A module without content is
     /// left out, and so are all modules of a disabled platform.
     var homeModules: [HomeModule] {
-        switch self {
-        case .netease: return [.discovery(.playlists)]
-        case .qq: return [.discovery(.playlists)]
-        case .kugou: return [.discovery(.forYou), .discovery(.trending), .discovery(.newSongs)]
-        case .qishui: return []
-        case .bodian: return [.discovery(.encounterSongs), .discovery(.similarSongs), .discovery(.personalPlaylists),
-                              .discovery(.treasurePlaylists), .discovery(.themePlaylists)]
-        }
+        homeDiscoverySlots.map { .discovery($0) }
     }
     var homeDiscoverySlots: [HomeDiscoverySlot] {
         if self == .qishui { return [.radios] }

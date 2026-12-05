@@ -281,7 +281,7 @@ final class SearchSession: ObservableObject {
             }
         }
 
-        var title: String {
+        @MainActor var title: String {
             switch self {
             case .all: return String(localized: "综合")
             case .platform(let provider): return provider.shortName

@@ -178,6 +178,7 @@ struct ExternalPluginSearchPage {
     let pluginID: String
     let source: String
     let tracks: [Track]
+    let nextOffset: Int
     let hasMore: Bool
     let error: String?
 }
@@ -525,12 +526,14 @@ final class ExternalPluginStore: ObservableObject {
                     ]])
                     result = try Self.object(from: raw)
                     let tracks = result["tracks"] as? [[String: Any]] ?? []
+                    let hasMore = result["more"] as? Bool ?? false
                     pages.append(ExternalPluginSearchPage(
                         pluginKind: kind,
                         pluginID: plugin.id,
                         source: "\(kind == .myGo ? "MyGo" : "MusicFree") · \(plugin.name)",
                         tracks: tracks.compactMap { Self.track($0, plugin: plugin, kind: kind, durationInMilliseconds: true) },
-                        hasMore: result["more"] as? Bool ?? false,
+                        nextOffset: offset + tracks.count,
+                        hasMore: hasMore && !tracks.isEmpty,
                         error: nil))
                 case .musicFree:
                     let page = offset / max(limit, 1) + 1
@@ -540,12 +543,14 @@ final class ExternalPluginStore: ObservableObject {
                     guard let tracks = result["data"] as? [[String: Any]] else {
                         throw ImportError.invalidScript
                     }
+                    let hasMore = result["isEnd"] as? Bool == false
                     pages.append(ExternalPluginSearchPage(
                         pluginKind: kind,
                         pluginID: plugin.id,
                         source: "\(kind == .myGo ? "MyGo" : "MusicFree") · \(plugin.name)",
                         tracks: tracks.compactMap { Self.track($0, plugin: plugin, kind: kind, durationInMilliseconds: false) },
-                        hasMore: result["isEnd"] as? Bool == false,
+                        nextOffset: offset + max(limit, 1),
+                        hasMore: hasMore && !tracks.isEmpty,
                         error: nil))
                 }
             } catch {
@@ -553,7 +558,7 @@ final class ExternalPluginStore: ObservableObject {
                     pluginKind: kind,
                     pluginID: plugin.id,
                     source: "\(kind == .myGo ? "MyGo" : "MusicFree") · \(plugin.name)",
-                    tracks: [], hasMore: false,
+                    tracks: [], nextOffset: offset, hasMore: false,
                     error: "\(plugin.name)：\(error.localizedDescription)"))
             }
         }
@@ -567,6 +572,7 @@ final class ExternalPluginStore: ObservableObject {
             guard kind == .myGo || mediaKind.musicFreeSearchType != nil else { continue }
             do {
                 let items: [[String: Any]]
+                let nextOffset: Int
                 let hasMore: Bool
                 switch kind {
                 case .myGo:
@@ -576,7 +582,8 @@ final class ExternalPluginStore: ObservableObject {
                     ]])
                     let result = try Self.object(from: raw)
                     items = result[searchType] as? [[String: Any]] ?? []
-                    hasMore = result["more"] as? Bool ?? false
+                    nextOffset = offset + items.count
+                    hasMore = (result["more"] as? Bool ?? false) && !items.isEmpty
                 case .musicFree:
                     guard let searchType = mediaKind.musicFreeSearchType else { continue }
                     let page = offset / max(limit, 1) + 1
@@ -584,6 +591,7 @@ final class ExternalPluginStore: ObservableObject {
                                                arguments: [keyword, page, searchType])
                     if raw.trimmingCharacters(in: .whitespacesAndNewlines) == "null" {
                         items = []
+                        nextOffset = offset
                         hasMore = false
                     } else {
                         let result = try Self.object(from: raw)
@@ -591,7 +599,8 @@ final class ExternalPluginStore: ObservableObject {
                             throw ImportError.invalidScript
                         }
                         items = data
-                        hasMore = result["isEnd"] as? Bool == false
+                        nextOffset = offset + max(limit, 1)
+                        hasMore = result["isEnd"] as? Bool == false && !items.isEmpty
                     }
                 }
                 let mapped = items.compactMap {
@@ -601,7 +610,7 @@ final class ExternalPluginStore: ObservableObject {
                     pluginKind: kind,
                     pluginID: plugin.id,
                     source: "\(kind == .myGo ? "MyGo" : "MusicFree") · \(plugin.name)",
-                    items: mapped, nextOffset: offset + limit, hasMore: hasMore, error: nil))
+                    items: mapped, nextOffset: nextOffset, hasMore: hasMore, error: nil))
             } catch {
                 pages.append(ExternalPluginCatalogPage(
                     pluginKind: kind,

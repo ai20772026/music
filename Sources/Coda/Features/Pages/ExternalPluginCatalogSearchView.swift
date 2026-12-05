@@ -21,8 +21,17 @@ struct ExternalPluginCatalogSearchView: View {
                     .padding(.vertical, Theme.Spacing.section)
             } else {
                 VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                    if pages.isEmpty || pages.allSatisfy({
+                        $0.items.isEmpty && $0.error == nil && !$0.hasMore
+                    }) {
+                        Text("没有找到相关\(mediaKind.title)")
+                            .font(Theme.Typography.secondary)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .padding(.horizontal, Theme.Layout.contentInset)
+                    }
                     ForEach(pages) { page in
-                        if !page.items.isEmpty {
+                        if !page.items.isEmpty || page.hasMore {
                             pluginPage(page)
                         } else if let error = page.error {
                             VStack(alignment: .leading, spacing: Theme.Spacing.small) {
@@ -68,7 +77,7 @@ struct ExternalPluginCatalogSearchView: View {
                     .padding(.horizontal, Theme.Layout.contentInset)
             }
             if page.hasMore || page.error != nil {
-                if loadingPluginIDs.contains(page.pluginID) {
+                if loadingPluginIDs.contains(page.id) {
                     ProgressView().frame(maxWidth: .infinity)
                 } else {
                     Button(page.error == nil ? "加载更多" : "重试") {
@@ -112,30 +121,55 @@ struct ExternalPluginCatalogSearchView: View {
     }
 
     private func loadInitial() async {
+        let requestedQuery = query
+        let requestedMediaKind = mediaKind
+        let requestedPluginKind = pluginKind
+        let requestedPluginID = pluginID
         pages = []
         loadingPluginIDs = []
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard !requestedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         isLoading = true
-        defer { isLoading = false }
-        if let pluginKind {
-            pages = await ExternalPluginRegistry.store(for: pluginKind).searchMedia(
-                query, kind: mediaKind, limit: pageSize, offset: 0, pluginID: pluginID)
-            return
+        defer {
+            if !Task.isCancelled, query == requestedQuery, mediaKind == requestedMediaKind,
+               pluginKind == requestedPluginKind, pluginID == requestedPluginID {
+                isLoading = false
+            }
         }
-        async let musicFree = ExternalPluginRegistry.musicFree.searchMedia(
-            query, kind: mediaKind, limit: pageSize, offset: 0)
-        async let myGo = ExternalPluginRegistry.myGo.searchMedia(
-            query, kind: mediaKind, limit: pageSize, offset: 0)
-        pages = await musicFree + myGo
+        let results: [ExternalPluginCatalogPage]
+        if let pluginKind {
+            results = await ExternalPluginRegistry.store(for: pluginKind).searchMedia(
+                requestedQuery, kind: requestedMediaKind, limit: pageSize, offset: 0,
+                pluginID: requestedPluginID)
+        } else {
+            async let musicFree = ExternalPluginRegistry.musicFree.searchMedia(
+                requestedQuery, kind: requestedMediaKind, limit: pageSize, offset: 0)
+            async let myGo = ExternalPluginRegistry.myGo.searchMedia(
+                requestedQuery, kind: requestedMediaKind, limit: pageSize, offset: 0)
+            results = await musicFree + myGo
+        }
+        guard !Task.isCancelled, query == requestedQuery, mediaKind == requestedMediaKind,
+              pluginKind == requestedPluginKind, pluginID == requestedPluginID else { return }
+        pages = results
     }
 
     private func loadMore(_ page: ExternalPluginCatalogPage) async {
-        guard !loadingPluginIDs.contains(page.pluginID) else { return }
-        loadingPluginIDs.insert(page.pluginID)
-        defer { loadingPluginIDs.remove(page.pluginID) }
+        let requestedQuery = query
+        let requestedMediaKind = mediaKind
+        let requestedPluginKind = pluginKind
+        let requestedPluginID = pluginID
+        guard !loadingPluginIDs.contains(page.id) else { return }
+        loadingPluginIDs.insert(page.id)
+        defer {
+            if query == requestedQuery, mediaKind == requestedMediaKind,
+               pluginKind == requestedPluginKind, pluginID == requestedPluginID {
+                loadingPluginIDs.remove(page.id)
+            }
+        }
         let store = ExternalPluginRegistry.store(for: page.pluginKind)
-        let results = await store.searchMedia(query, kind: mediaKind, limit: pageSize,
+        let results = await store.searchMedia(requestedQuery, kind: requestedMediaKind, limit: pageSize,
                                               offset: page.nextOffset, pluginID: page.pluginID)
+        guard query == requestedQuery, mediaKind == requestedMediaKind,
+              pluginKind == requestedPluginKind, pluginID == requestedPluginID else { return }
         guard let next = results.first else { return }
         guard let index = pages.firstIndex(where: { $0.id == page.id }) else { return }
         var known = Set(pages[index].items.map(\.id))
