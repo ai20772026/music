@@ -540,9 +540,16 @@ final class PlayerService: ObservableObject {
     /// Swaps the current song for its version on another platform: same place in
     /// the queue, same position in the song.
     func continueCurrent(as track: Track) {
-        guard let current = currentTrack, current.id != track.id else { return }
+        guard let current = currentTrack else { return }
+        func isSameQueueItem(_ lhs: Track, _ rhs: Track) -> Bool {
+            lhs.id == rhs.id
+                && lhs.platformSong?.source == rhs.platformSong?.source
+                && lhs.externalPlugin == rhs.externalPlugin
+                && lhs.isCloud == rhs.isCloud
+        }
+        guard !isSameQueueItem(current, track) else { return }
         // Every order of the queue must keep listing the same songs.
-        func replace(_ queued: Track) -> Track { queued.id == current.id ? track : queued }
+        func replace(_ queued: Track) -> Track { isSameQueueItem(queued, current) ? track : queued }
         let position = track.duration > 0 ? min(progress, max(0, track.duration - 1)) : progress
         queue = queue.map(replace)
         shuffledQueue = shuffledQueue.map(replace)
@@ -1238,7 +1245,10 @@ final class PlayerService: ObservableObject {
                               followsPlatformOrder: Bool = true, appliesSourcePolicy: Bool = true) {
         let requestedTrack = track
         let sourcePolicies = TrackSourcePolicyStore.shared
-        let fixedTrack = appliesSourcePolicy ? sourcePolicies.preferredTrack(for: requestedTrack) : nil
+        let supportsProviderPolicy = requestedTrack.externalPlugin == nil
+            && requestedTrack.platformSong?.source != .bilibili
+        let fixedTrack = appliesSourcePolicy && supportsProviderPolicy
+            ? sourcePolicies.preferredTrack(for: requestedTrack) : nil
         let track = fixedTrack ?? requestedTrack
         let followsPlatformOrder = followsPlatformOrder && fixedTrack == nil
         let effectiveLocalLease = fixedTrack?.identityKey == requestedTrack.identityKey ? localLease : nil

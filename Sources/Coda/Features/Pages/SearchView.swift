@@ -3,7 +3,7 @@ import SwiftUI
 @MainActor
 final class SearchViewModel: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
-        case all = "综合"
+        case all = "全部"
         case songs = "单曲"
         case playlists = "歌单"
         case albums = "专辑"
@@ -414,7 +414,9 @@ struct SearchView: View {
         .appTabRootNavigationTitle(searchText.isEmpty
                                 ? String(localized: "搜索")
                                 : String(localized: "搜索：\(searchText)"))
-        .onChange(of: mode.searchProviders) { session.platformsChanged(to: $0) }
+        .onChange(of: mode.searchProviders) { _ in
+            session.platformsChanged(to: searchablePlatforms.compactMap(\.provider))
+        }
         .task(id: "\(MusicProviderContext.shared.current.rawValue):keywords:\(searchText)") {
             searchKeywords = []
             let provider = MusicProviderContext.shared.current
@@ -529,10 +531,12 @@ struct SearchView: View {
                         .accessibilityHidden(searchKeywords.isEmpty)
                 }
                 if !searchablePlatforms.isEmpty { scopePicker }
+                SearchTabPicker(model: searchModel)
                 if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
                     #if os(iOS)
                     if case .plugin(let kind, let pluginID) = session.scope {
-                        ExternalPluginPlatformSearchView(query: searchText, kind: kind, pluginID: pluginID)
+                        ExternalPluginPlatformSearchView(query: searchText, kind: kind, pluginID: pluginID,
+                                                         tab: searchModel.tab)
                             .id(session.scope.id)
                     } else {
                         regularSearchResults
@@ -550,11 +554,14 @@ struct SearchView: View {
         }
     }
 
+    private var searchModel: SearchViewModel {
+        session.model(aggregating: !mode.searchProviders.isEmpty || session.scope != .all)
+    }
+
     private var regularSearchResults: some View {
-        let aggregating = !mode.searchProviders.isEmpty
+        let aggregating = !mode.searchProviders.isEmpty || session.scope != .all
         let model = session.model(aggregating: aggregating)
         return Group {
-            if !aggregating { SearchTabPicker(model: model) }
             SearchResultsView(model: model, query: searchText,
                               merged: aggregating && session.scope == .all ? session : nil,
                               providers: mode.searchProviders,
@@ -648,27 +655,66 @@ struct SearchView: View {
     }
 
     private var scopePicker: some View {
-        Picker("", selection: $session.scope) {
-            Text("综合").tag(SearchSession.Scope.all)
-            ForEach(searchablePlatforms) { platform in
-                switch platform.source {
-                case .music(let provider):
-                    Text(provider.shortName).tag(SearchSession.Scope.platform(provider))
-                case .plugin(let kind, let id):
-                    Text(platform.name).tag(SearchSession.Scope.plugin(kind, id))
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Spacing.small) {
+                scopeChip("聚合搜索", selected: session.scope == .all, color: Theme.accent,
+                          systemImage: "magnifyingglass") {
+                    session.scope = .all
+                }
+                ForEach(searchablePlatforms) { platform in
+                    switch platform.source {
+                    case .music(let provider):
+                        scopeChip(platform.name, selected: session.scope == .platform(provider),
+                                  color: provider.palette.first ?? Theme.accent, provider: provider) {
+                            session.scope = .platform(provider)
+                        }
+                    case .plugin(let kind, let id):
+                        scopeChip(platform.name, selected: session.scope == .plugin(kind, id),
+                                  color: Theme.accent, systemImage: "puzzlepiece.extension.fill") {
+                            session.scope = .plugin(kind, id)
+                        }
+                    }
                 }
             }
+            .padding(.horizontal, Theme.Layout.contentInset)
         }
-        .pickerStyle(.menu)
-        .labelsHidden()
-        .padding(.horizontal, Theme.Layout.contentInset)
         .accessibilityIdentifier("searchScopePicker")
     }
 
+    private func scopeChip(_ title: String, selected: Bool, color: Color,
+                           provider: MusicProvider? = nil, systemImage: String? = nil,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Theme.Spacing.tight) {
+                if let provider {
+                    PlatformMark(provider: provider, size: 16)
+                } else if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                Text(title)
+                    .lineLimit(1)
+            }
+            .font(Theme.Typography.caption.weight(selected ? .semibold : .medium))
+            .foregroundStyle(selected ? color : Color.primary)
+            .padding(.horizontal, Theme.Spacing.component)
+            .padding(.vertical, Theme.Spacing.small)
+            .background(selected ? color.opacity(0.15) : Color.primary.opacity(0.055), in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(selected ? color.opacity(0.55) : Color.primary.opacity(0.08), lineWidth: 0.8)
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
     private var searchablePlatforms: [AppPlatform] {
-        AppPlatformRegistry.all().filter { platform in
-            guard let provider = platform.provider else { return true }
-            return mode.searchProviders.contains(provider)
+        var seenNames = Set<String>()
+        return AppPlatformRegistry.all().filter { platform in
+            if let provider = platform.provider, !provider.supports(.searchSongs) { return false }
+            let key = platform.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            return !key.isEmpty && seenNames.insert(key).inserted
         }
     }
 }
@@ -678,13 +724,14 @@ private struct SearchTabPicker: View {
 
     var body: some View {
         Picker("", selection: $model.tab) {
-            ForEach(SearchViewModel.Tab.allCases.filter { SearchViewModel.supports($0, provider: MusicProviderContext.shared.current) }) { tab in
+            ForEach(SearchViewModel.Tab.allCases) { tab in
                 Text(LocalizedStringKey(tab.rawValue)).tag(tab)
             }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
         .padding(.horizontal, Theme.Layout.contentInset)
+        .accessibilityIdentifier("searchResultCategoryPicker")
     }
 }
 

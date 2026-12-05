@@ -4,12 +4,25 @@ import SwiftUI
 /// for the song that is playing. Picking one moves playback there at the
 /// current position; the best is marked, and can be applied automatically.
 struct PlaybackSourcePicker: View {
+    #if os(iOS)
+    private struct PluginMatch: Identifiable {
+        let page: ExternalPluginSearchPage
+        let track: Track
+        var id: String { "\(page.pluginKind.rawValue):\(page.pluginID):\(track.id)" }
+    }
+    #endif
+
     let track: Track
     @EnvironmentObject private var player: PlayerService
     @ObservedObject private var settings = SettingsManager.shared
     @StateObject private var search: DownloadSourceSearch
     @State private var official: [AudioQualityOption] = []
     @State private var officialState = OfficialState.loading
+    #if os(iOS)
+    @State private var pluginMatches: [PluginMatch] = []
+    @State private var pluginErrors: [String] = []
+    @State private var isLoadingPluginMatches = false
+    #endif
     @Environment(\.dismiss) private var dismiss
 
     private enum OfficialState: Equatable { case loading, loaded, failed(String) }
@@ -47,10 +60,15 @@ struct PlaybackSourcePicker: View {
                 } footer: {
                     Text("开启后，每首歌开始播放时比对官方音源与自定义音源，自定义音源能提供更高音质时自动切换；已下载的歌曲不受影响。")
                 }
-                officialSection
+                if track.externalPlugin == nil, track.platformSong?.source != .bilibili {
+                    officialSection
+                }
                 CustomSourceSections(search: search, bestPin: bestPin, currentPin: currentPin) { pin, _ in
                     choose(.custom(pin))
                 }
+                #if os(iOS)
+                pluginSection
+                #endif
             }
             .pageFormRows()
             .pageFormStyle()
@@ -64,7 +82,7 @@ struct PlaybackSourcePicker: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button { reload() } label: { Label("重新查询", systemImage: "arrow.clockwise") }
-                        .disabled(isComparing)
+                        .disabled(isRefreshing)
                         .help("重新查询")
                 }
             }
@@ -82,8 +100,8 @@ struct PlaybackSourcePicker: View {
         #endif
         .task { reload() }
         .onDisappear { search.cancel() }
-        .onChange(of: player.currentTrack?.id) { id in
-            if id != track.id { dismiss() }
+        .onChange(of: player.currentTrack) { currentTrack in
+            if !isSameTrack(currentTrack, track) { dismiss() }
         }
     }
 
@@ -118,9 +136,97 @@ struct PlaybackSourcePicker: View {
         }
     }
 
+    #if os(iOS)
+    private var pluginSection: some View {
+        Section {
+            if isLoadingPluginMatches {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在搜索插件音源…").foregroundStyle(.secondary)
+                }
+            }
+            ForEach(pluginMatches) { match in
+                Button {
+                    guard isCurrentTrack else { return }
+                    player.continueCurrent(as: match.track)
+                    dismiss()
+                } label: {
+                    SourceOptionLabel(title: match.page.source,
+                                      detail: "\(match.track.name) · \(match.track.artistNames)")
+                }
+                .buttonStyle(.plain)
+            }
+            if !pluginErrors.isEmpty {
+                Text(pluginErrors.joined(separator: "；"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if !isLoadingPluginMatches && pluginMatches.isEmpty && pluginErrors.isEmpty {
+                Text("没有找到匹配的插件歌曲")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("插件音源")
+        } footer: {
+            Text("仅显示与当前歌曲匹配的插件版本")
+        }
+    }
+
+    private func loadPluginMatches() async {
+        let keyword = [track.name, track.artists.first?.name ?? ""]
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .joined(separator: " ")
+        guard !keyword.isEmpty else { return }
+        isLoadingPluginMatches = true
+        pluginMatches = []
+        pluginErrors = []
+        defer { isLoadingPluginMatches = false }
+
+        let musicFree = await ExternalPluginRegistry.musicFree.searchSongs(keyword, limit: 30, offset: 0)
+        guard !Task.isCancelled else { return }
+        let myGo = await ExternalPluginRegistry.myGo.searchSongs(keyword, limit: 30, offset: 0)
+        guard !Task.isCancelled else { return }
+        let pages = musicFree + myGo
+        pluginErrors = pages.compactMap(\.error)
+
+        var seen = Set<String>()
+        pluginMatches = pages.flatMap { page in
+            page.tracks.compactMap { candidate in
+                guard matchesPluginTrack(candidate) else { return nil }
+                let match = PluginMatch(page: page, track: candidate)
+                return seen.insert(match.id).inserted ? match : nil
+            }
+        }
+    }
+
+    private func matchesPluginTrack(_ candidate: Track) -> Bool {
+        if let sourceIdentity = SearchIdentity.song(track),
+           let candidateIdentity = SearchIdentity.song(candidate) {
+            return sourceIdentity.matches(candidateIdentity)
+        }
+        let sourceTitle = track.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let candidateTitle = candidate.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let sourceArtists = Set(track.artists.map {
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }.filter { !$0.isEmpty })
+        let candidateArtists = Set(candidate.artists.map {
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }.filter { !$0.isEmpty })
+        guard !sourceTitle.isEmpty, sourceTitle == candidateTitle,
+              !sourceArtists.isEmpty, !sourceArtists.isDisjoint(with: candidateArtists) else { return false }
+        return track.durationMS == 0 || candidate.durationMS == 0
+            || abs(track.durationMS - candidate.durationMS) <= 3_000
+    }
+    #endif
+
     private func loadOfficial() async {
         officialState = .loading
         official = []
+        guard track.externalPlugin == nil, track.platformSong?.source != .bilibili else {
+            officialState = .loaded
+            return
+        }
         guard DownloadManager.shared.network.connected else {
             officialState = .failed(String(localized: "没有网络连接"))
             return
@@ -138,7 +244,12 @@ struct PlaybackSourcePicker: View {
 
     // MARK: - Current and best
 
-    private var isCurrentTrack: Bool { player.currentTrack?.id == track.id }
+    private var isCurrentTrack: Bool { isSameTrack(player.currentTrack, track) }
+
+    private func isSameTrack(_ lhs: Track?, _ rhs: Track) -> Bool {
+        guard let lhs else { return false }
+        return lhs.identityKey == rhs.identityKey && lhs.isCloud == rhs.isCloud
+    }
 
     private var currentPin: CustomSourcePin? {
         guard isCurrentTrack, player.currentUnblockSourceID == .custom,
@@ -165,13 +276,26 @@ struct PlaybackSourcePicker: View {
         if let pin = currentPin {
             return String(localized: "当前：\(pin.sourceName) · \(CustomSourcePin.platformName(pin.platform)) · \(quality)")
         }
+        if let reference = track.externalPlugin {
+            return String(localized: "当前：\(reference.sourceName) · \(quality)")
+        }
         if let source = player.currentUnblockSourceID {
             return String(localized: "当前：\(source.displayName) · \(quality)")
         }
         return String(localized: "当前：官方音源 · \(quality)")
     }
 
-    private var isComparing: Bool { search.isSearching || officialState == .loading }
+    private var isComparing: Bool {
+        search.isSearching || officialState == .loading
+    }
+
+    private var isRefreshing: Bool {
+        #if os(iOS)
+        isComparing || isLoadingPluginMatches
+        #else
+        isComparing
+        #endif
+    }
 
     /// The highest tier on offer; the platform's own stream wins a tie.
     private var best: Best? {
@@ -218,6 +342,9 @@ struct PlaybackSourcePicker: View {
     private func reload() {
         search.start()
         Task { await loadOfficial() }
+        #if os(iOS)
+        Task { await loadPluginMatches() }
+        #endif
     }
 
     private func apply(_ best: Best) {

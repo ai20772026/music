@@ -33,8 +33,8 @@ private enum PortraitPageMotion {
 }
 #endif
 
-/// Immersive full-window now-playing page: artwork-driven flowing backdrop,
-/// large artwork on the left, big synced lyrics on the right.
+/// Immersive full-window now-playing page with animated artwork by default and
+/// synced lyrics available on demand.
 struct NowPlayingView: View {
     let onOpenDestination: (Destination) -> Void
     let backgroundColorScheme: ColorScheme
@@ -51,8 +51,7 @@ struct NowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reducePlayerMotion
     @ScaledMetric(relativeTo: .title3) private var iPadMetadataHeight: CGFloat = 56
     #if os(iOS)
-    // Restore the last explicit lyric/artwork choice across presentations and launches.
-    @AppStorage("player.singleColumnLyricsVisible") private var showsSingleColumnLyrics = true
+    @State private var showsSingleColumnLyrics = false
     @State private var loadedArtwork = CachedImageState()
     @State private var loadedArtworkColors: ArtworkColors = .fallback
     @State private var portraitLyricsEntrancePresented = true
@@ -126,6 +125,10 @@ struct NowPlayingView: View {
         .modifier(OfflinePlaybackAlert(player: player, onDownloads: { openTrackDestination(.downloaded) },
             enabled: player.showNowPlaying))
         .modifier(MeteredDownloadAlert(enabled: player.showNowPlaying))
+        .onAppear { showsSingleColumnLyrics = false }
+        .onChange(of: player.showNowPlaying) { isPresented in
+            if isPresented { showsSingleColumnLyrics = false }
+        }
         #endif
         #if os(iOS)
         .task(id: currentArtworkURL) {
@@ -427,15 +430,16 @@ struct NowPlayingView: View {
                     // start at the header's leading edge with no own gutter.
                     .environment(\.nowPlayingFlushPanelEdges, true)
                     .overlay(alignment: .bottomTrailing) {
-                        if iPadPanel == .lyrics && playlistTrack == nil {
-                            iPadLyricsAnnotationButtons
-                                .offset(y: portraitControlsCollapsed ? 64 : -portraitControlsHeight)
-                                .scaleEffect(portraitControlsCollapsed ? 0.82 : 1)
-                                .opacity(portraitControlsCollapsed ? 0 : 1)
-                                .allowsHitTesting(!portraitControlsCollapsed)
-                                .accessibilityHidden(portraitControlsCollapsed)
-                                .animation(portraitInterfaceAnimation(duration: 0.24,
-                                    delay: portraitControlsCollapsed ? 0.10 : 0), value: portraitControlsCollapsed)
+                            if showsSingleColumnLyrics && iPadPanel == .lyrics && playlistTrack == nil {
+                                iPadLyricsAnnotationButtons
+                                    .offset(y: portraitControlsCollapsed ? 64 : -portraitControlsHeight)
+                                    .scaleEffect(portraitControlsCollapsed ? 0.82 : 1)
+                                    .opacity(portraitControlsCollapsed ? 0 : 1)
+                                    .allowsHitTesting(!portraitControlsCollapsed)
+                                    .accessibilityHidden(portraitControlsCollapsed)
+                                    .animation(portraitInterfaceAnimation(duration: 0.24,
+                                        delay: portraitControlsCollapsed ? 0.10 : 0), value: portraitControlsCollapsed)
+                            }
                         }
                     }
                     .layoutPriority(-1)
@@ -611,9 +615,9 @@ struct NowPlayingView: View {
 
     @ViewBuilder
     private func portraitArtworkLink(size: CGFloat, expanded: Bool) -> some View {
-        if let album = player.currentTrack?.album, album.id != 0 {
+        if player.currentTrack != nil {
             Button {
-                openTrackDestination(.album(album.id))
+                toggleSingleColumnLyrics()
             } label: {
                 Color.clear
                     .frame(width: size, height: size)
@@ -621,7 +625,7 @@ struct NowPlayingView: View {
             }
             .buttonStyle(.plain)
             .noFocusRing()
-            .accessibilityLabel("打开专辑：\(album.name)")
+            .accessibilityLabel("切换封面与歌词")
             .accessibilityIdentifier(expanded ? "portraitLargeArtwork" : "portraitSmallArtwork")
         } else {
             Color.clear.frame(width: size, height: size)
@@ -744,19 +748,15 @@ struct NowPlayingView: View {
                 iPadPanelButton("quote.bubble", label: "歌词",
                                 selected: iPadPanel == .lyrics && playlistTrack == nil
                                     && (!allowsArtwork || showsSingleColumnLyrics)) {
-                    // Only the resident page layers animate. Do not propagate
-                    // a layout animation into the lyric glyphs or volume slider.
-                    var transaction = Transaction(animation: nil)
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) {
-                        portraitControlsCollapsed = false
-                    }
                     if allowsArtwork {
-                        showsSingleColumnLyrics = iPadPanel == .lyrics && playlistTrack == nil
-                            ? !showsSingleColumnLyrics : true
+                        toggleSingleColumnLyrics()
+                    } else {
+                        #if os(iOS)
+                        showsSingleColumnLyrics = true
+                        #endif
+                        playlistTrack = nil
+                        iPadPanel = .lyrics
                     }
-                    playlistTrack = nil
-                    iPadPanel = .lyrics
                 }
                 .accessibilityValue(iPadPanel == .lyrics && playlistTrack == nil
                     && (!allowsArtwork || showsSingleColumnLyrics) ? "已显示" : "已收起")
@@ -765,6 +765,18 @@ struct NowPlayingView: View {
             }
             .fixedSize(horizontal: true, vertical: false)
         }
+    }
+
+    private func toggleSingleColumnLyrics() {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            portraitControlsCollapsed = false
+        }
+        let isLyricsPage = iPadPanel == .lyrics && playlistTrack == nil
+        showsSingleColumnLyrics = isLyricsPage ? !showsSingleColumnLyrics : true
+        playlistTrack = nil
+        iPadPanel = .lyrics
     }
 
     #endif
@@ -811,6 +823,21 @@ struct NowPlayingView: View {
     }
 
     @ViewBuilder
+    private var splitPlaybackContentPanel: some View {
+        #if os(iOS)
+        if iPadPanel == .lyrics && playlistTrack == nil && !showsSingleColumnLyrics {
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityHidden(true)
+        } else {
+            playbackContentPanel
+        }
+        #else
+        playbackContentPanel
+        #endif
+    }
+
+    @ViewBuilder
     private var lyricsPanelContent: some View {
         if hasLyricsColumn || player.lyrics?.isInstrumental == true {
             lyricsColumn
@@ -842,7 +869,7 @@ struct NowPlayingView: View {
                                   onAddToPlaylist: togglePlaylistPanel)
                 .frame(height: layout.contentHeight, alignment: .top)
             VStack(spacing: Theme.Spacing.small) {
-                playbackContentPanel
+                splitPlaybackContentPanel
                     .environment(\.nowPlayingFlushPanelEdges, true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 HStack {
@@ -863,9 +890,8 @@ struct NowPlayingView: View {
     }
 
     #if os(iOS)
-    /// iPhone landscape: the left column only carries the artwork and song
-    /// actions; the right column mirrors portrait, with the playback controls
-    /// floating over the lyrics and fading out after 3s of inactivity.
+    /// iPhone landscape keeps artwork and song actions visible; the right
+    /// column shows lyrics only after the user toggles them on.
     private func phoneRegularLayout(size: CGSize) -> some View {
         // Same split rules as iPad and Mac: the halves meet at the centered
         // handle, and the cover keeps equal margins on both sides.
@@ -934,7 +960,7 @@ struct NowPlayingView: View {
         let controlsWidth = width + 16
         let showsFullControls = iPadPanel == .lyrics && playlistTrack == nil
         return ZStack(alignment: .bottom) {
-            playbackContentPanel
+            splitPlaybackContentPanel
                 .environment(\.nowPlayingLyricsInterface, usesPortraitLyricsInterface ? NowPlayingLyricsInterface(
                     isVisible: !portraitControlsCollapsed,
                     bottomOverlayHeight: portraitControlsHeight,
@@ -944,7 +970,7 @@ struct NowPlayingView: View {
                 .padding(.bottom, usesPortraitLyricsInterface ? 0 : portraitControlsHeight)
                 .environment(\.nowPlayingFlushPanelEdges, true)
                 .overlay(alignment: .bottomTrailing) {
-                    if iPadPanel == .lyrics && playlistTrack == nil {
+                    if showsSingleColumnLyrics && iPadPanel == .lyrics && playlistTrack == nil {
                         iPadLyricsAnnotationButtons
                             .offset(y: portraitControlsCollapsed ? 64 : -portraitControlsHeight)
                             .scaleEffect(portraitControlsCollapsed ? 0.82 : 1)
@@ -959,7 +985,7 @@ struct NowPlayingView: View {
             // Playlist, comments and queue panels keep only the bottom bar, as in portrait.
             Group {
                 if showsFullControls {
-                    portraitPlaybackControls(width: controlsWidth, allowsArtwork: false, metrics: metrics)
+                    portraitPlaybackControls(width: controlsWidth, allowsArtwork: true, metrics: metrics)
                 } else {
                     portraitUtilityBar(allowsArtwork: false)
                         .frame(width: portraitControlsWidth(availableWidth: controlsWidth),
@@ -978,11 +1004,11 @@ struct NowPlayingView: View {
     #endif
 
     private func lyricsPanelSelected(singleColumn: Bool) -> Bool {
-        #if os(macOS)
-        return iPadPanel == .lyrics && playlistTrack == nil
-            && (!singleColumn || showLyricsOnMobile)
+        #if os(iOS)
+        return iPadPanel == .lyrics && playlistTrack == nil && showsSingleColumnLyrics
         #else
         return iPadPanel == .lyrics && playlistTrack == nil
+            && (!singleColumn || showLyricsOnMobile)
         #endif
     }
 
@@ -1005,7 +1031,8 @@ struct NowPlayingView: View {
                     // A second tap returns the single-column player to its large artwork.
                     showLyricsOnMobile = singleColumn ? !lyricsPanelSelected(singleColumn: true) : true
                     #else
-                    showLyricsOnMobile = true
+                    let isLyricsPage = iPadPanel == .lyrics && playlistTrack == nil
+                    showsSingleColumnLyrics = isLyricsPage ? !showsSingleColumnLyrics : true
                     #endif
                     playlistTrack = nil
                     iPadPanel = .lyrics
@@ -1015,9 +1042,15 @@ struct NowPlayingView: View {
 
     private var splitLyricsAnnotationButtons: some View {
         HStack(spacing: Theme.Spacing.small) {
+            #if os(iOS)
+            if showsSingleColumnLyrics && iPadPanel == .lyrics && playlistTrack == nil {
+                lyricsAnnotationButtonContents
+            }
+            #else
             if iPadPanel == .lyrics && playlistTrack == nil {
                 lyricsAnnotationButtonContents
             }
+            #endif
         }
         .frame(height: 44)
         .accessibilityIdentifier("splitLyricsAnnotationControls")
@@ -1224,24 +1257,22 @@ struct NowPlayingView: View {
     }
 
     #if os(iOS)
-    /// Landscape artwork: swipe left/right to skip, tap to open the album.
+    /// Landscape artwork: swipe left/right to skip and tap to toggle lyrics.
     private func swipeableArtwork(size: CGFloat, cornerRadius: CGFloat?) -> some View {
-        let album = player.currentTrack?.album
-        let opensAlbum = album.map { $0.id != 0 && !$0.name.isEmpty } ?? false
         let canGoPrevious = PlaybackAdvancePlan.previousIndex(
             queueCount: player.activeQueue.count, currentIndex: player.currentIndex,
             isFM: player.isFMMode, repeatMode: player.repeatMode) != nil
         return NowPlayingArtworkSwipe(
             cardWidth: size,
             canGoPrevious: canGoPrevious,
-            onOpen: opensAlbum ? { if let id = album?.id { openTrackDestination(.album(id)) } } : nil,
+            onOpen: { toggleSingleColumnLyrics() },
             onPrevious: { player.previous() },
             onNext: { player.next() }
         ) {
             artworkSurface(size: size, cornerRadius: cornerRadius)
         }
-        .accessibilityLabel(opensAlbum ? "打开专辑：\(album?.name ?? "")" : "专辑封面")
-        .accessibilityHint("左右滑动切换上一首或下一首")
+        .accessibilityLabel("切换封面与歌词")
+        .accessibilityHint("点击切换歌词或封面；左右滑动切换上一首或下一首")
     }
     #endif
 
@@ -1278,6 +1309,11 @@ struct NowPlayingView: View {
                     .aspectRatio(contentMode: .fill)
                     .transition(.opacity)
             }
+            #if os(iOS)
+            if let animatedArtworkURL = artworkStore.animatedArtworkURL {
+                AnimatedArtworkVideo(url: animatedArtworkURL, isPlaying: player.isPlaying)
+            }
+            #endif
         }
         .modifier(PlayerArtworkFrame(size: size, style: .detail, cornerRadius: cornerRadius))
         .shadow(color: .black.opacity(0.45), radius: 36, y: 18)

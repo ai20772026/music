@@ -122,24 +122,33 @@ struct ExternalPluginPlatformSearchView: View {
     let query: String
     let kind: ExternalPluginKind
     let pluginID: String
+    let tab: SearchViewModel.Tab
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                SectionHeader(title: "单曲")
-                ExternalPluginSongSearchView(query: query, pluginKind: kind, pluginID: pluginID)
+            if tab == .all || tab == .songs {
+                VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                    SectionHeader(title: "单曲")
+                    ExternalPluginSongSearchView(query: query, pluginKind: kind, pluginID: pluginID)
+                }
             }
-            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                SectionHeader(title: "歌单")
-                ExternalPluginCatalogSearchView(query: query, mediaKind: .playlist, pluginKind: kind, pluginID: pluginID)
+            if tab == .all || tab == .playlists {
+                VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                    SectionHeader(title: "歌单")
+                    ExternalPluginCatalogSearchView(query: query, mediaKind: .playlist, pluginKind: kind, pluginID: pluginID)
+                }
             }
-            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                SectionHeader(title: "专辑")
-                ExternalPluginCatalogSearchView(query: query, mediaKind: .album, pluginKind: kind, pluginID: pluginID)
+            if tab == .all || tab == .albums {
+                VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                    SectionHeader(title: "专辑")
+                    ExternalPluginCatalogSearchView(query: query, mediaKind: .album, pluginKind: kind, pluginID: pluginID)
+                }
             }
-            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                SectionHeader(title: "歌手")
-                ExternalPluginCatalogSearchView(query: query, mediaKind: .artist, pluginKind: kind, pluginID: pluginID)
+            if tab == .all || tab == .artists {
+                VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                    SectionHeader(title: "歌手")
+                    ExternalPluginCatalogSearchView(query: query, mediaKind: .artist, pluginKind: kind, pluginID: pluginID)
+                }
             }
         }
     }

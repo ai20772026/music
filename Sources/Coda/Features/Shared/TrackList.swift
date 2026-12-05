@@ -95,6 +95,20 @@ struct TrackRow: View {
     /// Shared with the home chart header to keep its disclosure on the rank centerline.
     static let chartRankColumnWidth: CGFloat = 52
 
+    #if os(iOS)
+    private enum PresentedSheet: Identifiable {
+        case addToPlaylist(Track)
+        case playbackSource(Track)
+
+        var id: String {
+            switch self {
+            case .addToPlaylist(let track): return "playlist:\(track.identityKey)"
+            case .playbackSource(let track): return "source:\(track.identityKey)"
+            }
+        }
+    }
+    #endif
+
     let track: Track
     let index: Int
     var style: TrackRowStyle = .full
@@ -136,7 +150,7 @@ struct TrackRow: View {
     // transient state and asynchronous completions to the song they belong to.
     @State private var hoveredTrackID: Int?
     #if os(iOS)
-    @State private var addToPlaylistTrack: Track?
+    @State private var presentedSheet: PresentedSheet?
     /// The song whose row is showing the tap highlight (cell-reuse safe).
     @State private var tapHighlightTrackID: Int?
     @State private var tapHighlightTask: Task<Void, Never>?
@@ -323,14 +337,20 @@ struct TrackRow: View {
         #endif
         .contextMenu { contextMenuItems }
         #if os(iOS)
-        .sheet(item: $addToPlaylistTrack) { selectedTrack in
-            AddToPlaylistSheet(track: selectedTrack)
+        .sheet(item: $presentedSheet) { sheet in
+            switch sheet {
+            case .addToPlaylist(let selectedTrack):
+                AddToPlaylistSheet(track: selectedTrack)
+            case .playbackSource(let selectedTrack):
+                PlaybackSourcePicker(track: selectedTrack)
+                    .environmentObject(player)
+            }
         }
         #endif
-        .onChange(of: track.id) { _ in
+        .onChange(of: track.identityKey) { _ in
             hoveredTrackID = nil
             #if os(iOS)
-            addToPlaylistTrack = nil
+            presentedSheet = nil
             tapHighlightTask?.cancel()
             tapHighlightTask = nil
             tapHighlightTrackID = nil
@@ -359,7 +379,8 @@ struct TrackRow: View {
     private func playSelectedTrack() {
         if needsNetwork { ToastCenter.shared.show(String(localized: "此歌曲需要联网播放")) }
         else if isPlayable {
-            guard let fixedProvider = sourcePolicies.fixedProvider(for: track) else {
+            guard supportsProviderSourcePolicy,
+                  let fixedProvider = sourcePolicies.fixedProvider(for: track) else {
                 onPlay()
                 return
             }
@@ -371,6 +392,15 @@ struct TrackRow: View {
                 ToastCenter.shared.show("固定音源「\(fixedProvider.name)」当前不可用")
             }
         }
+    }
+
+    private var isCurrentTrack: Bool {
+        guard let current = player.currentTrack else { return false }
+        return current.identityKey == track.identityKey && current.isCloud == track.isCloud
+    }
+
+    private var supportsProviderSourcePolicy: Bool {
+        track.externalPlugin == nil && track.platformSong?.source != .bilibili
     }
 
     private func toggleLocalFavorite() {
@@ -631,7 +661,8 @@ struct TrackRow: View {
         }
         #endif
         Button("下一首播放") {
-            guard sourcePolicies.fixedProvider(for: track) != nil else {
+            guard supportsProviderSourcePolicy,
+                  sourcePolicies.fixedProvider(for: track) != nil else {
                 player.addToPlayNext(track)
                 return
             }
@@ -641,9 +672,9 @@ struct TrackRow: View {
             }
             player.addToPlayNext(fixedTrack)
         }
-        if sourceControlsEnabled {
+        if sourceControlsEnabled && supportsProviderSourcePolicy {
             if versions.count > 1 {
-                Menu("切换音源") {
+                Menu("切换平台") {
                     ForEach(versions, id: \.provider) { version in
                         Button(version.provider.name) {
                             player.play(tracks: [version.item], source: .none, honorsSourcePolicy: false)
@@ -688,7 +719,7 @@ struct TrackRow: View {
                 }
             }
         } else if versions.count > 1 {
-            Menu("播放平台") {
+            Menu("切换平台") {
                 ForEach(versions, id: \.provider) { version in
                     Button(version.provider.name) {
                         player.play(tracks: [version.item], source: .none, honorsSourcePolicy: false)
@@ -696,6 +727,14 @@ struct TrackRow: View {
                 }
             }
         }
+        #if os(iOS)
+        Button {
+            presentedSheet = .playbackSource(track)
+        } label: {
+            Label("切换音源…", systemImage: "waveform")
+        }
+        .disabled(!isCurrentTrack || !isPlayable || needsNetwork)
+        #endif
         Divider()
         if account.provider(for: track) == .qq {
             Button("歌曲相关内容") { openDestination(.qqBrowse(.songRelated(track.id))) }
@@ -711,7 +750,7 @@ struct TrackRow: View {
             #if os(macOS)
             AddToPlaylistPresenter.shared.track = track
             #else
-            addToPlaylistTrack = track
+            presentedSheet = .addToPlaylist(track)
             #endif
         }
         }

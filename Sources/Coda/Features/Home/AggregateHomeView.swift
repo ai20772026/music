@@ -32,7 +32,7 @@ struct AggregateHomeView: View {
                     if providers.isEmpty {
                         emptyPage
                     } else {
-                        AggregateFeaturedRow(features: features, homes: model.homes, resetKey: providerKey)
+                        AggregateFeaturedRow(features: features, homes: model.homes)
                             .pageHeaderTopPadding(8)
                     }
                     PlayerClearanceSpacer()
@@ -80,14 +80,12 @@ private struct AggregateFeaturedRow: View {
     }
 
     private let groups: [ProviderFeatures]
-    private let resetKey: String
     private var phoneLayout = PhonePageLayout()
 
-    init(features: [AggregateFeature], homes: [AggregateProviderHome], resetKey: String) {
+    init(features: [AggregateFeature], homes: [AggregateProviderHome]) {
         groups = homes.map { home in
             ProviderFeatures(home: home, features: features.filter { $0.provider == home.provider })
         }
-        self.resetKey = resetKey
     }
 
     var body: some View {
@@ -95,21 +93,13 @@ private struct AggregateFeaturedRow: View {
             Text("专属精选推荐")
                 .font(Theme.Typography.sectionTitle.bold())
                 .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, phoneLayout.contentInset)
-            HorizontalPagingScrollView(itemCount: groups.count, resetKey: resetKey,
-                                       pageSize: 10, horizontalInset: phoneLayout.contentInset,
-                                       spacing: Theme.Spacing.control) { visibleCount in
-                LazyHStack(spacing: Theme.Spacing.control) {
-                    ForEach(groups.prefix(visibleCount)) { group in
-                        AggregateProviderFeatureCard(home: group.home, features: group.features)
-                    }
+            VStack(spacing: Theme.Spacing.control) {
+                ForEach(groups) { group in
+                    AggregateProviderFeatureCard(home: group.home, features: group.features)
                 }
-                .frame(height: FeaturedCard.height, alignment: .top)
-            } placeholder: {
-                EmptyView()
             }
-            .compatScrollClipDisabled()
         }
+        .padding(.horizontal, phoneLayout.contentInset)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("aggregateFeaturedRow")
     }
@@ -122,6 +112,7 @@ private struct AggregateProviderFeatureCard: View {
     @ObservedObject private var player = PlayerService.shared
 
     private var provider: MusicProvider { home.provider }
+    private var tint: Color { provider.palette.first ?? Theme.accent }
 
     private var options: [AggregateFeature] {
         var result = features
@@ -205,31 +196,28 @@ private struct AggregateProviderFeatureCard: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            ScrollView(.vertical, showsIndicators: false) {
-                if options.isEmpty {
-                    VStack(spacing: Theme.Spacing.small) {
-                        ForEach(0..<4, id: \.self) { _ in
-                            SkeletonView(cornerRadius: Theme.Radius.standard)
-                                .frame(height: 44)
-                        }
+            if options.isEmpty {
+                VStack(spacing: Theme.Spacing.small) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        SkeletonView(cornerRadius: Theme.Radius.standard)
+                            .frame(height: 44)
                     }
-                    .accessibilityLabel("正在加载推荐")
-                } else {
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: Theme.Spacing.small) {
-                        ForEach(options) { feature in
-                            option(feature)
-                        }
+                }
+                .accessibilityLabel("正在加载推荐")
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: Theme.Spacing.small) {
+                    ForEach(options) { feature in
+                        option(feature)
                     }
                 }
             }
-            .padding(.trailing, 2)
         }
         .padding(Theme.Spacing.component)
-        .frame(width: FeaturedCard.width, height: FeaturedCard.height, alignment: .topLeading)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous)
-                .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
+                .strokeBorder(tint.opacity(0.28), lineWidth: 0.5)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("aggregate-feature-provider-\(provider.rawValue)")
@@ -240,7 +228,7 @@ private struct AggregateProviderFeatureCard: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                 Image(systemName: icon(for: feature))
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(tint)
                 Text(feature.headline)
                     .font(Theme.Typography.caption.weight(.medium))
                     .foregroundStyle(.primary)
@@ -249,7 +237,7 @@ private struct AggregateProviderFeatureCard: View {
             }
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
             .padding(.horizontal, Theme.Spacing.small)
-            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
+            .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
             .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
         }
         .buttonStyle(.plain)
