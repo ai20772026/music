@@ -1,6 +1,7 @@
 import Foundation
+import OSLog
 
-struct AnimatedArtworkResult: Decodable, Equatable {
+struct AnimatedArtworkResult: Codable, Equatable {
     let url: URL?
     let urlTall: URL?
 
@@ -27,12 +28,12 @@ enum AnimatedArtworkAPIError: LocalizedError {
 final class AnimatedArtworkAPI {
     static let shared = AnimatedArtworkAPI()
 
-    private struct CacheEntry {
+    private struct CacheEntry: Codable {
         let expiresAt: Date
         let result: AnimatedArtworkResult?
     }
 
-    private struct SearchKey: Hashable {
+    private struct SearchKey: Codable, Hashable {
         let artist: String
         let album: String
         let title: String?
@@ -45,11 +46,22 @@ final class AnimatedArtworkAPI {
         }
     }
 
+    private struct PersistedCacheEntry: Codable {
+        let key: SearchKey
+        let entry: CacheEntry
+    }
+
+    private static let cacheDefaultsKey = "animatedArtwork.searchCache"
+
     private let session: URLSession
+    private let defaults: UserDefaults
+    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Coda", category: "AnimatedArtwork")
     private var cache: [SearchKey: CacheEntry] = [:]
 
-    init(session: URLSession = .shared) {
+    init(session: URLSession = .shared, defaults: UserDefaults = .standard) {
         self.session = session
+        self.defaults = defaults
+        restoreCache()
     }
 
     func search(artist: String, album: String, title: String? = nil) async throws -> AnimatedArtworkResult? {
@@ -77,7 +89,33 @@ final class AnimatedArtworkAPI {
 
         let result = try JSONDecoder().decode(AnimatedArtworkResult.self, from: data)
         cache[key] = CacheEntry(expiresAt: Date().addingTimeInterval(12 * 60 * 60), result: result)
+        persistCache()
         return result
+    }
+
+    private func restoreCache() {
+        guard let data = defaults.data(forKey: Self.cacheDefaultsKey) else { return }
+        do {
+            let entries = try JSONDecoder().decode([PersistedCacheEntry].self, from: data)
+            let now = Date()
+            for entry in entries where entry.entry.expiresAt > now && entry.entry.result?.preferredURL != nil {
+                cache[entry.key] = entry.entry
+            }
+        } catch {
+            logger.error("Could not restore animated artwork cache: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func persistCache() {
+        let entries = cache.compactMap { key, entry -> PersistedCacheEntry? in
+            guard entry.expiresAt > Date(), entry.result?.preferredURL != nil else { return nil }
+            return PersistedCacheEntry(key: key, entry: entry)
+        }
+        do {
+            defaults.set(try JSONEncoder().encode(entries), forKey: Self.cacheDefaultsKey)
+        } catch {
+            logger.error("Could not persist animated artwork cache: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     static func makeSearchURL(artist: String, album: String, title: String? = nil) throws -> URL {

@@ -1,6 +1,14 @@
 import Combine
 import Foundation
 import MediaPlayer
+import OSLog
+#if os(iOS)
+import AVFoundation
+import CoreImage
+import CoreVideo
+import QuartzCore
+import UIKit
+#endif
 
 /// System Now Playing integration: media keys, Control Center, lock-screen metadata.
 @MainActor
@@ -13,6 +21,18 @@ final class NowPlayingManager {
     private var info: [String: Any] = [:]
     private var currentTrackID: String?
     private var currentLyric: String?
+    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Coda", category: "NowPlaying")
+    #if os(iOS)
+    private var animatedArtworkLookupTask: Task<Void, Never>?
+    private var animatedArtworkFrameTask: Task<Void, Never>?
+    private var animatedArtworkPlayer: AVPlayer?
+    private var animatedArtworkOutput: AVPlayerItemVideoOutput?
+    private var animatedArtworkEndObserver: NSObjectProtocol?
+    private var staticArtwork: UIImage?
+    private var hasAnimatedArtworkFrame = false
+    private var animatedArtworkIsPlaying = false
+    private var animatedArtworkGeneration = 0
+    #endif
 
     private init() {}
 
@@ -121,6 +141,15 @@ final class NowPlayingManager {
                 }
             }
             .store(in: &playbackStateCancellables)
+
+        #if os(iOS)
+        SettingsManager.shared.$animatedArtworkEnabled
+            .dropFirst()
+            .sink { [weak self] enabled in
+                self?.animatedArtworkSettingChanged(enabled)
+            }
+            .store(in: &playbackStateCancellables)
+        #endif
     }
 
     /// Reflects the current track's hearted state on the like command.
@@ -134,8 +163,13 @@ final class NowPlayingManager {
     }
 
     func updateMetadata(for track: Track, duration: TimeInterval) {
-        if currentTrackID != track.identityKey {
+        let trackChanged = currentTrackID != track.identityKey
+        if trackChanged {
             currentLyric = nil
+            #if os(iOS)
+            staticArtwork = nil
+            hasAnimatedArtworkFrame = false
+            #endif
         }
         currentTrackID = track.identityKey
         info = [
@@ -154,12 +188,21 @@ final class NowPlayingManager {
         refreshLikeState()
 
         artworkTask?.cancel()
+        #if os(iOS)
+        if trackChanged {
+            prepareAnimatedArtwork(for: track)
+        }
+        #endif
         // 1024px: the lock screen's tap-to-fullscreen artwork presentation
         // needs high-resolution art to engage.
         guard let url = track.album.picUrl?.resizedImageURL(1024) else { return }
         artworkTask = Task { [weak self] in
             let apply: ImageCache.CachedImageHandler = { [weak self] image in
                 guard let self, !Task.isCancelled else { return }
+                #if os(iOS)
+                self.staticArtwork = image
+                guard !self.hasAnimatedArtworkFrame else { return }
+                #endif
                 let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
                 self.info[MPMediaItemPropertyArtwork] = artwork
                 MPNowPlayingInfoCenter.default().nowPlayingInfo = self.info
@@ -194,11 +237,19 @@ final class NowPlayingManager {
         info[MPNowPlayingInfoPropertyPlaybackRate] = rate
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = rate > 0 ? .playing : .paused
+        #if os(iOS)
+        setAnimatedArtworkPlaying(rate > 0)
+        #endif
     }
 
     func clear() {
         artworkTask?.cancel()
         artworkTask = nil
+        #if os(iOS)
+        stopAnimatedArtwork()
+        staticArtwork = nil
+        hasAnimatedArtworkFrame = false
+        #endif
         currentTrackID = nil
         currentLyric = nil
         info = [:]
@@ -206,4 +257,184 @@ final class NowPlayingManager {
         MPNowPlayingInfoCenter.default().playbackState = .stopped
         MPRemoteCommandCenter.shared().likeCommand.isActive = false
     }
+
+    #if os(iOS)
+    private func prepareAnimatedArtwork(for track: Track) {
+        stopAnimatedArtwork()
+        hasAnimatedArtworkFrame = false
+        animatedArtworkIsPlaying = player?.isPlaying ?? true
+        guard SettingsManager.shared.animatedArtworkEnabled else { return }
+
+        let artist = track.artists.first(where: {
+            !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        })?.name ?? track.artistNames
+        let album = track.album.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = track.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lookupAlbum = album.isEmpty ? title : album
+        guard !artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !lookupAlbum.isEmpty else { return }
+
+        let trackID = track.identityKey
+        let generation = animatedArtworkGeneration
+        animatedArtworkLookupTask = Task { [weak self] in
+            do {
+                var result = try await AnimatedArtworkAPI.shared.search(
+                    artist: artist,
+                    album: lookupAlbum,
+                    title: title
+                )
+                if result?.preferredURL == nil, !title.isEmpty, title != lookupAlbum {
+                    result = try await AnimatedArtworkAPI.shared.search(
+                        artist: artist,
+                        album: title,
+                        title: title
+                    )
+                }
+                guard !Task.isCancelled,
+                      let self,
+                      self.currentTrackID == trackID,
+                      self.animatedArtworkGeneration == generation else { return }
+                self.animatedArtworkLookupTask = nil
+                guard let url = result?.preferredURL else { return }
+                self.startAnimatedArtwork(url: url, trackID: trackID, generation: generation)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                self.animatedArtworkLookupTask = nil
+                self.logger.error("Lock-screen animated artwork lookup failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    private func startAnimatedArtwork(url: URL, trackID: String, generation: Int) {
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
+        ])
+        let item = AVPlayerItem(url: url)
+        item.add(output)
+
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        player.volume = 0
+        player.actionAtItemEnd = .none
+        animatedArtworkOutput = output
+        animatedArtworkPlayer = player
+
+        animatedArtworkEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self, weak player] _ in
+            Task { @MainActor in
+                guard let self,
+                      self.animatedArtworkGeneration == generation,
+                      self.animatedArtworkIsPlaying,
+                      let player else { return }
+                player.seek(to: .zero)
+                player.play()
+            }
+        }
+
+        if animatedArtworkIsPlaying {
+            player.play()
+        }
+        animatedArtworkFrameTask = Task { [weak self] in
+            let context = CIContext()
+            while !Task.isCancelled {
+                guard let self,
+                      self.currentTrackID == trackID,
+                      self.animatedArtworkGeneration == generation else { return }
+                if self.animatedArtworkIsPlaying,
+                   let output = self.animatedArtworkOutput,
+                   let player = self.animatedArtworkPlayer,
+                   let item = player.currentItem {
+                    let itemTime = output.itemTime(forHostTime: CACurrentMediaTime())
+                    if itemTime.isValid,
+                       output.hasNewPixelBuffer(forItemTime: itemTime),
+                       let pixelBuffer = output.copyPixelBuffer(
+                           forItemTime: itemTime,
+                           itemTimeForDisplay: nil
+                       ),
+                       let frame = Self.makeArtworkFrame(from: pixelBuffer, context: context) {
+                        self.applyAnimatedArtworkFrame(UIImage(cgImage: frame))
+                    }
+                    if item.status == .failed {
+                        self.logger.error("Lock-screen animated artwork playback failed: \(item.error?.localizedDescription ?? "unknown error", privacy: .public)")
+                        self.stopAnimatedArtwork()
+                        self.hasAnimatedArtworkFrame = false
+                        self.applyStaticArtworkIfAvailable()
+                        return
+                    }
+                }
+                do {
+                    try await Task.sleep(for: .milliseconds(500))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    private func applyAnimatedArtworkFrame(_ image: UIImage) {
+        hasAnimatedArtworkFrame = true
+        let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        info[MPMediaItemPropertyArtwork] = artwork
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private static func makeArtworkFrame(from pixelBuffer: CVPixelBuffer, context: CIContext) -> CGImage? {
+        let image = CIImage(cvPixelBuffer: pixelBuffer)
+        let scale = min(1, 512 / max(image.extent.width, image.extent.height))
+        let resizedImage = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        return context.createCGImage(resizedImage, from: resizedImage.extent)
+    }
+
+    private func applyStaticArtworkIfAvailable() {
+        guard let staticArtwork else { return }
+        let artwork = MPMediaItemArtwork(boundsSize: staticArtwork.size) { _ in staticArtwork }
+        info[MPMediaItemPropertyArtwork] = artwork
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func setAnimatedArtworkPlaying(_ isPlaying: Bool) {
+        guard animatedArtworkIsPlaying != isPlaying else { return }
+        animatedArtworkIsPlaying = isPlaying
+        if isPlaying {
+            animatedArtworkPlayer?.play()
+        } else {
+            animatedArtworkPlayer?.pause()
+        }
+    }
+
+    private func animatedArtworkSettingChanged(_ isEnabled: Bool) {
+        guard let track = player?.currentTrack else {
+            stopAnimatedArtwork()
+            return
+        }
+        if isEnabled {
+            prepareAnimatedArtwork(for: track)
+        } else {
+            stopAnimatedArtwork()
+            hasAnimatedArtworkFrame = false
+            applyStaticArtworkIfAvailable()
+        }
+    }
+
+    private func stopAnimatedArtwork() {
+        animatedArtworkGeneration += 1
+        animatedArtworkLookupTask?.cancel()
+        animatedArtworkLookupTask = nil
+        animatedArtworkFrameTask?.cancel()
+        animatedArtworkFrameTask = nil
+        animatedArtworkPlayer?.pause()
+        animatedArtworkPlayer?.replaceCurrentItem(with: nil)
+        animatedArtworkPlayer = nil
+        animatedArtworkOutput = nil
+        if let animatedArtworkEndObserver {
+            NotificationCenter.default.removeObserver(animatedArtworkEndObserver)
+            self.animatedArtworkEndObserver = nil
+        }
+    }
+    #endif
 }
