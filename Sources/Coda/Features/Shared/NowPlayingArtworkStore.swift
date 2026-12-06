@@ -201,10 +201,9 @@ final class NowPlayingArtworkStore: ObservableObject {
                     title: request.title,
                     forceRefresh: forceRefresh
                 )
-                if result?.preferredURL == nil, !title.isEmpty, title != lookupAlbum {
-                    result = try await AnimatedArtworkAPI.shared.search(
+                if result?.preferredURL == nil, !title.isEmpty {
+                    result = try await AnimatedArtworkAPI.shared.searchBySong(
                         artist: artist,
-                        album: title,
                         title: title,
                         forceRefresh: forceRefresh
                     )

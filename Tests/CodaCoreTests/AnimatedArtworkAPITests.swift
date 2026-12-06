@@ -6,16 +6,21 @@ private final class AnimatedArtworkCacheProtocol: URLProtocol, @unchecked Sendab
     final class State: @unchecked Sendable {
         private let lock = NSLock()
         private var requests = 0
+        private var urls: [URL] = []
 
-        func recordRequest() {
+        func recordRequest(_ url: URL?) {
             lock.lock()
             requests += 1
+            if let url {
+                urls.append(url)
+            }
             lock.unlock()
         }
 
         func reset() {
             lock.lock()
             requests = 0
+            urls.removeAll()
             lock.unlock()
         }
 
@@ -23,6 +28,12 @@ private final class AnimatedArtworkCacheProtocol: URLProtocol, @unchecked Sendab
             lock.lock()
             defer { lock.unlock() }
             return requests
+        }
+
+        func requestedURLs() -> [URL] {
+            lock.lock()
+            defer { lock.unlock() }
+            return urls
         }
     }
 
@@ -32,18 +43,23 @@ private final class AnimatedArtworkCacheProtocol: URLProtocol, @unchecked Sendab
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        Self.state.recordRequest()
+        Self.state.recordRequest(request.url)
         let response = HTTPURLResponse(
             url: request.url!,
             statusCode: 200,
             httpVersion: nil,
             headerFields: ["Content-Type": "application/json"]
         )!
+        let responseData: Data
+        if request.url?.host == "itunes.apple.com" {
+            responseData = Data(
+                #"{"resultCount":3,"results":[{"artistName":"其他歌手","trackName":"歌曲","collectionViewUrl":"https://music.apple.com/us/album/wrong-artist/111"},{"artistName":"歌手","trackName":"其他歌曲","collectionViewUrl":"https://music.apple.com/us/album/wrong-title/222"},{"artistName":"歌手","trackName":"歌曲","collectionViewUrl":"https://music.apple.com/us/album/album/12345","trackViewUrl":"https://music.apple.com/us/album/album/12345?i=67890"}]}"#.utf8
+            )
+        } else {
+            responseData = Data(#"{"url":"https://cdn.example/animated.m3u8"}"#.utf8)
+        }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(
-            self,
-            didLoad: Data(#"{"url":"https://cdn.example/animated.m3u8"}"#.utf8)
-        )
+        client?.urlProtocol(self, didLoad: responseData)
         client?.urlProtocolDidFinishLoading(self)
     }
 
@@ -91,6 +107,67 @@ struct AnimatedArtworkAPITests {
         #expect(throws: URLError.self) {
             try AnimatedArtworkAPI.makeSearchURL(artist: " ", album: "专辑")
         }
+    }
+
+    @Test func buildsAppleSongSearchURLFromTitleAndArtist() throws {
+        let url = try AnimatedArtworkAPI.makeSongSearchURL(artist: "歌手", title: "歌曲")
+        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        let query = Dictionary(
+            uniqueKeysWithValues: try #require(components.queryItems).map { ($0.name, $0.value ?? "") }
+        )
+
+        #expect(components.host == "itunes.apple.com")
+        #expect(components.path == "/search")
+        #expect(query["term"] == "歌曲 歌手")
+        #expect(query["entity"] == "song")
+    }
+
+    @Test func resolvesAppleMusicURLThenFetchesArtworkAndCachesResult() async throws {
+        let suite = "animated-artwork-song-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        AnimatedArtworkCacheProtocol.state.reset()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [AnimatedArtworkCacheProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let api = AnimatedArtworkAPI(session: session, defaults: defaults)
+
+        let result = try await api.searchBySong(artist: "歌手", title: "歌曲")
+        let cachedResult = try await api.searchBySong(artist: "歌手", title: "歌曲")
+        let urls = AnimatedArtworkCacheProtocol.state.requestedURLs()
+        let appleSearchURL = try #require(urls.first)
+        let artworkURL = try #require(urls.dropFirst().first)
+        let artworkComponents = try #require(URLComponents(url: artworkURL, resolvingAgainstBaseURL: false))
+        let artworkQuery = try #require(artworkComponents.queryItems?.first(where: { $0.name == "url" })?.value)
+
+        #expect(result?.preferredURL?.absoluteString == "https://cdn.example/animated.m3u8")
+        #expect(cachedResult == result)
+        #expect(AnimatedArtworkCacheProtocol.state.requestCount() == 2)
+        #expect(appleSearchURL.host == "itunes.apple.com")
+        #expect(artworkURL.path == "/api/v1/artwork/url")
+        #expect(artworkQuery == "https://music.apple.com/us/album/album/12345")
+    }
+
+    @Test func skipsArtworkLookupWhenAppleSearchHasNoMatchingSong() async throws {
+        let suite = "animated-artwork-song-miss-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        AnimatedArtworkCacheProtocol.state.reset()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [AnimatedArtworkCacheProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let api = AnimatedArtworkAPI(session: session, defaults: defaults)
+
+        let result = try await api.searchBySong(artist: "Missing Artist", title: "Missing Track")
+        let cachedResult = try await api.searchBySong(artist: "Missing Artist", title: "Missing Track")
+
+        #expect(result == nil)
+        #expect(cachedResult == nil)
+        #expect(AnimatedArtworkCacheProtocol.state.requestCount() == 1)
     }
 
     @Test func restoresSuccessfulSearchAfterRestart() async throws {

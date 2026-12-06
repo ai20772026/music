@@ -37,13 +37,26 @@ final class AnimatedArtworkAPI {
         let artist: String
         let album: String
         let title: String?
+        let lookupType: String?
 
-        init(artist: String, album: String, title: String?) {
+        init(artist: String, album: String, title: String?, lookupType: String? = nil) {
             self.artist = artist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             self.album = album.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let normalizedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             self.title = normalizedTitle?.isEmpty == false ? normalizedTitle : nil
+            self.lookupType = lookupType
         }
+    }
+
+    private struct AppleMusicSongSearchResponse: Decodable {
+        let results: [AppleMusicSongSearchResult]
+    }
+
+    private struct AppleMusicSongSearchResult: Decodable {
+        let artistName: String?
+        let trackName: String?
+        let collectionViewUrl: String?
+        let trackViewUrl: String?
     }
 
     private struct PersistedCacheEntry: Codable {
@@ -105,6 +118,74 @@ final class AnimatedArtworkAPI {
         return result
     }
 
+    func searchBySong(
+        artist: String,
+        title: String,
+        forceRefresh: Bool = false
+    ) async throws -> AnimatedArtworkResult? {
+        let key = SearchKey(artist: artist, album: title, title: nil, lookupType: "song")
+        if !forceRefresh, let entry = cache[key], entry.expiresAt > Date() {
+            return entry.result
+        }
+
+        let searchURL = try Self.makeSongSearchURL(artist: artist, title: title)
+        var searchRequest = URLRequest(
+            url: searchURL,
+            cachePolicy: forceRefresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy,
+            timeoutInterval: 20
+        )
+        searchRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        if forceRefresh {
+            searchRequest.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        }
+
+        let (searchData, searchResponse) = try await session.data(for: searchRequest)
+        guard let searchResponse = searchResponse as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        guard (200..<300).contains(searchResponse.statusCode) else {
+            throw AnimatedArtworkAPIError.httpStatus(searchResponse.statusCode)
+        }
+
+        let searchResults = try JSONDecoder().decode(AppleMusicSongSearchResponse.self, from: searchData)
+        guard let appleMusicURL = Self.matchingAlbumURL(
+            in: searchResults.results,
+            artist: artist,
+            title: title
+        ) else {
+            cache[key] = CacheEntry(expiresAt: Date().addingTimeInterval(30 * 60), result: nil)
+            return nil
+        }
+
+        let artworkURL = try Self.makeURLSearchURL(appleMusicURL: appleMusicURL)
+        var artworkRequest = URLRequest(
+            url: artworkURL,
+            cachePolicy: forceRefresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy,
+            timeoutInterval: 20
+        )
+        artworkRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        if forceRefresh {
+            artworkRequest.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        }
+
+        let (data, response) = try await session.data(for: artworkRequest)
+        guard let response = response as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        if response.statusCode == 404 {
+            cache[key] = CacheEntry(expiresAt: Date().addingTimeInterval(30 * 60), result: nil)
+            return nil
+        }
+        guard (200..<300).contains(response.statusCode) else {
+            throw AnimatedArtworkAPIError.httpStatus(response.statusCode)
+        }
+
+        let result = try JSONDecoder().decode(AnimatedArtworkResult.self, from: data)
+        cache[key] = CacheEntry(expiresAt: Date().addingTimeInterval(12 * 60 * 60), result: result)
+        persistCache()
+        return result
+    }
+
     private func restoreCache() {
         guard let data = defaults.data(forKey: Self.cacheDefaultsKey) else { return }
         do {
@@ -150,5 +231,79 @@ final class AnimatedArtworkAPI {
         }
         guard let url = components.url else { throw URLError(.badURL) }
         return url
+    }
+
+    static func makeSongSearchURL(artist: String, title: String) throws -> URL {
+        let trimmedArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedArtist.isEmpty, !trimmedTitle.isEmpty else {
+            throw URLError(.badURL)
+        }
+        guard var components = URLComponents(string: "https://itunes.apple.com/search") else {
+            throw URLError(.badURL)
+        }
+
+        components.queryItems = [
+            URLQueryItem(name: "term", value: "\(trimmedTitle) \(trimmedArtist)"),
+            URLQueryItem(name: "entity", value: "song"),
+            URLQueryItem(name: "limit", value: "10")
+        ]
+        guard let url = components.url else { throw URLError(.badURL) }
+        return url
+    }
+
+    static func makeURLSearchURL(appleMusicURL: URL) throws -> URL {
+        guard appleMusicURL.scheme?.lowercased() == "https",
+              appleMusicURL.host?.lowercased() == "music.apple.com",
+              appleMusicURL.pathComponents.contains("album") else {
+            throw URLError(.badURL)
+        }
+        guard var components = URLComponents(string: "https://artwork.m8tec.top/api/v1/artwork/url") else {
+            throw URLError(.badURL)
+        }
+
+        components.queryItems = [URLQueryItem(name: "url", value: appleMusicURL.absoluteString)]
+        guard let url = components.url else { throw URLError(.badURL) }
+        return url
+    }
+
+    private static func matchingAlbumURL(
+        in results: [AppleMusicSongSearchResult],
+        artist: String,
+        title: String
+    ) -> URL? {
+        let normalizedTitle = normalizedSearchValue(title)
+        let artistSeparators = CharacterSet(charactersIn: ",，、/;；&|")
+        let requestedArtists = artist
+            .components(separatedBy: artistSeparators)
+            .map(normalizedSearchValue)
+            .filter { !$0.isEmpty }
+        guard !normalizedTitle.isEmpty, !requestedArtists.isEmpty else { return nil }
+
+        for result in results {
+            guard let trackName = result.trackName,
+                  normalizedSearchValue(trackName) == normalizedTitle,
+                  let resultArtist = result.artistName else { continue }
+            let normalizedArtist = normalizedSearchValue(resultArtist)
+            guard !normalizedArtist.isEmpty else { continue }
+            guard requestedArtists.contains(where: {
+                normalizedArtist == $0 || normalizedArtist.contains($0) || $0.contains(normalizedArtist)
+            }) else { continue }
+
+            for candidate in [result.collectionViewUrl, result.trackViewUrl].compactMap({ $0 }) {
+                guard let url = URL(string: candidate),
+                      url.scheme?.lowercased() == "https",
+                      url.host?.lowercased() == "music.apple.com",
+                      url.pathComponents.contains("album") else { continue }
+                return url
+            }
+        }
+        return nil
+    }
+
+    private static func normalizedSearchValue(_ value: String) -> String {
+        value
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .filter { $0.isLetter || $0.isNumber }
     }
 }

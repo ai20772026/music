@@ -3,7 +3,7 @@ import SwiftUI
 /// Full disclaimer text. Bump `version` whenever the terms change in substance:
 /// every user is asked to accept again on next launch.
 enum Disclaimer {
-    static let version = 4
+    static let version = 5
     static let acceptedVersionKey = "disclaimer.acceptedVersion"
 
     struct Clause: Identifiable {
@@ -24,7 +24,7 @@ enum Disclaimer {
         Clause(id: 4, title: "账号风险",
                body: "部分功能通过非官方接口访问平台服务，可能不受平台支持，或与平台规则、用户协议不一致。平台可能变更接口、限制访问、要求重新验证或对账号采取措施。请先了解并遵守平台规则，不要利用本应用进行未经授权的批量、自动化或异常访问。账号及服务使用风险应由你结合实际情况审慎评估。"),
         Clause(id: 5, title: "数据与隐私",
-               body: "为响应你的操作，应用会与所选音乐平台及功能涉及的第三方服务通信，相关服务会按其规则处理请求数据。登录凭证保存在本机钥匙串中，并会在需要时用于向对应平台发起请求；启用跨设备同步时，相关数据可能写入你选择的 iCloud Drive 目录。启用 Apple Music 动态封面时，歌曲名、艺人名和专辑名会发送至 artwork.m8tec.top；检查更新时会访问 GitHub。导出的登录数据包含敏感凭证，请妥善保管，不要公开或交给不可信的第三方。第三方服务的数据处理受其各自政策约束。"),
+               body: "为响应你的操作，应用会与所选音乐平台及功能涉及的第三方服务通信，相关服务会按其规则处理请求数据。登录凭证保存在本机钥匙串中，并会在需要时用于向对应平台发起请求；启用跨设备同步时，相关数据可能写入你选择的 iCloud Drive 目录。启用 Apple Music 动态封面时，歌曲名、艺人名和专辑名会发送至 artwork.m8tec.top；常规查询无匹配时，歌曲名和艺人名还会发送至 Apple iTunes Search API，以解析 Apple Music 专辑链接，随后该链接会发送至 artwork.m8tec.top 查询动态封面。检查更新时会访问 GitHub。导出的登录数据包含敏感凭证，请妥善保管，不要公开或交给不可信的第三方。第三方服务的数据处理受其各自政策约束。"),
         Clause(id: 6, title: "下载与缓存",
                body: "应用可能按功能在本机缓存内容，或提供由平台、音源支持的下载能力。你只能在取得必要授权且符合平台条款和适用法律的范围内使用、保存或下载内容；未经授权，不得复制、公开传播、分享或用于商业目的。下载内容的可用性、音质及持续访问由相应服务决定。"),
         Clause(id: 7, title: "用途与许可",

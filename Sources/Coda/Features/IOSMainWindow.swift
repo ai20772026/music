@@ -1020,6 +1020,7 @@ public struct IOSMainWindow: View {
                             Color.clear
                             LandscapeChromeBar(current: coverFlowShortcut(path: binding(for: selectedTab).wrappedValue),
                                                transitionNamespace: nowPlayingTransition,
+                                               showsShortcuts: selectedTab != .library,
                                                onSelect: selectLandscapeShortcut)
                                 .frame(maxHeight: .infinity, alignment: .bottom)
                             landscapeBackButton

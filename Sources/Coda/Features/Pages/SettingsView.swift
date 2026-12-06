@@ -231,7 +231,7 @@ struct SettingsView: View {
                 Toggle(isOn: $settings.animatedArtworkEnabled) {
                     VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                         Text("Apple Music 动态封面")
-                        Text("按歌曲信息查询动画封面；歌名、歌手和专辑名会发送到 artwork.m8tec.top")
+                        Text("歌名、歌手和专辑名用于查询；未匹配时歌名和歌手还会发送至 Apple 搜索")
                             .font(Theme.Typography.caption)
                             .foregroundStyle(.secondary)
                     }

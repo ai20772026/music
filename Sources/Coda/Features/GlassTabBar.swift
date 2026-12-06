@@ -366,6 +366,7 @@ struct LandscapeChromeBar: View {
 
     var current: LandscapeShortcut?
     var transitionNamespace: Namespace.ID? = nil
+    var showsShortcuts = true
     let onSelect: (LandscapeShortcut) -> Void
 
     var body: some View {
@@ -380,14 +381,19 @@ struct LandscapeChromeBar: View {
                 + CGFloat(max(0, LandscapeShortcut.leading.count - 1)) * spacing
             let trailingWidth = CGFloat(LandscapeShortcut.trailing.count) * side
                 + CGFloat(max(0, LandscapeShortcut.trailing.count - 1)) * spacing
-            let playerWidth = max(0, min(440, availableWidth - leadingWidth - trailingWidth - spacing * 2))
+            let shortcutsWidth = leadingWidth + trailingWidth + spacing * 2
+            let playerWidth = min(440, max(0, availableWidth - (showsShortcuts ? shortcutsWidth : 0)))
 
             HStack(spacing: spacing) {
-                shortcuts(LandscapeShortcut.leading, side: side, spacing: spacing)
+                if showsShortcuts {
+                    shortcuts(LandscapeShortcut.leading, side: side, spacing: spacing)
+                }
                 IOSMiniPlayerBar(presentation: compactPlayer ? .compactOverlay : .legacyOverlay)
                     .frame(width: playerWidth)
                     .modifier(TransitionSource(namespace: transitionNamespace))
-                shortcuts(LandscapeShortcut.trailing, side: side, spacing: spacing)
+                if showsShortcuts {
+                    shortcuts(LandscapeShortcut.trailing, side: side, spacing: spacing)
+                }
             }
             .frame(maxWidth: .infinity)
             .frame(height: Self.height)

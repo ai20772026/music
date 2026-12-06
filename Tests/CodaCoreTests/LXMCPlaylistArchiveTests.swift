@@ -25,11 +25,16 @@ struct LXMCPlaylistArchiveTests {
         )
 
         let archive = try LXMCPlaylistArchive.encode(playlistID: 10, name: "Fixture", tracks: [track])
+        let references = try LXMCPlaylistArchive.decode(archive)
         #expect(archive.prefix(2).elementsEqual([0x1f, 0x8b]))
         #expect(try LXMCPlaylistArchive.decodeContents(archive).name == "Fixture")
-        #expect(try LXMCPlaylistArchive.decode(archive) == [
-            LXMCTrackReference(name: "Fixture Song", singer: "Fixture Artist"),
-        ])
+        #expect(references.map(\.name) == ["Fixture Song"])
+        #expect(references.first?.singer == "Fixture Artist")
+        #expect(references.first?.id == "77")
+        #expect(references.first?.source == "tx")
+        #expect(references.first?.meta.id == "77")
+        #expect(references.first?.meta.songID == "77")
+        #expect(references.first?.meta.strMediaMid == "fixture-mid")
     }
 
     @Test func readsFullAndLegacyPlaylistJSON() throws {
@@ -61,5 +66,24 @@ struct LXMCPlaylistArchiveTests {
                           album: AlbumRef(id: 0, name: "", picUrl: nil))
         #expect(LXMCTrackReference(name: "fixture-song", singer: "Fixture Artist").matches(track))
         #expect(!LXMCTrackReference(name: "Fixture Song", singer: "Other Artist").matches(track))
+    }
+
+    @Test func parsesLXMCIdentifiersAndUsesOnlyNeteaseIDsDirectly() throws {
+        let data = Data(
+            #"{"type":"playListPart_v2","data":{"name":"IDs","list":[{"id":"12345","source":"wy","name":"Song","singer":"Artist","meta":{"id":12345,"songId":12345,"picUrl":"https://example.com/cover.jpg"}},{"id":"local:abc123","source":"local","name":"abc123","singer":"未知歌手","meta":{"hash":"abc123"}},{"id":"kugou-hash","source":"kg","name":"Song","singer":"Artist","meta":{"hash":"kugou-hash"}}]}}"#.utf8
+        )
+        let references = try LXMCPlaylistArchive.decode(data)
+
+        #expect(references[0].id == "12345")
+        #expect(references[0].source == "wy")
+        #expect(references[0].meta.id == "12345")
+        #expect(references[0].meta.songID == "12345")
+        #expect(references[0].meta.picURL == "https://example.com/cover.jpg")
+        #expect(LXMCPlaylistArchive.neteaseTrackID(for: references[0]) == 12345)
+        #expect(references[1].meta.hash == "abc123")
+        #expect(LXMCPlaylistArchive.neteaseTrackID(for: references[1]) == nil)
+        #expect(LXMCPlaylistArchive.isLocalTrack(references[1]))
+        #expect(LXMCPlaylistArchive.neteaseTrackID(for: references[2]) == nil)
+        #expect(!LXMCPlaylistArchive.isLocalTrack(references[2]))
     }
 }

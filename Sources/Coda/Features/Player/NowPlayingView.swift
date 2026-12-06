@@ -62,6 +62,7 @@ struct NowPlayingView: View {
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitArtworkTransitionReady = false
     @State private var portraitAnimatedArtworkReady = false
+    @State private var portraitAnimatedArtworkFramePalette: AnimatedArtworkFramePalette?
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
     @State private var portraitControlsActivityGeneration = 0
@@ -98,7 +99,15 @@ struct NowPlayingView: View {
                             reloadID: artworkStore.animatedArtworkRevision,
                             fitsFrame: false,
                             preferredPeakBitRate: 30_000_000,
-                            onReadyChanged: { portraitAnimatedArtworkReady = $0 }
+                            onReadyChanged: {
+                                portraitAnimatedArtworkReady = $0
+                                if !$0 { portraitAnimatedArtworkFramePalette = nil }
+                            },
+                            onFramePaletteChanged: { palette in
+                                withAnimation(.easeInOut(duration: 0.38)) {
+                                    portraitAnimatedArtworkFramePalette = palette
+                                }
+                            }
                         )
                         .ignoresSafeArea()
                         .transition(.opacity)
@@ -116,7 +125,7 @@ struct NowPlayingView: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                     if portraitAnimatedArtworkURL != nil, portraitAnimatedArtworkReady, !reducePlayerMotion {
-                        portraitAnimatedArtworkGradientBlur(size: geo.size)
+                        portraitAnimatedArtworkGradientMask(size: geo.size)
                             .transition(.opacity)
                     } else {
                         LinearGradient(
@@ -296,46 +305,54 @@ struct NowPlayingView: View {
         return artworkStore.animatedArtworkURL
     }
 
-    private func portraitAnimatedArtworkGradientBlur(size: CGSize) -> some View {
-        VStack(spacing: 0) {
+    private func portraitAnimatedArtworkGradientMask(size: CGSize) -> some View {
+        let fallbackStart = size.height * 0.50
+        let artworkBottom = portraitArtworkPageFrame.maxY.isFinite && portraitArtworkPageFrame.maxY > 0
+            ? min(max(portraitArtworkPageFrame.maxY, size.height * 0.36), size.height * 0.78)
+            : fallbackStart
+        let upper = liveArtworkColor(portraitAnimatedArtworkFramePalette?.upper, fallback: colors.primary)
+        let lower = liveArtworkColor(portraitAnimatedArtworkFramePalette?.lower, fallback: colors.secondary)
+        let maskHeight = max(0, size.height - artworkBottom)
+
+        return VStack(spacing: 0) {
             Spacer(minLength: 0)
-            Rectangle()
-                .fill(.regularMaterial)
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: colors.primary.opacity(0.18), location: 0),
-                            .init(color: colors.primary.opacity(0.42), location: 0.40),
-                            .init(color: colors.secondary.opacity(0.68), location: 1),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                }
-                .overlay {
-                    LinearGradient(
-                        colors: [.clear, .black.opacity(0.24)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                }
-                .mask {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .white.opacity(0.72), location: 0.18),
-                            .init(color: .white, location: 0.42),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                }
-                .frame(height: size.height * 0.56)
+                .frame(height: artworkBottom)
+            ZStack(alignment: .top) {
+                LinearGradient(
+                    stops: [
+                        .init(color: upper.opacity(0.16), location: 0),
+                        .init(color: upper.opacity(0.62), location: 0.12),
+                        .init(color: lower.opacity(0.54), location: 0.42),
+                        .init(color: lower.opacity(0.78), location: 0.70),
+                        .init(color: .black.opacity(0.96), location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                RadialGradient(
+                    colors: [upper.opacity(0.46), lower.opacity(0.18), .clear],
+                    center: .top,
+                    startRadius: 0,
+                    endRadius: size.width * 0.82
+                )
+                .frame(height: maskHeight * 0.72)
+                LinearGradient(
+                    colors: [.clear, .black.opacity(0.48)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .frame(height: maskHeight)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func liveArtworkColor(_ rgb: SIMD3<Double>?, fallback: Color) -> Color {
+        guard let rgb else { return fallback }
+        return Color(red: rgb.x, green: rgb.y, blue: rgb.z)
     }
 
     private func loadArtwork() async {

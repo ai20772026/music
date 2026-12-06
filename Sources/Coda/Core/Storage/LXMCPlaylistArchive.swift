@@ -6,6 +6,23 @@ import UniformTypeIdentifiers
 struct LXMCTrackReference: Equatable, Sendable {
     let name: String
     let singer: String
+    let id: String?
+    let source: String?
+    let meta: LXMCTrackMetadata
+
+    init(
+        name: String,
+        singer: String,
+        id: String? = nil,
+        source: String? = nil,
+        meta: LXMCTrackMetadata = LXMCTrackMetadata()
+    ) {
+        self.name = name
+        self.singer = singer
+        self.id = id
+        self.source = source
+        self.meta = meta
+    }
 
     func matches(_ track: Track) -> Bool {
         let wantedName = Self.normalized(name)
@@ -27,6 +44,28 @@ struct LXMCTrackReference: Equatable, Sendable {
     private static func normalized(_ value: String) -> String {
         value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .filter { $0.isLetter || $0.isNumber }
+    }
+}
+
+struct LXMCTrackMetadata: Equatable, Sendable {
+    let id: String?
+    let songID: String?
+    let hash: String?
+    let strMediaMid: String?
+    let picURL: String?
+
+    init(
+        id: String? = nil,
+        songID: String? = nil,
+        hash: String? = nil,
+        strMediaMid: String? = nil,
+        picURL: String? = nil
+    ) {
+        self.id = id
+        self.songID = songID
+        self.hash = hash
+        self.strMediaMid = strMediaMid
+        self.picURL = picURL
     }
 }
 
@@ -118,7 +157,20 @@ enum LXMCPlaylistArchive {
             tracks.append(contentsOf: entries.compactMap { entry in
                 guard let name = entry["name"] as? String,
                       !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-                return LXMCTrackReference(name: name, singer: entry["singer"] as? String ?? "")
+                let metadata = entry["meta"] as? [String: Any] ?? [:]
+                return LXMCTrackReference(
+                    name: name,
+                    singer: entry["singer"] as? String ?? "",
+                    id: stringValue(entry["id"]),
+                    source: entry["source"] as? String,
+                    meta: LXMCTrackMetadata(
+                        id: stringValue(metadata["id"]),
+                        songID: stringValue(metadata["songId"]),
+                        hash: stringValue(metadata["hash"]),
+                        strMediaMid: stringValue(metadata["strMediaMid"]),
+                        picURL: stringValue(metadata["picUrl"])
+                    )
+                )
             })
         }
         guard !tracks.isEmpty else { throw LXMCPlaylistArchiveError.emptyPlaylist }
@@ -169,6 +221,33 @@ enum LXMCPlaylistArchive {
             .joined(separator: "_")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return "lx_list_part_\(safeName.isEmpty ? "playlist" : safeName)"
+    }
+
+    static func neteaseTrackID(for reference: LXMCTrackReference) -> Int? {
+        guard let source = reference.source?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              source == "wy" || source == "netease" else { return nil }
+        for value in [reference.id, reference.meta.songID, reference.meta.id].compactMap({ $0 }) {
+            guard !value.lowercased().hasPrefix("local:"),
+                  let id = Int(value), id > 0 else { continue }
+            return id
+        }
+        return nil
+    }
+
+    static func isLocalTrack(_ reference: LXMCTrackReference) -> Bool {
+        reference.source?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "local"
+            || reference.id?.lowercased().hasPrefix("local:") == true
+    }
+
+    private static func stringValue(_ value: Any?) -> String? {
+        if let value = value as? String {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        if let value = value as? NSNumber {
+            return value.stringValue
+        }
+        return nil
     }
 
     private static func unpack(_ data: Data) throws -> Data {
@@ -356,6 +435,12 @@ enum LXMCPlaylistImporter {
 
     private static func resolve(_ reference: LXMCTrackReference, index: Int) async throws -> MatchResult {
         try Task.checkCancellation()
+        if LXMCPlaylistArchive.isLocalTrack(reference) {
+            return MatchResult(index: index, trackID: nil, searchFailed: false)
+        }
+        if let trackID = LXMCPlaylistArchive.neteaseTrackID(for: reference) {
+            return MatchResult(index: index, trackID: trackID, searchFailed: false)
+        }
         let keyword = reference.singer.isEmpty ? reference.name : "\(reference.name) \(reference.singer)"
         do {
             let response = try await NeteaseAPI.search(keyword, type: .songs, limit: 10, offset: 0)
