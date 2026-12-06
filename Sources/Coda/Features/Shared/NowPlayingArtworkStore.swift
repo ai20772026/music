@@ -13,6 +13,7 @@ final class NowPlayingArtworkStore: ObservableObject {
     @Published private(set) var animatedArtworkURL: URL?
     @Published private(set) var animatedArtworkTallURL: URL?
     @Published private(set) var animatedArtworkRevision = 0
+    @Published private(set) var isAnimatedArtworkLoading = false
 
     private struct Request: Equatable {
         let trackID: Int
@@ -94,6 +95,7 @@ final class NowPlayingArtworkStore: ObservableObject {
         self.title = title
         animatedArtworkURL = nil
         animatedArtworkTallURL = nil
+        isAnimatedArtworkLoading = false
         // Keep the visible artwork and tint until its replacement is ready.
         // Clearing a stopped queue still releases the previous track's assets.
         if trackID == nil {
@@ -116,6 +118,7 @@ final class NowPlayingArtworkStore: ObservableObject {
             colors = .fallback
             animatedArtworkURL = nil
             animatedArtworkTallURL = nil
+            isAnimatedArtworkLoading = false
         }
     }
 
@@ -164,6 +167,7 @@ final class NowPlayingArtworkStore: ObservableObject {
         animatedArtworkTask?.cancel()
         animatedArtworkTask = nil
         request = nil
+        isAnimatedArtworkLoading = false
     }
 
     #if os(iOS)
@@ -180,6 +184,7 @@ final class NowPlayingArtworkStore: ObservableObject {
         animatedArtworkTask = nil
         animatedArtworkURL = nil
         animatedArtworkTallURL = nil
+        isAnimatedArtworkLoading = false
         guard isEnabled, artworkIsNeeded, let request else { return }
         loadAnimatedArtwork(for: request)
     }
@@ -193,6 +198,7 @@ final class NowPlayingArtworkStore: ObservableObject {
         let lookupAlbum = album.isEmpty ? title : album
         guard !lookupAlbum.isEmpty else { return }
 
+        isAnimatedArtworkLoading = true
         animatedArtworkTask = Task { [weak self] in
             do {
                 var result = try await AnimatedArtworkAPI.shared.searchBySong(
@@ -220,11 +226,13 @@ final class NowPlayingArtworkStore: ObservableObject {
                     self.animatedArtworkTallURL = nil
                 }
                 self.animatedArtworkTask = nil
+                self.isAnimatedArtworkLoading = false
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled, let self, self.request == request else { return }
                 self.animatedArtworkTask = nil
+                self.isAnimatedArtworkLoading = false
                 self.logger.error("Animated artwork lookup failed: \(error.localizedDescription, privacy: .public)")
             }
         }

@@ -14,7 +14,6 @@ struct AnimatedArtworkVideo: View {
     var reloadID = 0
     var fitsFrame = false
     var preferredPeakBitRate: Double = 0
-    var onReadyChanged: ((Bool) -> Void)? = nil
 
     private var shouldPlay: Bool {
         isPlaying && !reduceMotion && scenePhase == .active
@@ -31,28 +30,22 @@ struct AnimatedArtworkVideo: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             playback.configure(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
-            onReadyChanged?(playback.isReady)
         }
-        .onChange(of: playback.isReady) { onReadyChanged?($0) }
         .onChange(of: url) { value in
             playback.configure(url: value, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: reloadID) { _ in
             playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
         }
-        .onChange(of: isPlaying) { isPlaying in
-            if isPlaying {
-                playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
-            } else {
-                playback.setPlaying(shouldPlay)
-            }
+        .onChange(of: isPlaying) { _ in
+            playback.resume(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: reduceMotion) { _ in
             playback.setPlaying(shouldPlay)
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
-                playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+                playback.resume(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
             } else {
                 playback.setPlaying(shouldPlay)
             }
@@ -73,7 +66,6 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var itemObservation: NSKeyValueObservation?
     private var shouldPlay = false
-    private var hasStartedPlayback = false
 
     func configure(url: URL, shouldPlay: Bool, preferredPeakBitRate: Double) {
         if currentURL != url {
@@ -115,25 +107,27 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     }
 
     func setPlaying(_ shouldPlay: Bool) {
-        let isResuming = shouldPlay && !self.shouldPlay && hasStartedPlayback
         self.shouldPlay = shouldPlay
         guard let player else { return }
         if shouldPlay {
             guard let item = player.currentItem else { return }
-            if isResuming {
-                seekToStartAndPlay(player)
-                return
-            }
             let currentTime = player.currentTime()
             let duration = item.duration
             if currentTime.isNumeric, duration.isNumeric, CMTimeCompare(currentTime, duration) >= 0 {
                 seekToStartAndPlay(player)
             } else {
                 player.play()
-                hasStartedPlayback = true
             }
         } else {
             player.pause()
+        }
+    }
+
+    func resume(url: URL, shouldPlay: Bool, preferredPeakBitRate: Double) {
+        if shouldPlay, player?.currentItem?.status == .failed {
+            restart(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
+        } else {
+            setPlaying(shouldPlay)
         }
     }
 
@@ -147,7 +141,6 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             Task { @MainActor [weak self, weak player] in
                 guard finished, let self, self.shouldPlay, let player else { return }
                 player.play()
-                self.hasStartedPlayback = true
             }
         }
     }
@@ -164,7 +157,6 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         }
         currentURL = nil
         shouldPlay = false
-        hasStartedPlayback = false
     }
 }
 

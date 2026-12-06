@@ -61,7 +61,6 @@ struct NowPlayingView: View {
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitArtworkTransitionReady = false
-    @State private var portraitAnimatedArtworkReady = false
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
     @State private var portraitControlsActivityGeneration = 0
@@ -91,20 +90,18 @@ struct NowPlayingView: View {
                 backdrop
 
                 #if os(iOS)
-                if usesPortraitLayout(size: geo.size), portraitShowsArtwork {
-                    if let animatedArtworkURL = portraitAnimatedArtworkURL, !reducePlayerMotion {
-                        AnimatedArtworkVideo(
-                            url: animatedArtworkURL,
-                            reloadID: artworkStore.animatedArtworkRevision,
-                            fitsFrame: false,
-                            preferredPeakBitRate: 30_000_000,
-                            onReadyChanged: {
-                                portraitAnimatedArtworkReady = $0
-                            }
-                        )
-                        .ignoresSafeArea()
-                        .transition(.opacity)
-                    }
+                if usesPortraitLayout(size: geo.size),
+                   let animatedArtworkURL = portraitAnimatedArtworkURL,
+                   !reducePlayerMotion {
+                    AnimatedArtworkVideo(
+                        url: animatedArtworkURL,
+                        isPlaying: portraitShowsArtwork,
+                        reloadID: artworkStore.animatedArtworkRevision,
+                        fitsFrame: false,
+                        preferredPeakBitRate: 30_000_000
+                    )
+                    .ignoresSafeArea()
+                    .opacity(portraitShowsArtwork ? 1 : 0)
                 }
                 if usesPortraitLayout(size: geo.size) {
                     portraitLayout(size: geo.size)
@@ -146,13 +143,11 @@ struct NowPlayingView: View {
         .onAppear {
             showsSingleColumnLyrics = false
             portraitArtworkTransitionReady = false
-            portraitAnimatedArtworkReady = false
         }
         .onChange(of: player.showNowPlaying) { isPresented in
             if isPresented {
                 showsSingleColumnLyrics = false
                 portraitArtworkTransitionReady = false
-                portraitAnimatedArtworkReady = false
             }
         }
         .task(id: player.showNowPlaying) {
@@ -164,7 +159,6 @@ struct NowPlayingView: View {
         .onDisappear {
             showsSingleColumnLyrics = false
             portraitArtworkTransitionReady = false
-            portraitAnimatedArtworkReady = false
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { artworkStore.refreshAnimatedArtwork() }
@@ -536,9 +530,8 @@ struct NowPlayingView: View {
         .overlay {
             if !showsArtwork {
                 portraitSharedArtwork(expanded: false, headerLeading: (width - contentWidth) / 2)
-            } else if portraitAnimatedArtworkURL == nil
-                || reducePlayerMotion
-                || !portraitAnimatedArtworkReady {
+            } else if reducePlayerMotion
+                || (portraitAnimatedArtworkURL == nil && !artworkStore.isAnimatedArtworkLoading) {
                 portraitSharedArtwork(
                     expanded: true,
                     headerLeading: (width - contentWidth) / 2,
@@ -666,7 +659,7 @@ struct NowPlayingView: View {
             let displayedFrame = frame.insetBy(dx: pausedInset, dy: pausedInset)
             NowPlayingPortraitArtwork(
                 image: artworkImage,
-                animatedArtworkURL: showsAnimatedArtwork ? artworkStore.animatedArtworkURL : nil,
+                animatedArtworkURL: expanded && showsAnimatedArtwork ? artworkStore.animatedArtworkURL : nil,
                 animatedArtworkRevision: artworkStore.animatedArtworkRevision,
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying
@@ -1046,14 +1039,6 @@ struct NowPlayingView: View {
         return player.repeatMode == .one ? "repeat.1" : "repeat"
     }
 
-    private var playbackModeActive: Bool {
-        #if os(macOS)
-        player.queueOrder != .listed || player.repeatMode != .off
-        #else
-        player.shuffleEnabled || player.repeatMode != .off
-        #endif
-    }
-
     private var isShufflePlaybackMode: Bool {
         #if os(macOS)
         player.queueOrder == .shuffled
@@ -1107,8 +1092,7 @@ struct NowPlayingView: View {
                 .accessibilityIdentifier("nowPlayingPlaybackModeButton")
         } else {
             PlayerTransportButton(icon: playbackModeIcon, label: playbackModeTitle, size: 17,
-                                  width: 44, height: 44, active: playbackModeActive,
-                                  action: cyclePlaybackMode)
+                                  width: 44, height: 44, action: cyclePlaybackMode)
                 .accessibilityLabel("播放模式")
                 .accessibilityValue(playbackModeTitle)
                 .accessibilityIdentifier("nowPlayingPlaybackModeButton")
