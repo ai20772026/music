@@ -783,6 +783,8 @@ private struct CoverRotationBackdrop: UIViewControllerRepresentable {
 
 public struct IOSMainWindow: View {
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("localProfile.pageArtworkEnabled") private var pageArtworkThemeEnabled = false
+    @AppStorage("localProfile.pageArtworkAccentHex") private var pageArtworkAccentHex = ""
     @StateObject private var player = PlayerService.shared
     @StateObject private var account = AccountStore.shared
     @StateObject private var settings = SettingsManager.shared
@@ -852,7 +854,10 @@ public struct IOSMainWindow: View {
             .environmentObject(settings)
             .environmentObject(toasts)
             .environmentObject(artworkStore)
-            .tint(Theme.accent)
+            .tint(Theme.resolvedAccent(
+                pageArtworkEnabled: pageArtworkThemeEnabled,
+                pageArtworkAccentHex: pageArtworkAccentHex
+            ))
             .preferredColorScheme(settings.appearance.colorScheme)
             // `.preferredColorScheme(nil)` does not reliably hand a fixed theme
             // back to the system; set the windows' own style too.
@@ -957,7 +962,10 @@ public struct IOSMainWindow: View {
                         .environmentObject(settings)
                         .environmentObject(toasts)
                         .environmentObject(artworkStore)
-                        .tint(Theme.accent)
+                        .tint(Theme.resolvedAccent(
+                            pageArtworkEnabled: pageArtworkThemeEnabled,
+                            pageArtworkAccentHex: pageArtworkAccentHex
+                        ))
                         .preferredColorScheme(settings.appearance.colorScheme)
                         .environment(\.openLogin, { showLogin = true })
                         .environment(\.openDestination, openDestination)

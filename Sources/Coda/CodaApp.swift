@@ -5,6 +5,8 @@ import SwiftUI
 public struct CodaApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
+    @AppStorage("localProfile.pageArtworkEnabled") private var pageArtworkThemeEnabled = false
+    @AppStorage("localProfile.pageArtworkAccentHex") private var pageArtworkAccentHex = ""
     @StateObject private var player = PlayerService.shared
     @StateObject private var account = AccountStore.shared
     @StateObject private var settings = SettingsManager.shared
@@ -21,7 +23,10 @@ public struct CodaApp: App {
                 .environmentObject(account)
                 .environmentObject(settings)
                 .environmentObject(toasts)
-                .tint(Theme.accent)
+                .tint(Theme.resolvedAccent(
+                    pageArtworkEnabled: pageArtworkThemeEnabled,
+                    pageArtworkAccentHex: pageArtworkAccentHex
+                ))
                 .preferredColorScheme(settings.appearance.colorScheme)
                 .frame(minWidth: WindowLayout.minimumWidth,
                        minHeight: Theme.Layout.minWindowHeight)

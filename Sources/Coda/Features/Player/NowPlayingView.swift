@@ -60,6 +60,7 @@ struct NowPlayingView: View {
     @State private var portraitLyricsExitStartedAt: ContinuousClock.Instant?
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
+    @State private var portraitArtworkVideoFrame: CGRect = .zero
     @State private var portraitArtworkTransitionReady = false
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
@@ -524,17 +525,11 @@ struct NowPlayingView: View {
                 .accessibilityHidden(true)
         }
         .overlay {
-            if !showsArtwork {
-                portraitSharedArtwork(expanded: false, headerLeading: (width - contentWidth) / 2)
-            } else if reducePlayerMotion
-                || (portraitAnimatedArtworkURL == nil && !artworkStore.isAnimatedArtworkLoading) {
-                portraitSharedArtwork(
-                    expanded: true,
-                    headerLeading: (width - contentWidth) / 2,
-                    showsAnimatedArtwork: false
-                )
-                .transition(.opacity)
-            }
+            portraitSharedArtwork(
+                expanded: showsArtwork,
+                headerLeading: (width - contentWidth) / 2,
+                viewportWidth: size.width
+            )
         }
         .coordinateSpace(name: "NowPlayingPortraitArtwork")
         .onPreferenceChange(PortraitArtworkFrameKey.self) { frame in
@@ -546,6 +541,17 @@ struct NowPlayingView: View {
                 || abs(frame.width - portraitArtworkPageFrame.width) > 0.5
                 || abs(frame.height - portraitArtworkPageFrame.height) > 0.5 {
                 portraitArtworkPageFrame = frame
+            }
+        }
+        .onPreferenceChange(PortraitArtworkVideoFrameKey.self) { frame in
+            guard frame.width > 0, frame.height > 0,
+                  frame.minX.isFinite, frame.minY.isFinite,
+                  frame.width.isFinite, frame.height.isFinite else { return }
+            if abs(frame.minX - portraitArtworkVideoFrame.minX) > 0.5
+                || abs(frame.minY - portraitArtworkVideoFrame.minY) > 0.5
+                || abs(frame.width - portraitArtworkVideoFrame.width) > 0.5
+                || abs(frame.height - portraitArtworkVideoFrame.height) > 0.5 {
+                portraitArtworkVideoFrame = frame
             }
         }
         .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34)
@@ -612,32 +618,13 @@ struct NowPlayingView: View {
                 available.size.height - controlsHeight - iPadMetadataHeight - 32))
             VStack(spacing: 0) {
                 ZStack {
-                    if !measuresArtwork, !reducePlayerMotion,
-                       let animatedArtworkURL = portraitAnimatedArtworkURL {
-                        GeometryReader { artwork in
-                            AnimatedArtworkVideo(
-                                url: animatedArtworkURL,
-                                isPlaying: portraitShowsArtwork,
-                                reloadID: artworkStore.animatedArtworkRevision,
-                                fitsFrame: artworkStore.animatedArtworkTallURL == nil,
-                                restartOnResume: true
+                    GeometryReader { artwork in
+                        if measuresArtwork {
+                            Color.clear.preference(
+                                key: PortraitArtworkVideoFrameKey.self,
+                                value: artwork.frame(in: .named("NowPlayingPortraitArtwork"))
                             )
-                            .frame(
-                                width: artwork.size.width,
-                                height: artwork.size.height + min(iPadMetadataHeight, 48),
-                                alignment: .top
-                            )
-                            .mask {
-                                LinearGradient(stops: [
-                                    .init(color: .black, location: 0),
-                                    .init(color: .black, location: 0.9),
-                                    .init(color: .clear, location: 1)
-                                ], startPoint: .top, endPoint: .bottom)
-                            }
                         }
-                        .opacity(portraitShowsArtwork ? 1 : 0)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
                     }
                     portraitArtworkLink(size: coverSize, expanded: true)
                         .offset(y: artworkOffset)
@@ -674,30 +661,40 @@ struct NowPlayingView: View {
         }
     }
 
-    /// One overlay travels between the stationary artwork-page measurement and
-    /// the 72pt song header; page details animate independently underneath it.
+    /// Keep one Tall-artwork player mounted while its frame travels between the
+    /// full-bleed page and the 72pt lyric header.
     @ViewBuilder
     private func portraitSharedArtwork(
         expanded: Bool,
         headerLeading: CGFloat,
-        showsAnimatedArtwork: Bool = true
+        viewportWidth: CGFloat
     ) -> some View {
         if portraitArtworkPageFrame.width > 0 {
-            let frame = expanded ? portraitArtworkPageFrame : CGRect(x: headerLeading, y: 0, width: 72, height: 72)
-            let pausedInset = expanded && !player.isPlaying ? frame.width * (1 - 0.74) / 2 : 0
-            let displayedFrame = frame.insetBy(dx: pausedInset, dy: pausedInset)
-            let sharedAnimatedArtworkURL = expanded
-                ? portraitAnimatedArtworkURL
-                : artworkStore.animatedArtworkURL ?? artworkStore.animatedArtworkTallURL
+            let artworkFrame = portraitArtworkVideoFrame.width > 0
+                ? portraitArtworkVideoFrame
+                : portraitArtworkPageFrame
+            let topBleed: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
+            let bottomBleed = min(iPadMetadataHeight, 48)
+            let fullBleedFrame = CGRect(
+                x: artworkFrame.midX - viewportWidth / 2,
+                y: artworkFrame.minY - topBleed,
+                width: viewportWidth,
+                height: artworkFrame.height + topBleed + bottomBleed
+            )
+            let displayedFrame = expanded
+                ? fullBleedFrame
+                : CGRect(x: headerLeading, y: 0, width: 72, height: 72)
+            let sharedAnimatedArtworkURL = portraitAnimatedArtworkURL
             let waitingForAnimatedArtwork = settings.animatedArtworkEnabled
                 && !reducePlayerMotion
                 && artworkStore.isAnimatedArtworkLoading
             NowPlayingPortraitArtwork(
                 image: artworkImage,
-                animatedArtworkURL: showsAnimatedArtwork ? sharedAnimatedArtworkURL : nil,
+                animatedArtworkURL: sharedAnimatedArtworkURL,
                 animatedArtworkRevision: artworkStore.animatedArtworkRevision,
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying,
+                isFullBleed: expanded,
                 showsStillImage: !waitingForAnimatedArtwork && (sharedAnimatedArtworkURL == nil || reducePlayerMotion)
             )
                 .frame(width: displayedFrame.width, height: displayedFrame.height)

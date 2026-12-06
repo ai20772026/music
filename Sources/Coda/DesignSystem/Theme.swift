@@ -1,11 +1,35 @@
+import Foundation
 import QuartzCore
 import SwiftUI
 
 /// Design tokens: color, radius, spacing, layout metrics.
 enum Theme {
     /// NetEase red, tuned slightly warmer for macOS.
-    static let accent = Color(red: 0.925, green: 0.286, blue: 0.286) // #EC4949
+    private static let defaultAccent = Color(red: 0.925, green: 0.286, blue: 0.286) // #EC4949
+    private static let pageArtworkEnabledKey = "localProfile.pageArtworkEnabled"
+    private static let pageArtworkAccentHexKey = "localProfile.pageArtworkAccentHex"
+    static var accent: Color {
+        resolvedAccent(
+            pageArtworkEnabled: UserDefaults.standard.bool(forKey: pageArtworkEnabledKey),
+            pageArtworkAccentHex: UserDefaults.standard.string(forKey: pageArtworkAccentHexKey) ?? ""
+        )
+    }
+
+    static func resolvedAccent(pageArtworkEnabled: Bool, pageArtworkAccentHex: String) -> Color {
+        guard pageArtworkEnabled else { return defaultAccent }
+        let hex = pageArtworkAccentHex.hasPrefix("#")
+            ? String(pageArtworkAccentHex.dropFirst())
+            : pageArtworkAccentHex
+        guard hex.count == 6, let rgb = UInt32(hex, radix: 16) else { return defaultAccent }
+        return Color(
+            red: Double((rgb >> 16) & 0xFF) / 255,
+            green: Double((rgb >> 8) & 0xFF) / 255,
+            blue: Double(rgb & 0xFF) / 255
+        )
+    }
+
     static let accentDeep = Color(red: 0.788, green: 0.161, blue: 0.161) // #C92929
+    private static let defaultAccentHighlight = Color(red: 0.973, green: 0.357, blue: 0.357)
 
     /// Shared translucent surface for the iPad navigation and playback bars.
     static let barMaterial: Material = .regular
@@ -33,10 +57,12 @@ enum Theme {
         static let cover = Color(red: 0.43, green: 0.43, blue: 0.45)
     }
 
-    static let accentGradient = LinearGradient(
-        colors: [Color(red: 0.973, green: 0.357, blue: 0.357), accentDeep],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
+    static var accentGradient: LinearGradient {
+        let colors = UserDefaults.standard.bool(forKey: pageArtworkEnabledKey)
+            ? [accent, accent.opacity(0.72)]
+            : [defaultAccentHighlight, accentDeep]
+        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
 
     enum Radius {
         static let badge: CGFloat = 4

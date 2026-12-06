@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import SwiftUI
 
 /// Dominant-color extraction for artwork-driven backgrounds
@@ -6,10 +7,12 @@ import SwiftUI
 struct ArtworkColors: Equatable {
     var primary: Color
     var secondary: Color
+    var accentHex: String
 
     static let fallback = ArtworkColors(
         primary: Color(red: 0.16, green: 0.16, blue: 0.20),
-        secondary: Color(red: 0.09, green: 0.09, blue: 0.12)
+        secondary: Color(red: 0.09, green: 0.09, blue: 0.12),
+        accentHex: "EC4949"
     )
 }
 
@@ -108,6 +111,68 @@ enum ArtworkPalette {
         let secondary = Color(hue: (hue + 0.06).truncatingRemainder(dividingBy: 1),
                               saturation: min(saturation * 1.1, 0.8),
                               brightness: min(max(brightness * 0.5, 0.12), 0.26))
-        return ArtworkColors(primary: primary, secondary: secondary)
+        let dominant = Self.dominantColor(
+            in: samples,
+            fallback: (hue: hue, saturation: saturation, brightness: brightness)
+        )
+        let accentHex = Self.hexColor(
+            hue: dominant.hue,
+            saturation: min(dominant.saturation * 1.15, 0.86),
+            brightness: min(max(dominant.brightness, 0.45), 0.86)
+        )
+        return ArtworkColors(primary: primary, secondary: secondary, accentHex: accentHex)
+    }
+
+    private static func dominantColor(
+        in samples: [(h: CGFloat, s: CGFloat, b: CGFloat, weight: CGFloat)],
+        fallback: (hue: CGFloat, saturation: CGFloat, brightness: CGFloat)
+    ) -> (hue: CGFloat, saturation: CGFloat, brightness: CGFloat) {
+        let binCount = 36
+        var counts = Array(repeating: 0, count: binCount)
+        var hueSinSums = Array(repeating: CGFloat.zero, count: binCount)
+        var hueCosSums = Array(repeating: CGFloat.zero, count: binCount)
+        var saturationSums = Array(repeating: CGFloat.zero, count: binCount)
+        var brightnessSums = Array(repeating: CGFloat.zero, count: binCount)
+
+        for sample in samples where sample.s > 0.12 {
+            let bin = min(binCount - 1, Int(sample.h * CGFloat(binCount)))
+            let angle = sample.h * 2 * .pi
+            counts[bin] += 1
+            hueSinSums[bin] += sin(angle)
+            hueCosSums[bin] += cos(angle)
+            saturationSums[bin] += sample.s
+            brightnessSums[bin] += sample.b
+        }
+
+        guard let dominantBin = counts.indices.max(by: { counts[$0] < counts[$1] }),
+              counts[dominantBin] > 0 else { return fallback }
+        let count = CGFloat(counts[dominantBin])
+        var hue = atan2(hueSinSums[dominantBin], hueCosSums[dominantBin]) / (2 * .pi)
+        if hue < 0 { hue += 1 }
+        return (
+            hue: hue,
+            saturation: saturationSums[dominantBin] / count,
+            brightness: brightnessSums[dominantBin] / count
+        )
+    }
+
+    private static func hexColor(hue: CGFloat, saturation: CGFloat, brightness: CGFloat) -> String {
+        let chroma = brightness * saturation
+        let sector = hue * 6
+        let secondary = chroma * (1 - abs(sector.truncatingRemainder(dividingBy: 2) - 1))
+        let rgb: (CGFloat, CGFloat, CGFloat)
+        switch sector {
+        case 0..<1: rgb = (chroma, secondary, 0)
+        case 1..<2: rgb = (secondary, chroma, 0)
+        case 2..<3: rgb = (0, chroma, secondary)
+        case 3..<4: rgb = (0, secondary, chroma)
+        case 4..<5: rgb = (secondary, 0, chroma)
+        default: rgb = (chroma, 0, secondary)
+        }
+        let offset = brightness - chroma
+        return [rgb.0, rgb.1, rgb.2]
+            .map { Int((($0 + offset) * 255).rounded()) }
+            .map { String(format: "%02X", $0) }
+            .joined()
     }
 }

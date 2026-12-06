@@ -11,13 +11,18 @@ struct MyView: View {
     @AppStorage("localProfile.name") private var localName = "本地账号"
     @AppStorage("localProfile.avatar") private var localAvatar = "person.crop.circle.fill"
     @AppStorage("localProfile.avatarPhoto") private var localAvatarPhoto = Data()
+    @AppStorage("localProfile.pageArtworkData") private var localPageArtworkData = Data()
+    @AppStorage("localProfile.pageArtworkEnabled") private var isLocalPageArtworkEnabled = false
+    @AppStorage("localProfile.pageArtworkAccentHex") private var localPageArtworkAccentHex = ""
     @ObservedObject private var accounts = MusicAccountManager.shared
     @ObservedObject private var aggregate = AggregateMode.shared
     @ObservedObject private var localTracks = LocalFavoritesStore.shared
     @ObservedObject private var localAlbums = LocalAlbumFavoritesStore.shared
     @EnvironmentObject private var account: AccountStore
+    @Environment(\.colorScheme) private var colorScheme
     #if os(iOS)
     @ObservedObject private var bilibiliAccount = BilibiliAccountPresentation.shared
+    @State private var selectedPageArtwork: PhotosPickerItem?
     #endif
     @Environment(\.openDestination) private var openDestination
     @State private var showsProfileEditor = false
@@ -42,19 +47,38 @@ struct MyView: View {
     var body: some View {
         ScenePreservingScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                AppTabRootTitleHeader(pageGapBelow: Theme.Spacing.section + 8)
                 profileCard
                 accountCard
                 libraryActions
                 PlayerClearanceSpacer()
             }
+            .coordinateSpace(name: "myPageContent")
             .padding(.horizontal, phoneLayout.contentInset)
-            .pageHeaderTopPadding(phoneLayout.contentInset)
-            .appTabRootTitleLift(pageTopPadding: phoneLayout.contentInset)
-            // Preserve the scroll extent reduced by the negative title lift.
-            .padding(.bottom, phoneLayout.isEnabled ? AppTabRootTitleHeader.barOverlap : 0)
+            .pageHeaderTopPadding(0)
+            .backgroundPreferenceValue(MyProfileCardBottomKey.self) { cardBottom in
+                GeometryReader { geometry in
+                    if isLocalPageArtworkEnabled,
+                       cardBottom > 0,
+                       let image = localPageArtworkImage {
+                        image
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geometry.size.width, height: cardBottom, alignment: .top)
+                            .clipped()
+                            .overlay(alignment: .bottom) {
+                                LinearGradient(
+                                    colors: [.clear, Theme.LikedMusic.background(colorScheme)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                                .frame(height: min(180, max(80, cardBottom * 0.28)))
+                            }
+                            .accessibilityHidden(true)
+                            .allowsHitTesting(false)
+                    }
+                }
+            }
         }
-        .appTabRootNavigationTitle(String(localized: "我的"))
         .sheet(isPresented: $showsProfileEditor) {
             LocalProfileEditor(name: $localName, avatar: $localAvatar, avatarPhoto: $localAvatarPhoto)
         }
@@ -74,29 +98,112 @@ struct MyView: View {
     }
 
     private var profileCard: some View {
-        Button { showsProfileEditor = true } label: {
-            HStack(spacing: Theme.Spacing.component) {
-                LocalProfileAvatar(data: localAvatarPhoto, symbol: localAvatar, size: 64)
-                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                    Text(localName.isEmpty ? "本地账号" : localName)
-                        .font(Theme.Typography.detailTitle)
-                        .foregroundStyle(.primary)
-                    Text("编辑头像与名称")
-                        .font(Theme.Typography.secondary)
-                        .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+            Button { showsProfileEditor = true } label: {
+                HStack(spacing: Theme.Spacing.component) {
+                    LocalProfileAvatar(data: localAvatarPhoto, symbol: localAvatar, size: 64)
+                    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                        Text(localName.isEmpty ? "本地账号" : localName)
+                            .font(Theme.Typography.detailTitle)
+                            .foregroundStyle(.primary)
+                        Text("编辑头像与名称")
+                            .font(Theme.Typography.secondary)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.tertiary)
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(Theme.Spacing.component)
-            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("localProfileCard")
+
+            #if os(iOS)
+            Divider()
+            Toggle("页面图片背景", isOn: $isLocalPageArtworkEnabled)
+                .toggleStyle(.switch)
+                .disabled(localPageArtworkData.isEmpty)
+                .accessibilityIdentifier("localPageArtworkToggle")
+
+            HStack {
+                PhotosPicker(selection: $selectedPageArtwork, matching: .images) {
+                    Label(localPageArtworkData.isEmpty ? "选择背景图片" : "更换背景图片",
+                          systemImage: "photo")
+                }
+                .onChange(of: selectedPageArtwork) { item in
+                    guard let item else { return }
+                    Task { await importPageArtwork(item) }
+                }
+                .accessibilityIdentifier("selectLocalPageArtwork")
+
+                Spacer()
+                if !localPageArtworkData.isEmpty {
+                    Button("移除", systemImage: "trash", role: .destructive) {
+                        isLocalPageArtworkEnabled = false
+                        localPageArtworkData = Data()
+                        localPageArtworkAccentHex = ""
+                    }
+                    .accessibilityIdentifier("removeLocalPageArtwork")
+                }
+            }
+            .font(Theme.Typography.secondary)
+            #endif
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("localProfileCard")
+        .padding(Theme.Spacing.component)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
+        .background {
+            GeometryReader { geometry in
+                Color.clear.preference(
+                    key: MyProfileCardBottomKey.self,
+                    value: geometry.frame(in: .named("myPageContent")).maxY
+                )
+            }
+        }
     }
+
+    private var localPageArtworkImage: Image? {
+        guard let image = PlatformImage(data: localPageArtworkData) else { return nil }
+        return Image(platformImage: image)
+    }
+
+    #if os(iOS)
+    @MainActor
+    private func importPageArtwork(_ item: PhotosPickerItem) async {
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self),
+                  let image = UIImage(data: data),
+                  let optimizedData = Self.optimizedPageArtworkData(image) else {
+                ToastCenter.shared.show("无法读取所选背景图片")
+                return
+            }
+            let palette = ArtworkPalette.extract(
+                from: image,
+                cacheKey: "local-profile-page-\(UUID().uuidString)"
+            )
+            localPageArtworkData = optimizedData
+            localPageArtworkAccentHex = palette.accentHex
+            isLocalPageArtworkEnabled = true
+        } catch {
+            ToastCenter.shared.show("导入背景图片失败：\(error.localizedDescription)")
+        }
+    }
+
+    private static func optimizedPageArtworkData(_ image: UIImage) -> Data? {
+        let maximumSide: CGFloat = 1800
+        guard image.size.width > 0, image.size.height > 0 else { return nil }
+        let scale = min(1, maximumSide / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        return renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }.jpegData(compressionQuality: 0.88)
+    }
+    #endif
 
     private var accountCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
@@ -286,6 +393,15 @@ struct MyView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct MyProfileCardBottomKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
     }
 }
 

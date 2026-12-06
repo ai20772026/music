@@ -405,6 +405,7 @@ struct SearchView: View {
 
     var body: some View {
         searchPage
+        .appTabRootNavigationTitle("搜索")
         .onChange(of: searchText) { newValue in
             session.setQuery(newValue)
         }
@@ -507,6 +508,7 @@ struct SearchView: View {
     private var mixedResults: some View {
         ScenePreservingScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                AppTabRootTitleHeader(pageGapBelow: Theme.Spacing.section + 8)
                 #if os(iOS)
                 if showsSearchInput && (UIDevice.current.userInterfaceIdiom == .pad || phoneLayout.isEnabled) {
                     inlineSearchField
@@ -548,6 +550,9 @@ struct SearchView: View {
                 }
                 PlayerClearanceSpacer()
             }
+            .pageHeaderTopPadding(phoneLayout.contentInset)
+            .appTabRootTitleLift(pageTopPadding: phoneLayout.contentInset)
+            .padding(.bottom, phoneLayout.isEnabled ? AppTabRootTitleHeader.barOverlap : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

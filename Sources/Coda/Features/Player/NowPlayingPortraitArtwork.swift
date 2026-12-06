@@ -13,6 +13,7 @@ struct NowPlayingPortraitArtwork: View {
     let animatedArtworkRevision: Int
     let isArtworkPage: Bool
     let isPlaying: Bool
+    var isFullBleed = false
     var showsStillImage = true
 
     @State private var bounceScale: CGFloat = 1
@@ -30,20 +31,31 @@ struct NowPlayingPortraitArtwork: View {
             if showsStillImage, let image {
                 Image(platformImage: image)
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
+                    .aspectRatio(contentMode: isFullBleed ? .fill : .fit)
             }
             if let animatedArtworkURL {
                 AnimatedArtworkVideo(
                     url: animatedArtworkURL,
                     isPlaying: isPlaying,
                     reloadID: animatedArtworkRevision,
-                    fitsFrame: true,
+                    fitsFrame: !isFullBleed,
                     restartOnResume: true
                 )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: isFullBleed ? 0 : 12, style: .continuous))
+        .mask {
+            if isFullBleed {
+                LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: 0.9),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            } else {
+                Rectangle().fill(.black)
+            }
+        }
         .scaleEffect(bounceScale)
         .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius, y: shadowOffset)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isPlaying)
@@ -53,10 +65,10 @@ struct NowPlayingPortraitArtwork: View {
         }
     }
 
-    private var shouldBounce: Bool { isArtworkPage && isPlaying && !reduceMotion }
-    private var shadowOpacity: Double { isArtworkPage ? (isPlaying ? 0.34 : 0.18) : 0 }
-    private var shadowRadius: CGFloat { isArtworkPage ? (isPlaying ? 26 : 14) : 0 }
-    private var shadowOffset: CGFloat { isArtworkPage ? (isPlaying ? 15 : 8) : 0 }
+    private var shouldBounce: Bool { isArtworkPage && !isFullBleed && isPlaying && !reduceMotion }
+    private var shadowOpacity: Double { isArtworkPage && !isFullBleed ? (isPlaying ? 0.34 : 0.18) : 0 }
+    private var shadowRadius: CGFloat { isArtworkPage && !isFullBleed ? (isPlaying ? 26 : 14) : 0 }
+    private var shadowOffset: CGFloat { isArtworkPage && !isFullBleed ? (isPlaying ? 15 : 8) : 0 }
 
     private func resetBounce() {
         var transaction = Transaction(animation: nil)
@@ -83,6 +95,14 @@ struct NowPlayingPortraitArtwork: View {
 }
 
 struct PortraitArtworkFrameKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next.width > 0, next.height > 0 { value = next }
+    }
+}
+
+struct PortraitArtworkVideoFrameKey: PreferenceKey {
     static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         let next = nextValue()
