@@ -290,7 +290,8 @@ final class DownloadManager: ObservableObject {
         try? await persist()
     }
 
-    func enqueue(track: Track, quality: String, allowsMetered: Bool, pin: CustomSourcePin? = nil) async {
+    @discardableResult
+    func enqueue(track: Track, quality: String, allowsMetered: Bool, pin: CustomSourcePin? = nil) async -> Bool {
         await enqueue(tracks: [track], owner: "single:\(track.id)", name: nil, quality: quality, allowsMetered: allowsMetered,
                       pin: pin)
     }

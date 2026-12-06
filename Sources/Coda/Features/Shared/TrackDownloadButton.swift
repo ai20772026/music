@@ -87,8 +87,13 @@ struct TrackDownloadButton: View {
         MeteredDownloadCenter.shared.request(bulk: false, count: 1, network: downloads.network) { metered in
             submit {
                 if let jobID { await downloads.resume(jobID, allowsMetered: metered) }
-                else { await downloads.enqueue(track: track, quality: (quality ?? settings.preferredDownloadQuality).rawValue,
-                                             allowsMetered: metered) }
+                else {
+                    let started = await downloads.enqueue(track: track,
+                        quality: (quality ?? settings.preferredDownloadQuality).rawValue, allowsMetered: metered)
+                    if !started {
+                        ToastCenter.shared.show(downloads.errorMessage ?? String(localized: "无法开始下载，请重试"))
+                    }
+                }
             }
         }
     }

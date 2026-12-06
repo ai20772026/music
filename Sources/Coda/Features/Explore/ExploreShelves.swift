@@ -84,7 +84,7 @@ private struct ExploreCategoryShelf: View {
                     NavigationLink(value: Destination.playlist(item.playlist.id)) {
                         PlaylistCoverCard(playlist: item.playlist, size: cardWidth,
                                           cornerRadius: HomeLayout.coverCornerRadius, badge: item.provider) {
-                            Task { await ExplorePlayback.play(item.playlist) }
+                            Task { await ExplorePlayback.play(item.playlist, provider: item.provider) }
                         }
                     }
                     .buttonStyle(.interactiveCard)
@@ -123,7 +123,7 @@ struct ExploreCategoryView: View {
                     ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                         NavigationLink(value: Destination.playlist(item.playlist.id)) {
                             PlaylistCoverCard(playlist: item.playlist, badge: item.provider) {
-                                Task { await ExplorePlayback.play(item.playlist) }
+                                Task { await ExplorePlayback.play(item.playlist, provider: item.provider) }
                             }
                         }
                         .buttonStyle(.cardPress)
@@ -156,14 +156,120 @@ struct ExploreCategoryView: View {
     }
 }
 
+struct ProviderPlaylistCategoriesView: View {
+    let provider: MusicProvider
+    @ObservedObject private var catalog = ExploreCatalog.shared
+
+    private var categories: [ExploreCategory] { catalog.otherCategories(of: provider) }
+
+    var body: some View {
+        ScenePreservingScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(categories) { category in
+                    if let feed = category.sources.first?.feed {
+                        NavigationLink(value: Destination.providerPlaylistCategory(provider, category.title, feed)) {
+                            HStack {
+                                Text(category.title)
+                                    .font(Theme.Typography.body)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(Theme.Typography.caption)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(.horizontal, Theme.Spacing.page)
+                            .frame(minHeight: 56)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .overlay(alignment: .bottom) {
+                            Divider().padding(.leading, Theme.Spacing.page)
+                        }
+                    }
+                }
+
+                if provider == .qq && catalog.isLoadingQQCategories {
+                    ProgressView().controlSize(.small)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Theme.Spacing.section)
+                } else if provider == .qq, let error = catalog.qqCategoriesError {
+                    ErrorStateView(message: error) { Task { await catalog.load(force: true) } }
+                } else if categories.isEmpty && (provider != .qq || catalog.hasLoadedQQCategories) {
+                    EmptyStateView(icon: "music.note.list", title: "暂无其他公开歌单分类")
+                        .padding(.vertical, Theme.Spacing.section)
+                }
+
+                PlayerClearanceSpacer()
+            }
+        }
+        .navigationTitle("其他歌单")
+        .task { await catalog.load() }
+    }
+}
+
+struct ProviderPlaylistCategoryView: View {
+    let provider: MusicProvider
+    let title: String
+    private let category: ExploreCategory
+    private var phoneLayout = PhonePageLayout()
+    @StateObject private var model: ExploreCategoryModel
+
+    init(provider: MusicProvider, title: String, feed: ExploreFeed) {
+        self.provider = provider
+        self.title = title
+        category = ExploreCategory(title: title, sources: [.init(provider: provider, feed: feed)])
+        _model = StateObject(wrappedValue: ExploreCategoryModel())
+    }
+
+    var body: some View {
+        ScenePreservingScrollView {
+            LazyVStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                CardGrid {
+                    ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
+                        NavigationLink(value: Destination.playlist(item.playlist.id)) {
+                            PlaylistCoverCard(playlist: item.playlist, badge: item.provider) {
+                                Task { await ExplorePlayback.play(item.playlist, provider: item.provider) }
+                            }
+                        }
+                        .buttonStyle(.cardPress)
+                        .staggeredAppearance(index: index % 10, id: "provider-playlists-\(item.id)")
+                    }
+                }
+                .padding(.horizontal, phoneLayout.contentInset)
+                .pageHeaderTopPadding(8)
+
+                if model.isLoading {
+                    ProgressView().controlSize(.small)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Theme.Spacing.phonePage)
+                } else if let error = model.errorMessage {
+                    ErrorStateView(message: error) { Task { await model.loadMore() } }
+                } else if model.hasMore {
+                    Color.clear.frame(height: 1)
+                        .onAppear { Task { await model.loadMore() } }
+                } else if model.items.isEmpty, model.isSettled {
+                    EmptyStateView(icon: "music.note.list", title: "暂无歌单")
+                        .padding(.vertical, Theme.Spacing.section)
+                }
+
+                PlayerClearanceSpacer()
+            }
+        }
+        .navigationTitle(LocalizedStringKey(title))
+        .task(id: ExploreCategoryModel.refreshKey(of: category)) { await model.refresh(category) }
+    }
+}
+
 private enum ExplorePlayback {
     @MainActor
-    static func play(_ playlist: PlaylistSummary) async {
+    static func play(_ playlist: PlaylistSummary, provider: MusicProvider) async {
         do {
-            let detail = try await NeteaseAPI.playlistDetail(id: playlist.id)
-            var tracks = detail.playlist.tracks
-            if tracks.isEmpty {
-                tracks = try await NeteaseAPI.songDetails(ids: Array(detail.playlist.trackIds.prefix(500).map(\.id))).songs
+            let tracks = try await MusicProviderContext.scope(provider) {
+                let detail = try await NeteaseAPI.playlistDetail(id: playlist.id)
+                if detail.playlist.tracks.isEmpty {
+                    return try await NeteaseAPI.songDetails(ids: Array(detail.playlist.trackIds.prefix(500).map(\.id))).songs
+                }
+                return detail.playlist.tracks
             }
             guard !Task.isCancelled else { return }
             PlayerService.shared.play(tracks: tracks, source: .playlist(playlist.id),

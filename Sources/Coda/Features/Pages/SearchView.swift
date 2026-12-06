@@ -346,13 +346,16 @@ final class SearchHistoryStore: ObservableObject {
     static let shared = SearchHistoryStore()
 
     @Published private(set) var queries: [String]
-    private let storageKey = "search.history"
+    private let defaults: UserDefaults
+    private let storageKey: String
 
-    private init() {
-        let saved = UserDefaults.standard.stringArray(forKey: storageKey) ?? []
+    init(defaults: UserDefaults = .standard, storageKey: String = "search.history") {
+        self.defaults = defaults
+        self.storageKey = storageKey
+        let saved = defaults.stringArray(forKey: storageKey) ?? []
         queries = Array(saved.prefix(10))
         if queries.count != saved.count {
-            UserDefaults.standard.set(queries, forKey: storageKey)
+            defaults.set(queries, forKey: storageKey)
         }
     }
 
@@ -362,17 +365,17 @@ final class SearchHistoryStore: ObservableObject {
         queries.removeAll { $0.localizedCaseInsensitiveCompare(value) == .orderedSame }
         queries.insert(value, at: 0)
         queries = Array(queries.prefix(10))
-        UserDefaults.standard.set(queries, forKey: storageKey)
+        defaults.set(queries, forKey: storageKey)
     }
 
     func remove(_ query: String) {
         queries.removeAll { $0 == query }
-        UserDefaults.standard.set(queries, forKey: storageKey)
+        defaults.set(queries, forKey: storageKey)
     }
 
     func clear() {
         queries.removeAll()
-        UserDefaults.standard.removeObject(forKey: storageKey)
+        defaults.removeObject(forKey: storageKey)
     }
 }
 
@@ -390,9 +393,6 @@ struct SearchView: View {
     @State private var searchKeywords: [String] = []
     @FocusState private var searchFocused: Bool
     @Binding private var focusRequested: Bool
-    #if os(iOS)
-    @Environment(\.iPadChrome) private var iPadChrome
-    #endif
 
     init(query: String, focusRequested: Binding<Bool> = .constant(false)) {
         _focusRequested = focusRequested
@@ -402,15 +402,6 @@ struct SearchView: View {
 
     var body: some View {
         searchPage
-        .onSubmit(of: .search) {
-            session.setQuery(searchText)
-            history.record(searchText)
-            #if os(iOS)
-            if UIDevice.current.userInterfaceIdiom == .pad, iPadChrome == .legacy {
-                searchFocused = false
-            }
-            #endif
-        }
         .onChange(of: searchText) { newValue in
             session.setQuery(newValue)
         }
@@ -466,7 +457,7 @@ struct SearchView: View {
                 .textInputAutocapitalization(.never)
                 #endif
                 .autocorrectionDisabled()
-                .onSubmit { searchFocused = false }
+                .onSubmit(of: [.text, .search]) { submitSearch() }
                 .accessibilityLabel("搜索歌曲、歌手、专辑、歌单")
             if !searchText.isEmpty {
                 Button {
@@ -625,6 +616,12 @@ struct SearchView: View {
         searchText = keyword
         session.setQuery(keyword)
         history.record(keyword)
+    }
+
+    private func submitSearch() {
+        searchFocused = false
+        session.setQuery(searchText)
+        history.record(searchText)
     }
 
     private var searchHistory: some View {

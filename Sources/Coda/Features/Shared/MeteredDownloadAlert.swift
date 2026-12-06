@@ -24,6 +24,7 @@ final class MeteredDownloadCenter: ObservableObject {
 
     @Published var prompt: MeteredDownloadPrompt?
     @Published var notice: DownloadNoticePrompt?
+    @Published var sourceSetupRequired = false
     @Published var sourceRequest: DownloadSourceRequest?
     /// 音源优选 for the song that is playing; hosted here with the other
     /// presentations menus cannot hold.
@@ -40,7 +41,7 @@ final class MeteredDownloadCenter: ObservableObject {
     /// Downloads need an enabled custom source and, once, the user's consent.
     func request(bulk: Bool, count: Int, network: DownloadNetworkState, run: @escaping (Bool) -> Void) {
         guard CustomSourceStore.shared.hasEnabledSources else {
-            ToastCenter.shared.show(CustomSourceDownload.Failure.noSource.localizedDescription)
+            sourceSetupRequired = true
             return
         }
         guard hasAcceptedNotice else {
@@ -58,7 +59,7 @@ final class MeteredDownloadCenter: ObservableObject {
     /// source offers before picking. Needs the same source and consent.
     func chooseSource(for track: Track) {
         guard CustomSourceStore.shared.hasEnabledSources else {
-            ToastCenter.shared.show(CustomSourceDownload.Failure.noSource.localizedDescription)
+            sourceSetupRequired = true
             return
         }
         guard hasAcceptedNotice else {
@@ -81,6 +82,7 @@ final class MeteredDownloadCenter: ObservableObject {
 
 struct MeteredDownloadAlert: ViewModifier {
     @ObservedObject var center = MeteredDownloadCenter.shared
+    @Environment(\.openDestination) private var openDestination
     var enabled = true
 
     func body(content: Content) -> some View {
@@ -106,6 +108,18 @@ struct MeteredDownloadAlert: ViewModifier {
                 Button("取消", role: .cancel) { center.notice = nil }
             } message: { _ in
                 Text(DownloadNotice.text)
+            })
+            .background(Color.clear.alert("下载需要自定义音源", isPresented: Binding(
+                get: { enabled && center.sourceSetupRequired },
+                set: { if enabled && !$0 { center.sourceSetupRequired = false } }
+            )) {
+                Button("前往设置") {
+                    center.sourceSetupRequired = false
+                    openDestination(.sidebar(.settings))
+                }
+                Button("取消", role: .cancel) { center.sourceSetupRequired = false }
+            } message: {
+                Text(CustomSourceDownload.Failure.noSource.localizedDescription)
             })
             .sheet(item: Binding(get: { enabled ? center.sourceRequest : nil }, set: {
                 if enabled, $0 == nil { center.sourceRequest = nil }

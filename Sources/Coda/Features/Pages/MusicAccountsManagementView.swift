@@ -15,6 +15,7 @@ struct MusicAccountsManagementView: View {
                 .pageFormRows()
             #if os(iOS)
             BilibiliAccountManagementSection(presentation: bilibiliAccountPresentation)
+                .pageFormRows()
             Section("插件音源") {
                 ForEach(AppPlatformRegistry.all().filter {
                     if case .plugin = $0.source { return true }

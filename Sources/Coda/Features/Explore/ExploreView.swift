@@ -52,6 +52,17 @@ struct ExploreView: View {
 
     private func providerSection(_ provider: MusicProvider) -> some View {
         let playlistSlots = provider.homeDiscoverySlots.filter { !$0.showsSongRows && $0 != .radios }
+        let recommendationTitle: LocalizedStringKey
+        let recommendationDestination: Destination
+        if let first = playlistSlots.first {
+            recommendationTitle = provider == .kugou && first == .playlists
+                ? "推荐"
+                : LocalizedStringKey(first.title)
+            recommendationDestination = .aggregate(.discovery(provider, first))
+        } else {
+            recommendationTitle = "推荐歌单"
+            recommendationDestination = .providerPlaylistCategory(provider, "推荐歌单", .recommended)
+        }
         return VStack(alignment: .leading, spacing: Theme.Spacing.control) {
             HStack(spacing: Theme.Spacing.control) {
                 PlatformMark(provider: provider, size: 28)
@@ -62,21 +73,10 @@ struct ExploreView: View {
             }
 
             HStack(spacing: Theme.Spacing.control) {
-                if let first = playlistSlots.first {
-                    browseCard("推荐歌单", icon: "sparkles",
-                               destination: .aggregate(.discovery(provider, first)))
-                } else {
-                    browseCard("推荐歌单", icon: "sparkles",
-                               destination: .platformPlaylists(provider))
-                }
-
-                if let next = playlistSlots.dropFirst().first {
-                    browseCard("其他歌单", icon: "music.note.list",
-                               destination: .aggregate(.discovery(provider, next)))
-                } else {
-                    browseCard("其他歌单", icon: "music.note.list",
-                               destination: .platformPlaylists(provider))
-                }
+                browseCard(recommendationTitle, icon: "sparkles",
+                           destination: recommendationDestination)
+                browseCard("其他歌单", icon: "music.note.list",
+                           destination: .providerPlaylistCategories(provider))
 
                 browseCard("排行榜", icon: "chart.bar",
                            destination: .providerToplists(provider))

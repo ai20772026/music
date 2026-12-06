@@ -18,6 +18,20 @@ struct ExploreCategory: Identifiable, Equatable {
     var sources: [Source]
     var id: String { title }
 
+    static func isFeaturedPlaylistCategory(_ title: String, feed: ExploreFeed) -> Bool {
+        switch feed {
+        case .recommended, .highQuality:
+            return true
+        case .netease(let category):
+            return category == "全部"
+        case .kugou(let sort):
+            return sort == .recommended || sort == .hottest
+        case .qq(_), .bodian(_):
+            return ["推荐", "推荐歌单", "精品", "精品歌单", "精选", "精选歌单",
+                    "热门", "热门歌单", "最热"].contains(title.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+    }
+
     private static let neteaseStyles = [
         "华语", "流行", "摇滚", "民谣", "电子", "轻音乐", "说唱", "爵士", "古典",
         "影视原声", "ACG", "古风", "怀旧", "治愈", "放松", "伤感", "快乐",
@@ -86,6 +100,9 @@ struct ExploreCategory: Identifiable, Equatable {
 final class ExploreCatalog: ObservableObject {
     static let shared = ExploreCatalog()
     @Published private var qqCategories: [QQMusicCatalogOption] = []
+    @Published private(set) var isLoadingQQCategories = false
+    @Published private(set) var hasLoadedQQCategories = false
+    @Published private(set) var qqCategoriesError: String?
     private let gate = PanelRefreshGate()
 
     /// Guests browse the platform they chose.
@@ -99,13 +116,38 @@ final class ExploreCatalog: ObservableObject {
 
     func category(titled title: String) -> ExploreCategory? { categories.first { $0.title == title } }
 
+    func otherCategories(of provider: MusicProvider) -> [ExploreCategory] {
+        categories.compactMap { category in
+            guard let source = category.sources.first(where: { $0.provider == provider }),
+                  !ExploreCategory.isFeaturedPlaylistCategory(category.title, feed: source.feed) else { return nil }
+            return ExploreCategory(title: category.title, sources: [source])
+        }
+    }
+
     /// Without the answer QQ still takes part in 「推荐歌单」; the next visit asks again.
-    func load() async {
-        guard Self.providers.contains(.qq), let ticket = gate.begin(key: "qq", lifetime: 3600) else { return }
+    func load(force: Bool = false) async {
+        guard Self.providers.contains(.qq),
+              let ticket = gate.begin(key: "qq", lifetime: 3600, force: force) else { return }
+        isLoadingQQCategories = true
+        qqCategoriesError = nil
         await Task {
-            let fresh = try? await MusicProviderContext.scope(.qq) { try await QQMusicAPI.shared.playlistCategories() }
-            if let fresh, gate.accepts(ticket), fresh.map(\.id) != qqCategories.map(\.id) { qqCategories = fresh }
-            gate.finish(ticket, success: fresh != nil)
+            do {
+                let fresh = try await MusicProviderContext.scope(.qq) { try await QQMusicAPI.shared.playlistCategories() }
+                let accepted = gate.accepts(ticket)
+                if accepted {
+                    if fresh.map(\.id) != qqCategories.map(\.id) { qqCategories = fresh }
+                    hasLoadedQQCategories = true
+                }
+                let isCurrent = gate.isCurrent(ticket)
+                gate.finish(ticket, success: accepted)
+                if isCurrent { isLoadingQQCategories = false }
+            } catch {
+                let accepted = gate.accepts(ticket)
+                if accepted { qqCategoriesError = error.localizedDescription }
+                let isCurrent = gate.isCurrent(ticket)
+                gate.finish(ticket, success: false)
+                if isCurrent { isLoadingQQCategories = false }
+            }
         }.value
     }
 }

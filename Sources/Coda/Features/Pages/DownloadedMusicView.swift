@@ -561,8 +561,11 @@ struct DownloadCollectionButton: View {
             Task {
                 defer { isSubmitting = false }
                 await downloads.resumeCollection(owner, allowsMetered: metered)
-                await downloads.enqueue(tracks: tracks, owner: owner, name: name,
-                                        quality: level, allowsMetered: metered)
+                let started = await downloads.enqueue(tracks: tracks, owner: owner, name: name,
+                                                       quality: level, allowsMetered: metered)
+                if !started {
+                    ToastCenter.shared.show(downloads.errorMessage ?? String(localized: "无法开始下载，请重试"))
+                }
             }
         }
     }

@@ -77,7 +77,13 @@ struct DownloadSourcePicker: View {
         let track = track
         dismiss()
         MeteredDownloadCenter.shared.confirmNetwork(bulk: false, count: 1, network: DownloadManager.shared.network) { metered in
-            Task { await DownloadManager.shared.enqueue(track: track, quality: quality.rawValue, allowsMetered: metered, pin: pin) }
+            Task {
+                let manager = DownloadManager.shared
+                let started = await manager.enqueue(track: track, quality: quality.rawValue, allowsMetered: metered, pin: pin)
+                if !started {
+                    ToastCenter.shared.show(manager.errorMessage ?? String(localized: "无法开始下载，请重试"))
+                }
+            }
         }
     }
 }

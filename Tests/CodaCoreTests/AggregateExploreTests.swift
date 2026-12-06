@@ -30,6 +30,19 @@ import Testing
         #expect(ExploreCategory.all(of: []).isEmpty)
     }
 
+    @Test func otherPlaylistCategoriesExcludeFeaturedFeeds() {
+        #expect(ExploreCategory.isFeaturedPlaylistCategory("推荐歌单", feed: .recommended))
+        #expect(ExploreCategory.isFeaturedPlaylistCategory("精品歌单", feed: .highQuality))
+        #expect(ExploreCategory.isFeaturedPlaylistCategory("热门歌单", feed: .netease("全部")))
+        #expect(ExploreCategory.isFeaturedPlaylistCategory("推荐", feed: .kugou(.recommended)))
+        #expect(ExploreCategory.isFeaturedPlaylistCategory("热门", feed: .kugou(.hottest)))
+        #expect(ExploreCategory.isFeaturedPlaylistCategory(" 热门歌单 ", feed: .qq(1)))
+        #expect(!ExploreCategory.isFeaturedPlaylistCategory("华语", feed: .netease("华语")))
+        #expect(!ExploreCategory.isFeaturedPlaylistCategory("最新", feed: .kugou(.newest)))
+        #expect(!ExploreCategory.isFeaturedPlaylistCategory("KTV热歌", feed: .qq(1)))
+        #expect(!ExploreCategory.isFeaturedPlaylistCategory("国风", feed: .bodian(1)))
+    }
+
     @Test func platformsTakeTurnsAndLaterPagesKeepEarlierCards() async throws {
         let pages: [MusicProvider: [[PlaylistSummary]]] = [
             .netease: [[try playlist(1), try playlist(2)], [try playlist(2), try playlist(3)]],
