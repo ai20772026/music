@@ -201,11 +201,17 @@ private final class BilibiliViewModel: ObservableObject {
             case .recommended:
                 nextVideos = try await api.recommendedVideos(page: page)
             case .dynamic:
+                guard BilibiliAccountPresentation.shared.canUseAccount else {
+                    throw BilibiliAPIError.notLoggedIn
+                }
                 let dynamicPage = try await api.dynamicVideos(offset: append ? dynamicOffset : nil)
                 nextVideos = dynamicPage.videos
                 serverHasMore = dynamicPage.hasMore
                 nextDynamicOffset = dynamicPage.nextOffset
             case .favorites:
+                guard BilibiliAccountPresentation.shared.canUseAccount else {
+                    throw BilibiliAPIError.notLoggedIn
+                }
                 if let folderID {
                     let favoritePage = try await api.favoriteVideos(folderID: folderID, page: page)
                     nextVideos = favoritePage.videos
@@ -267,6 +273,19 @@ private final class BilibiliViewModel: ObservableObject {
             if requestID == request { errorMessage = error.localizedDescription }
         }
 
+    }
+
+    func accountAvailabilityChanged() async {
+        guard section == .dynamic || section == .favorites else { return }
+        requestID = UUID()
+        isLoading = false
+        entries = []
+        folders = []
+        subscribedSeasons = []
+        hasMorePages = false
+        nextPage = 1
+        dynamicOffset = nil
+        await load()
     }
 
     func loadSuggestions(_ query: String) async {
@@ -367,6 +386,7 @@ final class BilibiliPlaybackController {
 struct BilibiliView: View {
     @StateObject private var model = BilibiliViewModel()
     @ObservedObject private var player = PlayerService.shared
+    @ObservedObject private var accountPresentation = BilibiliAccountPresentation.shared
     @State private var query = ""
     @State private var selectedVideo: BilibiliVideo?
 
@@ -570,6 +590,9 @@ struct BilibiliView: View {
             .task {
                 await model.load()
             }
+            .onChange(of: accountPresentation.canUseAccount) { _ in
+                Task { await model.accountAvailabilityChanged() }
+            }
             .task(id: query) {
                 guard model.section == .search else { return }
                 do { try await Task.sleep(for: .milliseconds(250)) }
@@ -603,10 +626,43 @@ final class BilibiliAccountPresentation: ObservableObject {
 
     @Published var showsQRLogin = false
     @Published private(set) var isLoggedIn = BilibiliIOSAPI.shared.isLoggedIn
+    @Published private(set) var isEnabled: Bool
+    @Published private(set) var orderIndex: Int
     @Published private(set) var accountName: String?
     @Published var errorMessage: String?
 
+    private static let enabledKey = "bilibili.account.enabled"
+    private static let orderIndexKey = "bilibili.account.orderIndex"
     private let syncService = SyncService.shared
+    private let defaults: UserDefaults
+
+    private init() {
+        let defaults = UserDefaults.standard
+        self.defaults = defaults
+        isEnabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
+        orderIndex = defaults.object(forKey: Self.orderIndexKey) == nil
+            ? AggregateMode.shared.order.count
+            : defaults.integer(forKey: Self.orderIndexKey)
+    }
+
+    var boundedOrderIndex: Int {
+        min(max(orderIndex, 0), AggregateMode.shared.order.count)
+    }
+
+    var canUseAccount: Bool { isLoggedIn && isEnabled }
+
+    func toggleEnabled() {
+        isEnabled.toggle()
+        defaults.set(isEnabled, forKey: Self.enabledKey)
+        notifyAccountStateChanged()
+    }
+
+    func move(by offset: Int) {
+        let next = min(max(boundedOrderIndex + offset, 0), AggregateMode.shared.order.count)
+        guard next != boundedOrderIndex else { return }
+        orderIndex = next
+        defaults.set(next, forKey: Self.orderIndexKey)
+    }
 
     func refresh() async {
         guard BilibiliIOSAPI.shared.isLoggedIn else {
@@ -623,15 +679,21 @@ final class BilibiliAccountPresentation: ObservableObject {
     }
 
     func completeLogin() async {
+        isEnabled = true
+        defaults.set(true, forKey: Self.enabledKey)
         await refresh()
         await syncService.synchronizeNow(publishing: [.bilibiliLogin])
+        notifyAccountStateChanged()
     }
 
     func restoreLogin(_ record: SyncRecord<SyncedBilibiliLogin>, nickname: String) async {
         do {
             try await syncService.importBilibiliLogin(record)
             isLoggedIn = true
+            isEnabled = true
+            defaults.set(true, forKey: Self.enabledKey)
             accountName = nickname
+            notifyAccountStateChanged()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -644,15 +706,22 @@ final class BilibiliAccountPresentation: ObservableObject {
             isLoggedIn = false
             accountName = nil
             await syncService.synchronizeNow(publishing: [.bilibiliLogin])
+            notifyAccountStateChanged()
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func notifyAccountStateChanged() {
+        AccountStore.shared.objectWillChange.send()
+        NowPlayingManager.shared.refreshLikeState()
     }
 }
 
 struct BilibiliAccountCard: View {
     let isLoggedIn: Bool
     let accountName: String?
+    var isEnabled = true
 
     var body: some View {
         HStack(spacing: 10) {
@@ -668,11 +737,13 @@ struct BilibiliAccountCard: View {
                     .font(.system(size: 14, weight: .bold))
                 HStack(spacing: 6) {
                     StatusDot(
-                        color: isLoggedIn ? .green : .white.opacity(0.75),
-                        help: isLoggedIn ? "已登录" : "未登录",
-                        accessibilityLabel: isLoggedIn ? "哔哩哔哩已登录" : "哔哩哔哩未登录"
+                        color: isLoggedIn && isEnabled ? .green : .white.opacity(0.75),
+                        help: isLoggedIn ? (isEnabled ? "已登录" : "已关闭") : "未登录",
+                        accessibilityLabel: isLoggedIn
+                            ? (isEnabled ? "哔哩哔哩已登录" : "哔哩哔哩已关闭")
+                            : "哔哩哔哩未登录"
                     )
-                    Text(accountName ?? (isLoggedIn ? "已登录" : "未登录"))
+                    Text(isLoggedIn ? accountName ?? (isEnabled ? "已登录" : "已关闭") : "未登录")
                         .font(.system(size: 12))
                         .lineLimit(1)
                 }
@@ -680,7 +751,7 @@ struct BilibiliAccountCard: View {
 
             Spacer(minLength: 0)
             if isLoggedIn {
-                MusicAccountCardSwitchMark(isOn: true, size: 22)
+                MusicAccountCardSwitchMark(isOn: isEnabled, size: 22)
             } else {
                 Image(systemName: "qrcode")
                     .font(.system(size: 17, weight: .semibold))
@@ -710,56 +781,88 @@ struct BilibiliAccountCard: View {
 
 struct BilibiliAccountManagementRows: View {
     @ObservedObject var presentation: BilibiliAccountPresentation
+    var isReordering = false
+
+    var body: some View {
+        Button {
+            guard !isReordering else { return }
+            if presentation.isLoggedIn {
+                presentation.toggleEnabled()
+            } else {
+                presentation.showsQRLogin = true
+            }
+        } label: {
+            BilibiliAccountCard(
+                isLoggedIn: presentation.isLoggedIn,
+                accountName: presentation.accountName,
+                isEnabled: presentation.isEnabled
+            )
+        }
+        .buttonStyle(SwitcherCardButtonStyle())
+        .contextMenu {
+            if presentation.isLoggedIn {
+                Button(presentation.isEnabled ? "关闭账号" : "启用账号",
+                       systemImage: presentation.isEnabled ? "minus" : "checkmark") {
+                    presentation.toggleEnabled()
+                }
+            } else {
+                Button("登录哔哩哔哩", systemImage: "person.badge.plus") {
+                    presentation.showsQRLogin = true
+                }
+            }
+            if presentation.boundedOrderIndex > 0 {
+                Button("上移", systemImage: "arrow.up") { presentation.move(by: -1) }
+            }
+            if presentation.boundedOrderIndex < AggregateMode.shared.order.count {
+                Button("下移", systemImage: "arrow.down") { presentation.move(by: 1) }
+            }
+            if presentation.isLoggedIn {
+                Button("切换账号", systemImage: "qrcode") {
+                    presentation.showsQRLogin = true
+                }
+                Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    Task { await presentation.logout() }
+                }
+            }
+        }
+        .accessibilityLabel(presentation.isLoggedIn
+            ? "哔哩哔哩，\(presentation.accountName ?? "已登录")" : "哔哩哔哩，未登录")
+        .accessibilityValue(presentation.isLoggedIn
+            ? (presentation.isEnabled ? "已启用" : "已关闭") : "未登录")
+        .accessibilityHint(isReordering
+            ? "使用长按菜单调整顺序"
+            : presentation.isLoggedIn ? "轻点启用或关闭账号" : "轻点扫码登录")
+        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .moveDisabled(true)
+        .task { await presentation.refresh() }
+    }
+}
+
+struct BilibiliAccountRestoreRow: View {
     @ObservedObject private var syncService = SyncService.shared
+    @ObservedObject var presentation: BilibiliAccountPresentation
 
     private var hasRestorableLogins: Bool {
         syncService.enabled && syncService.connected && !syncService.bilibiliLogins.isEmpty
     }
 
     var body: some View {
-        Group {
-            Button {
-                presentation.showsQRLogin = true
-            } label: {
-                BilibiliAccountCard(isLoggedIn: presentation.isLoggedIn, accountName: presentation.accountName)
-            }
-            .buttonStyle(SwitcherCardButtonStyle())
-            .contextMenu {
-                if presentation.isLoggedIn {
-                    Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                        Task { await presentation.logout() }
-                    }
-                } else {
-                    Button("登录哔哩哔哩", systemImage: "person.badge.plus") {
-                        presentation.showsQRLogin = true
-                    }
-                }
-            }
-            .accessibilityLabel(presentation.isLoggedIn
-                ? "哔哩哔哩，\(presentation.accountName ?? "已登录")" : "哔哩哔哩，未登录")
-            .accessibilityHint(presentation.isLoggedIn ? "轻点切换账号" : "轻点扫码登录")
-            .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-
-            if hasRestorableLogins {
-                Menu {
-                    ForEach(syncService.bilibiliLogins, id: \.revision) { record in
-                        if let login = record.payload {
-                            Button("\(login.nickname) · \(login.accountID)") {
-                                Task { await presentation.restoreLogin(record, nickname: login.nickname) }
-                            }
+        if hasRestorableLogins {
+            Menu {
+                ForEach(syncService.bilibiliLogins, id: \.revision) { record in
+                    if let login = record.payload {
+                        Button("\(login.nickname) · \(login.accountID)") {
+                            Task { await presentation.restoreLogin(record, nickname: login.nickname) }
                         }
                     }
-                } label: {
-                    Label("从其他设备恢复", systemImage: "arrow.clockwise")
                 }
-                .modifier(AccountActionStyle())
+            } label: {
+                Label("从其他设备恢复", systemImage: "arrow.clockwise")
             }
-
+            .modifier(AccountActionStyle())
         }
-        .moveDisabled(true)
-        .task { await presentation.refresh() }
     }
 }
 
@@ -896,6 +999,7 @@ struct BilibiliQRLoginView: View {
 
 private struct BilibiliVideoDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var accountPresentation = BilibiliAccountPresentation.shared
     @State private var video: BilibiliVideo
     @State private var selectedPart: BilibiliVideo.Part?
     @State private var comments: [BilibiliComment] = []
@@ -977,7 +1081,7 @@ private struct BilibiliVideoDetailView: View {
                         Button("评论") { Task { await loadComments() } }
                         Button("章节 / 字幕") { Task { await loadExtras() } }
                         Button("弹幕") { Task { await loadDanmaku() } }
-                        if BilibiliIOSAPI.shared.isLoggedIn {
+                        if accountPresentation.canUseAccount {
                             Menu("收藏") {
                                 ForEach(folders) { folder in
                                     Menu(folder.title) {
@@ -1008,7 +1112,7 @@ private struct BilibiliVideoDetailView: View {
 
                 if commentsLoaded {
                     Section("评论") {
-                        if BilibiliIOSAPI.shared.isLoggedIn {
+                        if accountPresentation.canUseAccount {
                             HStack {
                                 TextField("写评论…", text: $commentDraft, axis: .vertical)
                                     .lineLimit(1...4)
@@ -1022,7 +1126,7 @@ private struct BilibiliVideoDetailView: View {
                                 Text(item.message).font(.subheadline)
                                 let isLiked = likedCommentIDs.contains(item.id)
                                 let likeDelta = (isLiked ? 1 : 0) - (item.isLiked ? 1 : 0)
-                                if BilibiliIOSAPI.shared.isLoggedIn {
+                                if accountPresentation.canUseAccount {
                                     Button {
                                         Task { await toggleCommentLike(item) }
                                     } label: {
@@ -1149,7 +1253,9 @@ private struct BilibiliVideoDetailView: View {
                     refreshed.requestedPage = requestedPage
                     video = refreshed
                     selectedPart = video.parts.first(where: { $0.page == requestedPage }) ?? video.parts.first
-                    if BilibiliIOSAPI.shared.isLoggedIn { folders = try await BilibiliIOSAPI.shared.favoriteFolders() }
+                    if accountPresentation.canUseAccount {
+                        folders = try await BilibiliIOSAPI.shared.favoriteFolders()
+                    }
                 } catch { self.error = error.localizedDescription }
             }
             .safeAreaInset(edge: .bottom) {

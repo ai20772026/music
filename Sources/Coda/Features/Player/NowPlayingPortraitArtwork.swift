@@ -10,6 +10,7 @@ struct NowPlayingPortraitArtwork: View {
 
     let image: PlatformImage?
     let animatedArtworkURL: URL?
+    let animatedArtworkRevision: Int
     let isArtworkPage: Bool
     let isPlaying: Bool
 
@@ -28,10 +29,15 @@ struct NowPlayingPortraitArtwork: View {
             if let image {
                 Image(platformImage: image)
                     .resizable()
-                    .aspectRatio(contentMode: .fill)
+                    .aspectRatio(contentMode: .fit)
             }
             if let animatedArtworkURL {
-                AnimatedArtworkVideo(url: animatedArtworkURL, isPlaying: isArtworkPage && isPlaying)
+                AnimatedArtworkVideo(
+                    url: animatedArtworkURL,
+                    isPlaying: isArtworkPage,
+                    reloadID: animatedArtworkRevision,
+                    fitsFrame: true
+                )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

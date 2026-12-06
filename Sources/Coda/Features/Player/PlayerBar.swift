@@ -270,7 +270,9 @@ private struct PlayerFavoriteButtonBody: View {
             }
             #if os(iOS)
             if track.externalPlugin?.kind == .myGo { return true }
-            if track.platformSong?.source == .bilibili { return BilibiliIOSAPI.shared.isLoggedIn }
+            if track.platformSong?.source == .bilibili {
+                return BilibiliAccountPresentation.shared.canUseAccount
+            }
             let trackProvider = track.platformSong.flatMap { MusicProvider(rawValue: $0.source.rawValue) } ?? .netease
             return track.externalPlugin == nil
                 && trackProvider == account.provider

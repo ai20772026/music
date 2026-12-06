@@ -126,7 +126,11 @@ struct MyView: View {
                 }
                 #if os(iOS)
                 if bilibiliAccount.isLoggedIn {
-                    BilibiliAccountCard(isLoggedIn: true, accountName: bilibiliAccount.accountName)
+                    BilibiliAccountCard(
+                        isLoggedIn: true,
+                        accountName: bilibiliAccount.accountName,
+                        isEnabled: bilibiliAccount.isEnabled
+                    )
                 }
                 #endif
             }

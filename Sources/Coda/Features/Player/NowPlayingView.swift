@@ -134,12 +134,12 @@ struct NowPlayingView: View {
         .modifier(OfflinePlaybackAlert(player: player, onDownloads: { openTrackDestination(.downloaded) },
             enabled: player.showNowPlaying))
         .modifier(MeteredDownloadAlert(enabled: player.showNowPlaying))
-        .onAppear { showsSingleColumnLyrics = false }
+        .onAppear {
+            showsSingleColumnLyrics = false
+            artworkStore.refreshAnimatedArtwork()
+        }
         .onChange(of: player.showNowPlaying) { isPresented in
             if isPresented { showsSingleColumnLyrics = false }
-        }
-        .onChange(of: player.isPlaying) { isPlaying in
-            if isPlaying { artworkStore.refreshAnimatedArtwork() }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { artworkStore.refreshAnimatedArtwork() }
@@ -569,12 +569,16 @@ struct NowPlayingView: View {
                 if let artworkImage {
                     Image(platformImage: artworkImage)
                         .resizable()
-                        .aspectRatio(contentMode: .fill)
+                        .aspectRatio(contentMode: .fit)
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .clipped()
                 }
                 if let animatedArtworkURL = artworkStore.animatedArtworkURL {
-                    AnimatedArtworkVideo(url: animatedArtworkURL, isPlaying: player.isPlaying)
+                    AnimatedArtworkVideo(
+                        url: animatedArtworkURL,
+                        reloadID: artworkStore.animatedArtworkRevision,
+                        fitsFrame: true
+                    )
                 }
                 LinearGradient(
                     stops: [
@@ -649,6 +653,7 @@ struct NowPlayingView: View {
             NowPlayingPortraitArtwork(
                 image: artworkImage,
                 animatedArtworkURL: artworkStore.animatedArtworkURL,
+                animatedArtworkRevision: artworkStore.animatedArtworkRevision,
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying
             )
@@ -1355,12 +1360,16 @@ struct NowPlayingView: View {
             if let artworkImage {
                 Image(platformImage: artworkImage)
                     .resizable()
-                    .aspectRatio(contentMode: .fill)
+                    .aspectRatio(contentMode: .fit)
                     .transition(.opacity)
             }
             #if os(iOS)
             if let animatedArtworkURL = artworkStore.animatedArtworkURL {
-                AnimatedArtworkVideo(url: animatedArtworkURL, isPlaying: player.isPlaying)
+                AnimatedArtworkVideo(
+                    url: animatedArtworkURL,
+                    reloadID: artworkStore.animatedArtworkRevision,
+                    fitsFrame: true
+                )
             }
             #endif
         }

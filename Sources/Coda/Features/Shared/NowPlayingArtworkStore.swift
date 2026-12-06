@@ -11,6 +11,7 @@ final class NowPlayingArtworkStore: ObservableObject {
     @Published private(set) var artwork: PlatformImage?
     @Published private(set) var trackID: Int?
     @Published private(set) var animatedArtworkURL: URL?
+    @Published private(set) var animatedArtworkRevision = 0
 
     private struct Request: Equatable {
         let trackID: Int
@@ -98,7 +99,7 @@ final class NowPlayingArtworkStore: ObservableObject {
             colors = .fallback
         }
 
-        loadArtworkForCurrentTrack()
+        loadArtworkForCurrentTrack(forceRefreshAnimated: artworkIsNeeded)
     }
 
     func setArtworkNeeded(_ artworkIsNeeded: Bool) {
@@ -106,7 +107,7 @@ final class NowPlayingArtworkStore: ObservableObject {
         self.artworkIsNeeded = artworkIsNeeded
 
         if artworkIsNeeded {
-            loadArtworkForCurrentTrack()
+            loadArtworkForCurrentTrack(forceRefreshAnimated: true)
         } else {
             cancelArtworkLoad()
             artwork = nil
@@ -115,7 +116,7 @@ final class NowPlayingArtworkStore: ObservableObject {
         }
     }
 
-    private func loadArtworkForCurrentTrack() {
+    private func loadArtworkForCurrentTrack(forceRefreshAnimated: Bool = false) {
         guard artworkIsNeeded, let trackID else { return }
 
         let request = Request(
@@ -150,7 +151,7 @@ final class NowPlayingArtworkStore: ObservableObject {
         }
 
         #if os(iOS)
-        loadAnimatedArtwork(for: request)
+        loadAnimatedArtwork(for: request, forceRefresh: forceRefreshAnimated)
         #endif
     }
 
@@ -205,6 +206,9 @@ final class NowPlayingArtworkStore: ObservableObject {
                 }
                 guard !Task.isCancelled, let self, self.request == request else { return }
                 if let url = result?.preferredURL {
+                    if forceRefresh, self.animatedArtworkURL == url {
+                        self.animatedArtworkRevision += 1
+                    }
                     self.animatedArtworkURL = url
                 } else if !forceRefresh {
                     self.animatedArtworkURL = nil

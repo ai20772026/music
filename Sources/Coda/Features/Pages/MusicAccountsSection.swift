@@ -19,11 +19,35 @@ final class SettingsReordering: ObservableObject {
     @Published var target: Target?
 }
 
+private enum AccountManagementCardEntry: Identifiable {
+    case music(AccountCardEntry)
+    #if os(iOS)
+    case bilibili
+    #endif
+
+    var id: String {
+        switch self {
+        case .music(let entry): return "music:\(entry.id)"
+        #if os(iOS)
+        case .bilibili: return "bilibili"
+        #endif
+        }
+    }
+
+    var musicEntry: AccountCardEntry? {
+        guard case .music(let entry) = self else { return nil }
+        return entry
+    }
+}
+
 struct MusicAccountsSection: View {
     @ObservedObject private var manager = MusicAccountManager.shared
     @ObservedObject private var aggregate = AggregateMode.shared
     @ObservedObject var presentation: MusicAccountsPresentation
     @ObservedObject private var reordering = SettingsReordering.shared
+    #if os(iOS)
+    @ObservedObject private var bilibiliPresentation = BilibiliAccountPresentation.shared
+    #endif
     #if os(iOS)
     /// The settings Form's edit mode: while active, List shows its native reorder grips.
     @Environment(\.editMode) private var editMode
@@ -41,6 +65,22 @@ struct MusicAccountsSection: View {
 
     /// One card plus the gap below it: how far a drag moves a card one place.
     private static let rowStep: CGFloat = 70
+
+    private var accountManagementEntries: [AccountManagementCardEntry] {
+        let musicEntries = AccountCardEntry.all.map(AccountManagementCardEntry.music)
+        #if os(iOS)
+        let slot = bilibiliPresentation.boundedOrderIndex
+        let nextProvider = aggregate.order.dropFirst(slot).first
+        let insertionIndex = nextProvider.flatMap { provider in
+            musicEntries.firstIndex { $0.musicEntry?.provider == provider }
+        } ?? musicEntries.count
+        var entries = musicEntries
+        entries.insert(.bilibili, at: insertionIndex)
+        return entries
+        #else
+        return musicEntries
+        #endif
+    }
 
     var body: some View {
         cardsSection
@@ -61,25 +101,25 @@ struct MusicAccountsSection: View {
     private var cardsSection: some View {
         Section {
             // One row per card, so each card has its own menu and reorder grip.
-            ForEach(AccountCardEntry.all) { entry in
-                card(entry)
+            ForEach(accountManagementEntries) { entry in
+                managementCard(entry)
                     .listRowInsets(Self.cardInsets)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                    .moveDisabled(!canMoveCards)
+                    .moveDisabled(!canMoveCards || entry.musicEntry == nil)
                     .deleteDisabled(true)
                     .disabled(manager.isSwitching)
             }
             #if os(iOS)
             .onMove { offsets, destination in
-                var entries = AccountCardEntry.all
+                var entries = accountManagementEntries
                 entries.move(fromOffsets: offsets, toOffset: destination)
-                aggregate.setOrder(Self.platformOrder(of: entries))
+                aggregate.setOrder(Self.platformOrder(of: entries.compactMap(\.musicEntry)))
                 Task { await aggregate.adoptBase() }
             }
             #endif
             #if os(iOS)
-            BilibiliAccountManagementRows(presentation: BilibiliAccountPresentation.shared)
+            BilibiliAccountRestoreRow(presentation: bilibiliPresentation)
             #endif
         } header: {
             HStack {
@@ -147,7 +187,7 @@ struct MusicAccountsSection: View {
     }
 
     #if os(iOS)
-    private static let reorderHint = "按住卡片拖动可调整顺序。"
+    private static let reorderHint = "按住卡片拖动可调整顺序；B 站可长按菜单上移或下移。"
     private static let menuHint = "长按卡片"
     #else
     private static let reorderHint = "轻点「排序」调整。"
@@ -176,6 +216,18 @@ struct MusicAccountsSection: View {
         switch entry {
         case .account(let item): accountCard(item, entry: entry)
         case .guest(let provider): guestCard(provider, entry: entry)
+        }
+    }
+
+    @ViewBuilder
+    private func managementCard(_ entry: AccountManagementCardEntry) -> some View {
+        switch entry {
+        case .music(let accountEntry):
+            card(accountEntry)
+        #if os(iOS)
+        case .bilibili:
+            BilibiliAccountManagementRows(presentation: bilibiliPresentation, isReordering: isReordering)
+        #endif
         }
     }
 

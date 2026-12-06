@@ -292,7 +292,7 @@ final class AccountStore: ObservableObject {
     func isLiked(_ trackID: Int) -> Bool {
         if let reference = PlatformMusicAPI.shared.bilibiliReference(trackID) {
             #if os(iOS)
-            return BilibiliIOSAPI.shared.isLoggedIn && bilibiliFavoriteAIDs.contains(reference.aid)
+            return BilibiliAccountPresentation.shared.canUseAccount && bilibiliFavoriteAIDs.contains(reference.aid)
             #else
             return false
             #endif
@@ -307,7 +307,7 @@ final class AccountStore: ObservableObject {
         }
         if track.platformSong?.source == .bilibili,
            let reference = track.platformSong?.bilibili {
-            return BilibiliIOSAPI.shared.isLoggedIn && bilibiliFavoriteAIDs.contains(reference.aid)
+            return BilibiliAccountPresentation.shared.canUseAccount && bilibiliFavoriteAIDs.contains(reference.aid)
         }
         #endif
         return isLiked(track.id)
@@ -393,7 +393,7 @@ final class AccountStore: ObservableObject {
     }
 
     func refreshBilibiliFavoriteStatus(trackID: Int) async {
-        guard BilibiliIOSAPI.shared.isLoggedIn,
+        guard BilibiliAccountPresentation.shared.canUseAccount,
               let reference = PlatformMusicAPI.shared.bilibiliReference(trackID) else { return }
         do {
             let folder = try await BilibiliIOSAPI.shared.defaultFavoriteFolder()
@@ -411,8 +411,10 @@ final class AccountStore: ObservableObject {
     }
 
     private func toggleBilibiliLike(_ reference: BilibiliTrackReference) async {
-        guard BilibiliIOSAPI.shared.isLoggedIn else {
-            ToastCenter.shared.show("请先在设置中登录哔哩哔哩")
+        guard BilibiliAccountPresentation.shared.canUseAccount else {
+            ToastCenter.shared.show(BilibiliIOSAPI.shared.isLoggedIn
+                ? "请先在设置中启用哔哩哔哩账号"
+                : "请先在设置中登录哔哩哔哩")
             return
         }
         guard pendingBilibiliLikes.insert(reference.aid).inserted else { return }

@@ -11,6 +11,8 @@ struct AnimatedArtworkVideo: View {
 
     let url: URL
     var isPlaying = true
+    var reloadID = 0
+    var fitsFrame = false
 
     private var shouldPlay: Bool {
         isPlaying && !reduceMotion && scenePhase == .active
@@ -19,7 +21,7 @@ struct AnimatedArtworkVideo: View {
     var body: some View {
         Group {
             if playback.isReady, let player = playback.player {
-                AnimatedArtworkPlayerLayer(player: player)
+                AnimatedArtworkPlayerLayer(player: player, fitsFrame: fitsFrame)
             } else {
                 Color.clear
             }
@@ -28,6 +30,9 @@ struct AnimatedArtworkVideo: View {
         .onAppear { playback.configure(url: url, shouldPlay: shouldPlay) }
         .onChange(of: url) { value in
             playback.configure(url: value, shouldPlay: shouldPlay)
+        }
+        .onChange(of: reloadID) { _ in
+            playback.restart(url: url, shouldPlay: shouldPlay)
         }
         .onChange(of: isPlaying) { isPlaying in
             if isPlaying {
@@ -155,16 +160,18 @@ private final class AnimatedArtworkPlayback: ObservableObject {
 
 private struct AnimatedArtworkPlayerLayer: UIViewRepresentable {
     let player: AVPlayer?
+    let fitsFrame: Bool
 
     func makeUIView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
         view.backgroundColor = .clear
-        view.playerLayer.videoGravity = .resizeAspectFill
+        view.playerLayer.videoGravity = fitsFrame ? .resizeAspect : .resizeAspectFill
         view.playerLayer.player = player
         return view
     }
 
     func updateUIView(_ view: PlayerLayerView, context: Context) {
+        view.playerLayer.videoGravity = fitsFrame ? .resizeAspect : .resizeAspectFill
         view.playerLayer.player = player
     }
 }
