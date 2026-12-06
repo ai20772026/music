@@ -40,6 +40,7 @@ struct SettingsView: View {
             settingsForm
                 .accessibilityIdentifier("settingsForm")
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(CustomSourcesPresenter(presentation: customSourcesPresentation))
     }
 

@@ -269,6 +269,12 @@ final class CodaIOSUITests: XCTestCase {
         app.buttons["sidebarSettingsButton"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["settingsForm"].waitForExistence(timeout: 5))
         try inspect("设置")
+        let miscellaneous = app.buttons["杂项"].firstMatch
+        for _ in 0..<8 {
+            if miscellaneous.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(miscellaneous.isHittable, "Settings must scroll to the final section")
         app.buttons["推荐"].firstMatch.tap()
         XCTAssertTrue(app.descendants(matching: .any)["homeFeatureCards"].waitForExistence(timeout: 15))
         let daily = app.buttons["homeFeatureCard-daily"]
@@ -375,27 +381,44 @@ final class CodaIOSUITests: XCTestCase {
         let open = app.buttons["iPhoneOpenNowPlaying"]
         XCTAssertTrue(open.waitForExistence(timeout: 15))
         open.tap()
-        for panel in ["待播清单", "歌曲评论", "添加到歌单"] {
-            let button = app.buttons[panel].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 10))
-            button.tap()
-            let hidden = NSPredicate { _, _ in
-                !app.staticTexts["nowPlayingElapsedTime"].exists
-            }
-            expectation(for: hidden, evaluatedWith: app)
-            waitForExpectations(timeout: 5)
-            XCTAssertFalse(app.descendants(matching: .any)["音量"].firstMatch.exists)
-            XCTAssertTrue(app.buttons["iPadAirPlayButton"].isHittable)
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-            start.press(forDuration: 0.05, thenDragTo: end)
-            end.press(forDuration: 0.05, thenDragTo: start)
-            XCTAssertFalse(app.staticTexts["nowPlayingElapsedTime"].exists)
-            XCTAssertTrue(app.buttons["歌词"].isHittable)
-            app.buttons["歌词"].tap()
-            XCTAssertTrue(app.staticTexts["nowPlayingElapsedTime"].waitForExistence(timeout: 5))
-            XCTAssertTrue(app.descendants(matching: .any)["音量"].firstMatch.waitForExistence(timeout: 5))
+        let moreMenu = app.buttons["immersiveMoreMenu"].firstMatch
+        XCTAssertTrue(moreMenu.waitForExistence(timeout: 10))
+        moreMenu.tap()
+        let deviceAction = app.buttons["nowPlayingPlaybackDeviceAction"]
+        XCTAssertTrue(deviceAction.waitForExistence(timeout: 5))
+        XCTAssertEqual(deviceAction.label, "播放设备")
+        #if targetEnvironment(simulator)
+        deviceAction.tap()
+        let deviceNotice = app.alerts["播放设备"]
+        XCTAssertTrue(deviceNotice.waitForExistence(timeout: 5))
+        deviceNotice.buttons["好"].tap()
+        #endif
+
+        moreMenu.tap()
+        let commentsAction = app.buttons["nowPlayingCommentsAction"]
+        XCTAssertTrue(commentsAction.waitForExistence(timeout: 5))
+        commentsAction.tap()
+        XCTAssertTrue(app.staticTexts["歌曲评论"].waitForExistence(timeout: 10))
+        let hidden = NSPredicate { _, _ in
+            !app.staticTexts["nowPlayingElapsedTime"].exists
         }
+        expectation(for: hidden, evaluatedWith: app)
+        waitForExpectations(timeout: 5)
+        XCTAssertFalse(app.descendants(matching: .any)["音量"].firstMatch.exists)
+
+        let queueButton = app.buttons["nowPlayingQueueButton"].firstMatch
+        XCTAssertTrue(queueButton.waitForExistence(timeout: 5))
+        queueButton.tap()
+        XCTAssertTrue(app.staticTexts["待播清单"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["音量"].firstMatch.exists)
+        queueButton.tap()
+
+        let addToPlaylist = app.buttons["iPadAddToPlaylistButton"].firstMatch
+        XCTAssertTrue(addToPlaylist.waitForExistence(timeout: 5))
+        addToPlaylist.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["nowPlayingAddToPlaylist"].waitForExistence(timeout: 10))
+        queueButton.tap()
+        queueButton.tap()
     }
 
     @MainActor
@@ -949,10 +972,10 @@ final class CodaIOSUITests: XCTestCase {
         try tapPlayerCenter(in: app)
         let route = app.buttons["iPadAirPlayButton"]
         XCTAssertTrue(route.waitForExistence(timeout: 5))
-        let shuffle = app.buttons["随机播放"]
+        let playbackMode = app.buttons["nowPlayingPlaybackModeButton"]
         let indicator = app.otherElements["nowPlayingDismissIndicator"]
         let originalRoute = route.frame
-        let originalShuffle = shuffle.frame
+        let originalPlaybackMode = playbackMode.frame
         let originalIndicator = indicator.frame
         for cycle in 1...2 {
             route.tap()
@@ -970,10 +993,10 @@ final class CodaIOSUITests: XCTestCase {
             #endif
             XCTAssertEqual(route.frame.minX, originalRoute.minX, accuracy: 1)
             XCTAssertEqual(route.frame.minY, originalRoute.minY, accuracy: 1)
-            XCTAssertEqual(shuffle.frame.minY, originalShuffle.minY, accuracy: 1)
+            XCTAssertEqual(playbackMode.frame.minY, originalPlaybackMode.minY, accuracy: 1)
             XCTAssertEqual(indicator.frame.minY, originalIndicator.minY, accuracy: 1)
         }
-        XCTAssertTrue(shuffle.isHittable)
+        XCTAssertTrue(playbackMode.isHittable)
         let start = indicator.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 300)))
         XCTAssertTrue(app.buttons["sidebarSettingsButton"].isHittable)
@@ -1001,10 +1024,10 @@ final class CodaIOSUITests: XCTestCase {
         _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate:
             NSPredicate(format: "label != %@", "0:00"), object: elapsed)], timeout: 12)
         let originalElapsed = elapsed.label
-        let shuffle = app.buttons["随机播放"]
-        let originalShuffle = shuffle.value as? String
-        let repeatMode = app.buttons["循环模式"]
-        let originalRepeat = repeatMode.value as? String
+        let playbackMode = app.buttons["nowPlayingPlaybackModeButton"]
+        let originalPlaybackMode = playbackMode.value as? String
+        let queueButton = app.buttons["nowPlayingQueueButton"]
+        let originalQueueState = queueButton.value as? String
         let indicator = app.otherElements["nowPlayingDismissIndicator"]
         let window = app.windows.firstMatch.frame
         let cover = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "打开专辑：")).firstMatch
@@ -1034,8 +1057,8 @@ final class CodaIOSUITests: XCTestCase {
             XCTAssertTrue(indicator.exists, "Blank tap must not dismiss/navigate away: \(point)")
             XCTAssertEqual(play.label, "播放", "Blank tap must not start playback: \(point)")
             XCTAssertEqual(elapsed.label, originalElapsed, "Blank tap must not seek: \(point)")
-            XCTAssertEqual(shuffle.value as? String, originalShuffle)
-            XCTAssertEqual(repeatMode.value as? String, originalRepeat)
+            XCTAssertEqual(playbackMode.value as? String, originalPlaybackMode)
+            XCTAssertEqual(queueButton.value as? String, originalQueueState)
             XCTAssertEqual(cover.label, originalAlbum, "Blank tap changed the album")
             XCTAssertEqual(metadata.staticTexts.allElementsBoundByIndex.map(\.label), originalMetadata,
                            "Blank tap changed the playing song")
@@ -1099,37 +1122,50 @@ final class CodaIOSUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["iPadOpenNowPlaying"].waitForExistence(timeout: 15))
         try tapPlayerCenter(in: app)
-        let shuffle = app.buttons["随机播放"]
-        XCTAssertTrue(shuffle.waitForExistence(timeout: 10))
+        let playbackMode = app.buttons["nowPlayingPlaybackModeButton"]
+        XCTAssertTrue(playbackMode.waitForExistence(timeout: 10))
+        let previous = app.buttons["nowPlayingPreviousButton"]
+        let next = app.buttons["nowPlayingNextButton"]
+        let queue = app.buttons["nowPlayingQueueButton"]
+        XCTAssertTrue(previous.exists && next.exists && queue.exists)
         let artwork = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "打开专辑：")).firstMatch
         XCTAssertTrue(artwork.exists)
         let indicator = app.otherElements["nowPlayingDismissIndicator"]
         let originalArtwork = artwork.frame
-        let originalShuffle = shuffle.frame
+        let originalPlaybackMode = playbackMode.frame
+        let originalQueue = queue.frame
         let originalIndicator = indicator.frame
-        let originalShuffleValue = shuffle.value as? String
         attachScreen("Playback controls before tap")
-        defer {
-            // Restore shuffle when an assertion aborts after the first toggle.
-            if shuffle.exists && shuffle.value as? String != originalShuffleValue { shuffle.tap() }
+
+        func selectModeAction(_ identifier: String) {
+            playbackMode.tap()
+            let action = app.descendants(matching: .any)[identifier].firstMatch
+            XCTAssertTrue(action.waitForExistence(timeout: 5), "Missing playback mode action: \(identifier)")
+            action.tap()
         }
+
         for cycle in 1...2 {
-            shuffle.tap()
-            attachScreen("Playback controls after shuffle tap \(cycle)")
-            XCTAssertEqual(shuffle.frame.minY, originalShuffle.minY, accuracy: 1)
-            XCTAssertEqual(shuffle.frame.minX, originalShuffle.minX, accuracy: 1)
+            selectModeAction("nowPlayingShuffleModeAction")
+            attachScreen("Playback controls after shuffle selection \(cycle)")
+            XCTAssertEqual(playbackMode.frame.minY, originalPlaybackMode.minY, accuracy: 1)
+            XCTAssertEqual(playbackMode.frame.minX, originalPlaybackMode.minX, accuracy: 1)
+            XCTAssertEqual(queue.frame.minX, originalQueue.minX, accuracy: 1)
             XCTAssertEqual(artwork.frame.minY, originalArtwork.minY, accuracy: 1)
             XCTAssertEqual(artwork.frame.minX, originalArtwork.minX, accuracy: 1)
             XCTAssertEqual(indicator.frame.minY, originalIndicator.minY, accuracy: 1)
         }
-        let repeatMode = app.buttons["循环模式"]
         for _ in 0..<3 {
-            repeatMode.tap()
-            XCTAssertEqual(shuffle.frame.minY, originalShuffle.minY, accuracy: 1)
+            selectModeAction("nowPlayingRepeatModeAction")
+            XCTAssertEqual(playbackMode.frame.minY, originalPlaybackMode.minY, accuracy: 1)
             XCTAssertEqual(artwork.frame.minY, originalArtwork.minY, accuracy: 1)
         }
         func assertControlLayout(_ context: String) {
-            XCTAssertEqual(shuffle.frame.minY, originalShuffle.minY, accuracy: 1, context)
+            XCTAssertEqual(playbackMode.frame.minY, originalPlaybackMode.minY, accuracy: 1, context)
+            XCTAssertEqual(queue.frame.minX, originalQueue.minX, accuracy: 1, context)
+            XCTAssertLessThan(playbackMode.frame.midX, previous.frame.midX, context)
+            XCTAssertLessThan(previous.frame.midX, app.buttons["iPadPlayPauseButton"].frame.midX, context)
+            XCTAssertLessThan(app.buttons["iPadPlayPauseButton"].frame.midX, next.frame.midX, context)
+            XCTAssertLessThan(next.frame.midX, queue.frame.midX, context)
             // Play/pause deliberately scales the cover around its center.
             XCTAssertEqual(artwork.frame.midY, originalArtwork.midY, accuracy: 1, context)
             XCTAssertEqual(artwork.frame.midX, originalArtwork.midX, accuracy: 1, context)
@@ -1144,13 +1180,7 @@ final class CodaIOSUITests: XCTestCase {
             playPause.tap()
             assertControlLayout("Play/pause must keep the column anchored")
         }
-        let volume = app.descendants(matching: .any)["音量"].firstMatch
-        let volumeText = try XCTUnwrap(volume.value as? String)
-        let originalVolume = try XCTUnwrap(Double(volumeText.filter { $0.isNumber })) / 100
-        defer { if volume.exists { volume.adjust(toNormalizedSliderPosition: originalVolume) } }
-        volume.adjust(toNormalizedSliderPosition: originalVolume > 0.5 ? 0.4 : 0.6)
-        assertControlLayout("Volume must keep the column anchored")
-        volume.adjust(toNormalizedSliderPosition: originalVolume)
+        XCTAssertFalse(app.descendants(matching: .any)["音量"].firstMatch.exists)
 
         func seconds(_ label: String) throws -> Double {
             let parts = label.split(separator: ":")

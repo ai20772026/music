@@ -1,16 +1,5 @@
 import SwiftUI
 
-private struct NowPlayingOpenCommentsActionKey: EnvironmentKey {
-    static let defaultValue: () -> Void = {}
-}
-
-private extension EnvironmentValues {
-    var nowPlayingOpenCommentsAction: () -> Void {
-        get { self[NowPlayingOpenCommentsActionKey.self] }
-        set { self[NowPlayingOpenCommentsActionKey.self] = newValue }
-    }
-}
-
 #if os(iOS)
 // SPDX-License-Identifier: GPL-3.0-only
 // Motion adapted from youshen2/MeloX at 09713edb847a0f0a3515a34f779cc630d4fe5985:
@@ -157,7 +146,6 @@ struct NowPlayingView: View {
             // stretch the ZStack and push the corner overlays off-screen.
             .frame(width: geo.size.width)
             .environment(\.playlistPanelSelected, playlistTrack != nil)
-            .environment(\.nowPlayingOpenCommentsAction) { openCommentsPanel() }
             #if os(macOS)
             .overlay(alignment: .top) {
                 DesktopPlayerHandle(close: close)
@@ -334,16 +322,13 @@ struct NowPlayingView: View {
         var progressHeight: CGFloat { 52 * scale }
         var progressGap: CGFloat { 16 * scale }
         var transportHeight: CGFloat { 82 * scale }
-        var transportGap: CGFloat { 24 * scale }
-        var utilityGap: CGFloat { 2 * scale }
         var utilityHeight: CGFloat { 50 * scale }
         var trackHeight: CGFloat { 7 * scale }
-        var totalHeight: CGFloat { 226 * scale }
+        var totalHeight: CGFloat { 150 * scale }
     }
 
-    private func playbackControls<Utility: View>(width: CGFloat, animated: Bool = false,
-                                                 metrics: ControlMetrics? = nil,
-                                                 @ViewBuilder utility: () -> Utility) -> some View {
+    private func playbackControls(width: CGFloat, animated: Bool = false,
+                                  metrics: ControlMetrics? = nil) -> some View {
         let metrics = metrics ?? ControlMetrics(width: width)
         return VStack(spacing: 0) {
             controlLayer(animated: animated, offset: 180, showDelay: 0.025, hideDelay: 0.075) {
@@ -352,11 +337,7 @@ struct NowPlayingView: View {
             }
             Color.clear.frame(height: metrics.progressGap)
             controlLayer(animated: animated, offset: 165, showDelay: 0.05, hideDelay: 0.05) {
-                PlayerTransportControls(width: width, height: metrics.transportHeight)
-            }
-            Color.clear.frame(height: metrics.transportGap + metrics.utilityGap)
-            controlLayer(animated: animated, offset: 148, showDelay: 0.075, hideDelay: 0) {
-                utility().frame(height: metrics.utilityHeight)
+                nowPlayingTransportControls(width: width, height: metrics.transportHeight)
             }
         }
         .frame(width: width)
@@ -413,7 +394,8 @@ struct NowPlayingView: View {
                 movesMoreToDeviceRow: true,
                 showsMoreBesideFavorite: true,
                 metadataWidth: max(0, width - 72 - 12 - (player.currentTrack == nil ? 0 : 132 + 3 * Theme.Spacing.small)),
-                onAddToPlaylist: togglePlaylistPanel
+                onAddToPlaylist: togglePlaylistPanel,
+                onOpenComments: openCommentsPanel
             )
             .frame(maxWidth: .infinity)
         }
@@ -678,7 +660,8 @@ struct NowPlayingView: View {
                     movesMoreToDeviceRow: true,
                     showsMoreBesideFavorite: true,
                     metadataWidth: max(0, controlsWidth - portraitMetadataActionsWidth),
-                    onAddToPlaylist: togglePlaylistPanel
+                    onAddToPlaylist: togglePlaylistPanel,
+                    onOpenComments: openCommentsPanel
                 )
                 .frame(width: controlsWidth, alignment: .leading)
                 .frame(minHeight: iPadMetadataHeight)
@@ -763,9 +746,7 @@ struct NowPlayingView: View {
     private func portraitPlaybackControls(width: CGFloat,
                                           metrics: ControlMetrics? = nil) -> some View {
         let controlsWidth = portraitControlsWidth(availableWidth: width)
-        return playbackControls(width: controlsWidth, animated: true, metrics: metrics) {
-            portraitUtilityBar()
-        }
+        return playbackControls(width: controlsWidth, animated: true, metrics: metrics)
         .background {
             Color.clear.contentShape(Rectangle()).onTapGesture {}
         }
@@ -949,7 +930,6 @@ struct NowPlayingView: View {
                     .environment(\.nowPlayingFlushPanelEdges, true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 HStack {
-                    queuePanelButton
                     Spacer(minLength: 0)
                     splitLyricsAnnotationButtons
                 }
@@ -1003,7 +983,8 @@ struct NowPlayingView: View {
                 NowPlayingTrackInfoRow(onOpenDestination: openTrackDestination,
                                        largeMetadata: true, movesMoreToDeviceRow: true,
                                        showsMoreBesideFavorite: true,
-                                       onAddToPlaylist: togglePlaylistPanel)
+                                       onAddToPlaylist: togglePlaylistPanel,
+                                       onOpenComments: openCommentsPanel)
                     .frame(width: coverSize, height: iPadMetadataHeight)
                     .offset(y: -rowBottomInset)
             }
@@ -1080,58 +1061,132 @@ struct NowPlayingView: View {
     }
     #endif
 
-    private var playbackOrderIcon: String {
+    private var playbackModeIcon: String {
         #if os(macOS)
         player.queueOrder.symbolName
         #else
-        "shuffle"
+        if player.shuffleEnabled { return "shuffle" }
+        return player.repeatMode == .one ? "repeat.1" : "repeat"
         #endif
     }
 
-    private var playbackOrderActive: Bool {
+    private var playbackModeActive: Bool {
         #if os(macOS)
-        player.queueOrder != .listed
+        player.queueOrder != .listed || player.repeatMode != .off
         #else
-        player.shuffleEnabled
+        player.shuffleEnabled || player.repeatMode != .off
         #endif
     }
 
-    private func cyclePlaybackOrder() {
+    private var repeatModeTitle: String {
+        switch player.repeatMode {
+        case .off: return "循环关闭"
+        case .all: return "列表循环"
+        case .one: return "单曲循环"
+        }
+    }
+
+    @ViewBuilder
+    private var playbackModeControl: some View {
+        if player.isFMMode {
+            PlayerTransportButton(icon: "trash", label: "不喜欢", size: 17,
+                                  width: 44, height: 44, action: player.fmTrash)
+                .accessibilityIdentifier("nowPlayingPlaybackModeButton")
+        } else {
+            Menu {
+                #if os(macOS)
+                Button { player.cycleQueueOrder() } label: {
+                    Label {
+                        Text(player.queueOrder.menuTitle)
+                    } icon: {
+                        Image(systemName: player.queueOrder.symbolName)
+                    }
+                }
+                #else
+                Toggle(isOn: Binding(get: { player.shuffleEnabled },
+                                     set: { _ in player.toggleShuffle() })) {
+                    Label("随机播放", systemImage: "shuffle")
+                }
+                .accessibilityIdentifier("nowPlayingShuffleModeAction")
+                #endif
+                Button { player.cycleRepeatMode() } label: {
+                    Label {
+                        Text("循环模式：\(repeatModeTitle)")
+                    } icon: {
+                        Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
+                    }
+                }
+                .accessibilityIdentifier("nowPlayingRepeatModeAction")
+            } label: {
+                Image(systemName: playbackModeIcon)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white.opacity(playbackModeActive ? 1 : 0.65))
+                    .frame(width: 44, height: 44)
+                    .background {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(.white.opacity(playbackModeActive ? 0.16 : 0))
+                            .padding(3)
+                    }
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("播放模式")
+            .accessibilityValue(playbackModeAccessibilityValue)
+            .accessibilityIdentifier("nowPlayingPlaybackModeButton")
+        }
+    }
+
+    private var playbackModeAccessibilityValue: String {
         #if os(macOS)
-        player.cycleQueueOrder()
+        "\(player.queueOrder.menuTitle)，\(repeatModeTitle)"
         #else
-        player.toggleShuffle()
+        "\(player.shuffleEnabled ? "随机播放" : "顺序播放")，\(repeatModeTitle)"
         #endif
+    }
+
+    private func nowPlayingTransportControls(width: CGFloat, height: CGFloat = 82,
+                                             maxGlyphScale: CGFloat = 1) -> some View {
+        let sideWidth = min(44, width / 5)
+        let seekWidth = max(0, (width - 2 * sideWidth) / 4)
+        let playWidth = max(0, width - 2 * sideWidth - 2 * seekWidth)
+        let glyphScale = min(maxGlyphScale, width / 280)
+        return HStack(spacing: 0) {
+            playbackModeControl
+                .frame(width: sideWidth, height: height)
+            PlayerTransportButton(icon: "backward.fill", label: "上一首", size: 28 * glyphScale,
+                                  width: seekWidth, height: height,
+                                  disabled: player.isFMMode, action: player.previous)
+                .accessibilityIdentifier("nowPlayingPreviousButton")
+            PlayerPlayPauseButton(isPlaying: player.isPlaying, isLoading: player.showsPlaybackLoading,
+                                  size: 40 * glyphScale, width: playWidth, height: height,
+                                  action: player.togglePlayPause)
+                .accessibilityIdentifier("iPadPlayPauseButton")
+            PlayerTransportButton(icon: "forward.fill", label: "下一首", size: 28 * glyphScale,
+                                  width: seekWidth, height: height, action: player.next)
+                .accessibilityIdentifier("nowPlayingNextButton")
+            PlayerTransportButton(icon: "list.bullet", label: "待播放", size: 17,
+                                  width: sideWidth, height: height,
+                                  active: iPadPanel == .queue && playlistTrack == nil,
+                                  disabled: player.isFMMode, action: toggleQueuePanel)
+                .accessibilityIdentifier("nowPlayingQueueButton")
+        }
+        .frame(width: width, height: height)
     }
 
     private func playbackPanelButtons() -> some View {
         HStack(spacing: Theme.Spacing.tight) {
-            PlayerTransportButton(
-                icon: player.isFMMode ? "trash" : playbackOrderIcon,
-                label: player.isFMMode ? "不喜欢" : "随机播放",
-                size: 17, width: 44, height: 44,
-                active: !player.isFMMode && playbackOrderActive
-            ) {
-                if player.isFMMode { player.fmTrash() } else { cyclePlaybackOrder() }
-            }
-            PlayerTransportButton(
-                icon: player.repeatMode == .one ? "repeat.1" : "repeat",
-                label: "循环模式",
-                size: 17, width: 44, height: 44,
-                active: player.repeatMode != .off,
-                disabled: player.isFMMode,
-                action: player.cycleRepeatMode
-            )
+            playbackModeControl
+                .frame(width: 44, height: 44)
         }
         .frame(height: 44)
     }
 
     private var queuePanelButton: some View {
-        iPadPanelButton("list.bullet", label: "待播清单",
+        iPadPanelButton("list.bullet", label: "待播放",
                         selected: iPadPanel == .queue && playlistTrack == nil) {
             toggleQueuePanel()
         }
         .disabled(player.isFMMode)
+        .accessibilityIdentifier("nowPlayingQueueButton")
     }
 
     private func toggleQueuePanel() {
@@ -1257,23 +1312,19 @@ struct NowPlayingView: View {
                                        showsMoreBesideFavorite: true,
                                        metadataScale: plan.scale * iPadMetadataHeight
                                            / NowPlayingSplitColumnPlan.baseMetadataHeight,
-                                       onAddToPlaylist: onAddToPlaylist)
+                                       onAddToPlaylist: onAddToPlaylist,
+                                       onOpenComments: openCommentsPanel)
                     .frame(height: plan.metadataHeight)
                     .padding(.bottom, plan.metadataGap)
                 NowPlayingScrubber(showsRemainingTime: true, rowHeight: plan.progressHeight,
                                    trackHeight: trackHeight)
                     .padding(.bottom, plan.progressGap)
-                PlayerTransportControls(width: controlsWidth, height: plan.transportHeight,
-                                        maxGlyphScale: plan.scale)
+                nowPlayingTransportControls(width: controlsWidth, height: plan.transportHeight,
+                                            maxGlyphScale: plan.scale)
                     .padding(.bottom, plan.transportGap)
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(width: controlsWidth)
-            Spacer(minLength: NowPlayingSplitColumnPlan.minimumFooterGap)
-            playbackPanelButtons()
-            .frame(width: controlsWidth, height: 44)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("splitPlayerLeftFooter")
         }
         .frame(width: columnWidth)
     }
@@ -1301,17 +1352,13 @@ struct NowPlayingView: View {
                 NowPlayingTrackInfoRow(onOpenDestination: openTrackDestination,
                                        largeMetadata: true, usesPortraitHeaderSizing: true,
                                        movesMoreToDeviceRow: true, showsMoreBesideFavorite: true,
-                                       onAddToPlaylist: togglePlaylistPanel)
+                                       onAddToPlaylist: togglePlaylistPanel,
+                                       onOpenComments: openCommentsPanel)
             }
             NowPlayingScrubber(showsRemainingTime: true, rowHeight: metrics.progressHeight,
                                trackHeight: metrics.trackHeight)
                 .frame(width: width)
-            PlayerTransportControls(width: width)
-            HStack {
-                playbackPanelButtons()
-                Spacer()
-                queuePanelButton
-            }
+            nowPlayingTransportControls(width: width)
         }
         .frame(width: width)
         .padding(.top, 34)
@@ -1565,6 +1612,7 @@ private struct NowPlayingTrackInfoRow: View {
     /// Split player: metadata text follows the cover scale (Dynamic Type included).
     var metadataScale: CGFloat? = nil
     var onAddToPlaylist: (() -> Void)? = nil
+    var onOpenComments: () -> Void = {}
 
     private var titleFont: Font {
         if let metadataScale { return .system(size: 17 * metadataScale, weight: .semibold) }
@@ -1587,6 +1635,7 @@ private struct NowPlayingTrackInfoRow: View {
                         favoriteButton(for: track)
                         Spacer()
                         NowPlayingTrackMoreMenu(track: track, showsNowPlayingActions: true,
+                                                onOpenComments: onOpenComments,
                                                 onOpenDestination: onOpenDestination)
                     }
                 }
@@ -1604,6 +1653,7 @@ private struct NowPlayingTrackInfoRow: View {
                         favoriteButton(for: track)
                         if !movesMoreToDeviceRow || showsMoreBesideFavorite {
                             NowPlayingTrackMoreMenu(track: track, showsNowPlayingActions: true,
+                                                    onOpenComments: onOpenComments,
                                                     onOpenDestination: onOpenDestination)
                         }
                     }
@@ -1676,7 +1726,6 @@ private struct NowPlayingTrackInfoRow: View {
 
 struct NowPlayingTrackMoreMenu: View {
     @EnvironmentObject private var player: PlayerService
-    @Environment(\.nowPlayingOpenCommentsAction) private var openCommentsAction
     let track: Track
     var tint: Color = .white
     var accessibilityID = "immersiveMoreMenu"
@@ -1686,6 +1735,7 @@ struct NowPlayingTrackMoreMenu: View {
     var showsNowPlayingActions = false
     var usesPortraitStyle = true
     var onAddToPlaylist: (() -> Void)? = nil
+    var onOpenComments: (() -> Void)? = nil
     var onOpenDestination: ((Destination) -> Void)? = nil
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var mode = AggregateMode.shared
@@ -1706,19 +1756,18 @@ struct NowPlayingTrackMoreMenu: View {
             }
         }
         #if os(iOS)
-        .sheet(isPresented: $showsDevicePicker) {
-            VStack(spacing: 16) {
-                HStack {
-                    Text("播放设备").font(.headline)
-                    Spacer()
-                    Button("完成") { showsDevicePicker = false }
-                }
-                CurrentPlaybackDeviceButton()
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .topTrailing) {
+            if showsNowPlayingActions && showsDevicePicker {
+                CurrentPlaybackDeviceButton(
+                    showsName: false,
+                    opensPickerOnAppear: true,
+                    onPickerDismissed: { showsDevicePicker = false }
+                )
+                .frame(width: 44, height: 44)
+                .opacity(0.01)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
-            .padding()
-            .presentationDetents([.height(150)])
-            .preferredColorScheme(.dark)
         }
         #endif
     }
@@ -1887,19 +1936,20 @@ struct NowPlayingTrackMoreMenu: View {
         Button {
             showsDevicePicker = true
         } label: {
-            Image(systemName: "airplayaudio")
+            Label("播放设备", systemImage: "airplayaudio")
         }
-        .accessibilityLabel("播放设备")
+        .accessibilityIdentifier("nowPlayingPlaybackDeviceAction")
         #endif
         Button {
-            openCommentsAction()
+            onOpenComments?()
             #if os(macOS)
             showsMorePopover = false
             #endif
         } label: {
             Label("歌曲评论", systemImage: "text.bubble")
         }
-        .disabled(player.currentTrack == nil)
+        .disabled(player.currentTrack == nil || onOpenComments == nil)
+        .accessibilityIdentifier("nowPlayingCommentsAction")
     }
 
     @ViewBuilder

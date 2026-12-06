@@ -11,6 +11,8 @@ import SwiftUI
 struct CurrentPlaybackDeviceButton: View {
     var showsName = true
     var tint: Color = .white.opacity(0.85)
+    var opensPickerOnAppear = false
+    var onPickerDismissed: () -> Void = {}
     @State private var deviceName = ""
     @State private var deviceSymbol = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
     #if targetEnvironment(simulator)
@@ -53,10 +55,27 @@ struct CurrentPlaybackDeviceButton: View {
                 Text("当前为 iOS 模拟器，声音通过 Mac 输出。请在 Mac 的声音设置中切换输出设备；AirPlay 和蓝牙设备选择需在 iPhone 或 iPad 真机上使用。")
             }
             #else
-            AnchoredAirPlayPicker(accessibilityName: "隔空播放，当前设备：\(deviceName)")
+            AnchoredAirPlayPicker(
+                accessibilityName: "隔空播放，当前设备：\(deviceName)",
+                opensPickerOnAppear: opensPickerOnAppear,
+                onPickerDismissed: onPickerDismissed
+            )
             #endif
         }
-        .onAppear(perform: updateDeviceName)
+        .onAppear {
+            updateDeviceName()
+            #if targetEnvironment(simulator)
+            if opensPickerOnAppear { showsSimulatorRouteNotice = true }
+            #endif
+        }
+        #if targetEnvironment(simulator)
+        .onChange(of: opensPickerOnAppear) { shouldOpen in
+            if shouldOpen { showsSimulatorRouteNotice = true }
+        }
+        .onChange(of: showsSimulatorRouteNotice) { isPresented in
+            if !isPresented { onPickerDismissed() }
+        }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             updateDeviceName()
         }
@@ -109,11 +128,14 @@ struct CurrentPlaybackDeviceButton: View {
 /// when that entry point is absent. This path is not App Store safe.
 private struct AnchoredAirPlayPicker: UIViewRepresentable {
     let accessibilityName: String
+    let opensPickerOnAppear: Bool
+    let onPickerDismissed: () -> Void
 
     final class PickerView: UIView {
         let button = UIButton(type: .custom)
         let anchor = UIView()
         let fallback = AVRoutePickerView()
+        var onWindowAttached: (() -> Void)?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -133,6 +155,11 @@ private struct AnchoredAirPlayPicker: UIViewRepresentable {
 
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { onWindowAttached?() }
+        }
+
         override func layoutSubviews() {
             super.layoutSubviews()
             fallback.frame = bounds
@@ -144,10 +171,30 @@ private struct AnchoredAirPlayPicker: UIViewRepresentable {
 
     final class Coordinator: NSObject, AVRoutePickerViewDelegate {
         private var controls: NSObject?
+        private var shouldPresentOnWindowAttach = false
+        private var didAutoPresent = false
+        var onPickerDismissed: (() -> Void)?
         weak var picker: PickerView?
+
+        func requestAutoPresentation(_ requested: Bool) {
+            shouldPresentOnWindowAttach = requested
+            if !requested {
+                didAutoPresent = false
+                return
+            }
+            presentPickerIfRequested()
+        }
+
+        func presentPickerIfRequested() {
+            guard shouldPresentOnWindowAttach, !didAutoPresent,
+                  let picker, picker.window != nil else { return }
+            didAutoPresent = true
+            showPicker(picker.button)
+        }
 
         @objc func showPicker(_ sender: UIButton) {
             guard controls == nil, let picker, picker.window != nil else { return }
+            picker.layoutIfNeeded()
             guard let controlsType = NSClassFromString("MPMediaControls") as? NSObject.Type else {
                 showFallback(in: picker)
                 return
@@ -165,6 +212,7 @@ private struct AnchoredAirPlayPicker: UIViewRepresentable {
                 DispatchQueue.main.async {
                     self?.controls = nil
                     self?.picker?.button.accessibilityValue = "已收起"
+                    self?.onPickerDismissed?()
                 }
             }
             controls.setValue(dismiss, forKey: "dismissHandler")
@@ -184,24 +232,34 @@ private struct AnchoredAirPlayPicker: UIViewRepresentable {
 
         func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) {
             picker?.button.accessibilityValue = "已收起"
+            onPickerDismissed?()
         }
 
         func dismiss() {
             controls?.perform(NSSelectorFromString("dismiss"))
             controls = nil
+            shouldPresentOnWindowAttach = false
+            didAutoPresent = false
+            onPickerDismissed = nil
         }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context: Context) -> PickerView {
         let view = PickerView()
-        context.coordinator.picker = view
-        view.fallback.delegate = context.coordinator
-        view.button.addTarget(context.coordinator, action: #selector(Coordinator.showPicker(_:)), for: .touchUpInside)
+        let coordinator = context.coordinator
+        coordinator.picker = view
+        view.onWindowAttached = { [weak coordinator] in
+            coordinator?.presentPickerIfRequested()
+        }
+        view.fallback.delegate = coordinator
+        view.button.addTarget(coordinator, action: #selector(Coordinator.showPicker(_:)), for: .touchUpInside)
         return view
     }
     func updateUIView(_ view: PickerView, context: Context) {
         view.button.accessibilityLabel = accessibilityName
+        context.coordinator.onPickerDismissed = onPickerDismissed
+        context.coordinator.requestAutoPresentation(opensPickerOnAppear)
     }
     static func dismantleUIView(_ view: PickerView, coordinator: Coordinator) {
         coordinator.dismiss()
