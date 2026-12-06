@@ -97,8 +97,7 @@ struct NowPlayingView: View {
                         url: animatedArtworkURL,
                         isPlaying: portraitShowsArtwork,
                         reloadID: artworkStore.animatedArtworkRevision,
-                        fitsFrame: artworkStore.animatedArtworkTallURL == nil,
-                        preferredPeakBitRate: 30_000_000
+                        fitsFrame: artworkStore.animatedArtworkTallURL == nil
                     )
                     .ignoresSafeArea()
                     .opacity(portraitShowsArtwork ? 1 : 0)

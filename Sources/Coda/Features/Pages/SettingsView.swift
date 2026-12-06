@@ -42,6 +42,24 @@ struct SettingsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(CustomSourcesPresenter(presentation: customSourcesPresentation))
+        .navigationDestination(for: SettingsPage.self) { page in
+            switch page {
+            case .about:
+                if usesMainColumn {
+                    aboutSettingsPage(licensesRoute: Destination.openSourceLicenses)
+                } else {
+                    aboutSettingsPage(licensesRoute: SettingsPage.licenses)
+                }
+            case .storage:
+                storageSettingsPage
+            case .licenses:
+                OpenSourceLicensesView().settingsPlayerInset()
+            #if os(iOS)
+            case .misc:
+                miscellaneousSettingsPage
+            #endif
+            }
+        }
     }
 
     private var settingsForm: some View {
@@ -178,24 +196,6 @@ struct SettingsView: View {
         #endif
         // Leaving settings ends any reordering; the edit mode above resets with the page.
         .onDisappear { SettingsReordering.shared.target = nil }
-        .navigationDestination(for: SettingsPage.self) { page in
-            switch page {
-            case .about:
-                if usesMainColumn {
-                    aboutSettingsPage(licensesRoute: Destination.openSourceLicenses)
-                } else {
-                    aboutSettingsPage(licensesRoute: SettingsPage.licenses)
-                }
-            case .storage:
-                storageSettingsPage
-            case .licenses:
-                OpenSourceLicensesView().settingsPlayerInset()
-            #if os(iOS)
-            case .misc:
-                miscellaneousSettingsPage
-            #endif
-            }
-        }
     }
 
     private func aboutSettingsPage<Route: Hashable>(licensesRoute: Route) -> some View {

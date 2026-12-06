@@ -124,10 +124,37 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     }
 
     func resume(url: URL, shouldPlay: Bool, preferredPeakBitRate: Double) {
-        if shouldPlay, player?.currentItem?.status == .failed {
-            restart(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
-        } else {
+        guard shouldPlay else {
             setPlaying(shouldPlay)
+            return
+        }
+
+        guard let player, let item = player.currentItem else {
+            restart(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
+            return
+        }
+        guard item.status != .failed else {
+            restart(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
+            return
+        }
+
+        self.shouldPlay = true
+        guard item.status == .readyToPlay else {
+            player.play()
+            return
+        }
+
+        let currentTime = player.currentTime()
+        let duration = item.duration
+        let targetTime = currentTime.isNumeric
+            && (!duration.isNumeric || CMTimeCompare(currentTime, duration) < 0)
+            ? currentTime
+            : .zero
+        player.seek(to: targetTime, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
+            Task { @MainActor [weak self, weak player] in
+                guard finished, let self, self.shouldPlay, let player, self.player === player else { return }
+                player.play()
+            }
         }
     }
 
