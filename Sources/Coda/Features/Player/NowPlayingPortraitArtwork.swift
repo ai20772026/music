@@ -39,7 +39,7 @@ struct NowPlayingPortraitArtwork: View {
                     isPlaying: isPlaying,
                     reloadID: animatedArtworkRevision,
                     fitsFrame: !isFullBleed,
-                    restartOnResume: true
+                    restartOnForeground: true
                 )
             }
         }

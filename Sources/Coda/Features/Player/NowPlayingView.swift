@@ -91,20 +91,11 @@ struct NowPlayingView: View {
                 backdrop
 
                 #if os(iOS)
-                if usesPortraitLayout(size: geo.size), portraitShowsArtwork {
-                    LinearGradient(stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: colors.secondary.opacity(0.18), location: 0.36),
-                        .init(color: colors.primary.opacity(0.34), location: 0.68),
-                        .init(color: .black.opacity(0.72), location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
-                    .frame(height: geo.size.height * 0.54)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                }
                 if usesPortraitLayout(size: geo.size) {
-                    portraitLayout(size: geo.size)
+                    if portraitShowsArtwork, portraitArtworkPageFrame.width > 0 {
+                        portraitArtworkBottomFade(size: geo.size, safeAreaInsets: geo.safeAreaInsets)
+                    }
+                    portraitLayout(size: geo.size, topSafeAreaInset: geo.safeAreaInsets.top)
                 } else {
                     regularLayout(size: geo.size)
                 }
@@ -375,8 +366,11 @@ struct NowPlayingView: View {
     #if os(iOS)
     /// Shared vertical composition for iPad portrait and iPhone. The viewport
     /// reuses the landscape panels while the controls keep their own space.
-    private func portraitLayout(size: CGSize) -> some View {
-        portraitControlsAutoHide(portraitLayoutContent(size: size), showsArtwork: portraitShowsArtwork)
+    private func portraitLayout(size: CGSize, topSafeAreaInset: CGFloat) -> some View {
+        portraitControlsAutoHide(
+            portraitLayoutContent(size: size, topSafeAreaInset: topSafeAreaInset),
+            showsArtwork: portraitShowsArtwork
+        )
     }
 
     private var portraitShowsArtwork: Bool {
@@ -424,7 +418,7 @@ struct NowPlayingView: View {
             }
     }
 
-    private func portraitLayoutContent(size: CGSize) -> some View {
+    private func portraitLayoutContent(size: CGSize, topSafeAreaInset: CGFloat) -> some View {
         let isNarrow = size.width < 600
         let inset: CGFloat = isNarrow ? 24 : min(72, size.width * 0.06)
         let width = max(0, min(size.width - inset * 2, 960))
@@ -528,7 +522,8 @@ struct NowPlayingView: View {
             portraitSharedArtwork(
                 expanded: showsArtwork,
                 headerLeading: (width - contentWidth) / 2,
-                viewportWidth: size.width
+                viewportWidth: size.width,
+                topSafeAreaInset: topSafeAreaInset
             )
         }
         .coordinateSpace(name: "NowPlayingPortraitArtwork")
@@ -557,7 +552,6 @@ struct NowPlayingView: View {
         .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
         .onChange(of: contentPage) { page in
             if !showsArtwork { portraitPageBehindArtwork = page }
         }
@@ -667,13 +661,15 @@ struct NowPlayingView: View {
     private func portraitSharedArtwork(
         expanded: Bool,
         headerLeading: CGFloat,
-        viewportWidth: CGFloat
+        viewportWidth: CGFloat,
+        topSafeAreaInset: CGFloat
     ) -> some View {
         if portraitArtworkPageFrame.width > 0 {
             let artworkFrame = portraitArtworkVideoFrame.width > 0
                 ? portraitArtworkVideoFrame
                 : portraitArtworkPageFrame
-            let topBleed: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
+            let layoutTopPadding: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
+            let topBleed = layoutTopPadding + topSafeAreaInset
             let bottomBleed = min(iPadMetadataHeight, 48)
             let fullBleedFrame = CGRect(
                 x: artworkFrame.midX - viewportWidth / 2,
@@ -710,6 +706,27 @@ struct NowPlayingView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+    }
+
+    private func portraitArtworkBottomFade(size: CGSize, safeAreaInsets: EdgeInsets) -> some View {
+        let artworkFrame = portraitArtworkVideoFrame.width > 0
+            ? portraitArtworkVideoFrame
+            : portraitArtworkPageFrame
+        let topPadding: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
+        let gradientStart = min(size.height, max(0, topPadding + artworkFrame.maxY))
+        let gradientHeight = max(0, size.height + safeAreaInsets.bottom - gradientStart)
+
+        return LinearGradient(stops: [
+            .init(color: .clear, location: 0),
+            .init(color: colors.secondary.opacity(0.18), location: 0.20),
+            .init(color: colors.primary.opacity(0.34), location: 0.52),
+            .init(color: .black.opacity(0.72), location: 0.82),
+            .init(color: .black, location: 1)
+        ], startPoint: .top, endPoint: .bottom)
+        .frame(height: gradientHeight)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .offset(y: safeAreaInsets.bottom)
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder

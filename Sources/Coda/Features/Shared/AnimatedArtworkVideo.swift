@@ -15,7 +15,7 @@ struct AnimatedArtworkVideo: View {
     var reloadID = 0
     var fitsFrame = false
     var preferredPeakBitRate: Double = 0
-    var restartOnResume = false
+    var restartOnForeground = false
 
     private var shouldPlay: Bool {
         isPlaying && !reduceMotion && applicationIsActive
@@ -43,15 +43,15 @@ struct AnimatedArtworkVideo: View {
             playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: isPlaying) { _ in
-            if isPlaying && restartOnResume {
-                playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
-            } else {
+            if isPlaying {
                 playback.resume(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+            } else {
+                playback.setPlaying(false)
             }
         }
         .onChange(of: reduceMotion) { _ in
-            if shouldPlay && restartOnResume {
-                playback.restart(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
+            if shouldPlay {
+                playback.resume(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
             } else {
                 playback.setPlaying(shouldPlay)
             }
@@ -79,7 +79,7 @@ struct AnimatedArtworkVideo: View {
         let wasActive = applicationIsActive
         applicationIsActive = true
         let shouldPlay = isPlaying && !reduceMotion
-        if restartOnResume && !wasActive {
+        if restartOnForeground && !wasActive {
             playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
         } else {
             playback.resume(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
@@ -131,7 +131,8 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                     guard let self, let player = self.player else { return }
                     player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
                         Task { @MainActor [weak self, weak player] in
-                            guard finished, let self, self.shouldPlay, let player else { return }
+                            guard finished, let self, self.shouldPlay,
+                                  let player, self.player === player else { return }
                             player.play()
                         }
                     }
@@ -181,15 +182,10 @@ private final class AnimatedArtworkPlayback: ObservableObject {
 
         let currentTime = player.currentTime()
         let duration = item.duration
-        let targetTime = currentTime.isNumeric
-            && (!duration.isNumeric || CMTimeCompare(currentTime, duration) < 0)
-            ? currentTime
-            : .zero
-        player.seek(to: targetTime, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
-            Task { @MainActor [weak self, weak player] in
-                guard finished, let self, self.shouldPlay, let player, self.player === player else { return }
-                player.play()
-            }
+        if currentTime.isNumeric, duration.isNumeric, CMTimeCompare(currentTime, duration) >= 0 {
+            seekToStartAndPlay(player)
+        } else {
+            player.play()
         }
     }
 
@@ -201,7 +197,8 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private func seekToStartAndPlay(_ player: AVPlayer) {
         player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
             Task { @MainActor [weak self, weak player] in
-                guard finished, let self, self.shouldPlay, let player else { return }
+                guard finished, let self, self.shouldPlay,
+                      let player, self.player === player else { return }
                 player.play()
             }
         }

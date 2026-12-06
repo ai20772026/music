@@ -45,39 +45,25 @@ struct MyView: View {
     }
 
     var body: some View {
+        let pageArtwork = isLocalPageArtworkEnabled ? localPageArtwork : nil
         ScenePreservingScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                profileCard
+                VStack(alignment: .leading, spacing: 0) {
+                    if let pageArtwork {
+                        localPageArtworkHeader(
+                            image: pageArtwork.image,
+                            aspectRatio: pageArtwork.aspectRatio
+                        )
+                        .padding(.horizontal, -phoneLayout.contentInset)
+                    }
+                    profileCard
+                }
                 accountCard
                 libraryActions
                 PlayerClearanceSpacer()
             }
-            .coordinateSpace(name: "myPageContent")
             .padding(.horizontal, phoneLayout.contentInset)
             .pageHeaderTopPadding(0)
-            .backgroundPreferenceValue(MyProfileCardBottomKey.self) { cardBottom in
-                GeometryReader { geometry in
-                    if isLocalPageArtworkEnabled,
-                       cardBottom > 0,
-                       let image = localPageArtworkImage {
-                        image
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: geometry.size.width, height: cardBottom, alignment: .top)
-                            .clipped()
-                            .overlay(alignment: .bottom) {
-                                LinearGradient(
-                                    colors: [.clear, Theme.LikedMusic.background(colorScheme)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                                .frame(height: min(180, max(80, cardBottom * 0.28)))
-                            }
-                            .accessibilityHidden(true)
-                            .allowsHitTesting(false)
-                    }
-                }
-            }
         }
         .sheet(isPresented: $showsProfileEditor) {
             LocalProfileEditor(name: $localName, avatar: $localAvatar, avatarPhoto: $localAvatarPhoto)
@@ -154,19 +140,33 @@ struct MyView: View {
         }
         .padding(Theme.Spacing.component)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
-        .background {
-            GeometryReader { geometry in
-                Color.clear.preference(
-                    key: MyProfileCardBottomKey.self,
-                    value: geometry.frame(in: .named("myPageContent")).maxY
-                )
-            }
-        }
     }
 
-    private var localPageArtworkImage: Image? {
-        guard let image = PlatformImage(data: localPageArtworkData) else { return nil }
-        return Image(platformImage: image)
+    private var localPageArtwork: (image: Image, aspectRatio: CGFloat)? {
+        guard let image = PlatformImage(data: localPageArtworkData),
+              image.size.width > 0, image.size.height > 0 else { return nil }
+        return (Image(platformImage: image), image.size.width / image.size.height)
+    }
+
+    private func localPageArtworkHeader(image: Image, aspectRatio: CGFloat) -> some View {
+        image
+            .resizable()
+            .aspectRatio(aspectRatio, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            .overlay(alignment: .bottom) {
+                GeometryReader { geometry in
+                    LinearGradient(
+                        colors: [.clear, Theme.LikedMusic.background(colorScheme)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: min(180, max(64, geometry.size.height * 0.28)))
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
     }
 
     #if os(iOS)
@@ -393,15 +393,6 @@ struct MyView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-}
-
-private struct MyProfileCardBottomKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        let next = nextValue()
-        if next > 0 { value = next }
     }
 }
 
