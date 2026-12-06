@@ -56,6 +56,19 @@ struct SettingsView: View {
                     .pageFormNavigationRow()
                 }
 
+                Section("音源") {
+                    Toggle(isOn: $settings.autoPreferSource) {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                            Text("播放时自动优选")
+                            Text("每首歌开始播放时比较官方与自定义音源；自定义音源音质更高时自动切换，已下载歌曲不受影响")
+                                .font(Theme.Typography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityLabel("播放时自动优选")
+                    .accessibilityHint("自定义音源提供更高音质时自动切换")
+                }
+
                 CustomSourcesSection(presentation: customSourcesPresentation)
 
                 #if os(iOS)

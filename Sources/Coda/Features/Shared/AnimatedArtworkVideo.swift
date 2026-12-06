@@ -78,9 +78,13 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                 queue: .main
             ) { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    guard let self, self.shouldPlay, let player = self.player else { return }
-                    player.seek(to: .zero)
-                    player.play()
+                    guard let self, let player = self.player else { return }
+                    player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
+                        Task { @MainActor [weak self, weak player] in
+                            guard finished, let self, self.shouldPlay, let player else { return }
+                            player.play()
+                        }
+                    }
                 }
             }
         }
@@ -91,7 +95,19 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         self.shouldPlay = shouldPlay
         guard let player else { return }
         if shouldPlay {
-            player.play()
+            guard let item = player.currentItem else { return }
+            let currentTime = player.currentTime()
+            let duration = item.duration
+            if currentTime.isNumeric, duration.isNumeric, CMTimeCompare(currentTime, duration) >= 0 {
+                player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
+                    Task { @MainActor [weak self, weak player] in
+                        guard finished, let self, self.shouldPlay, let player else { return }
+                        player.play()
+                    }
+                }
+            } else {
+                player.play()
+            }
         } else {
             player.pause()
         }

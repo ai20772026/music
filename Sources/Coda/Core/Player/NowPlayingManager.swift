@@ -29,9 +29,12 @@ final class NowPlayingManager {
     private var animatedArtworkOutput: AVPlayerItemVideoOutput?
     private var animatedArtworkEndObserver: NSObjectProtocol?
     private var staticArtwork: UIImage?
+    private var animatedArtworkURL: URL?
+    private var applicationStateObservers: [NSObjectProtocol] = []
     private var hasAnimatedArtworkFrame = false
     private var animatedArtworkIsPlaying = false
     private var animatedArtworkGeneration = 0
+    private var isApplicationInBackground = false
     #endif
 
     private init() {}
@@ -149,6 +152,7 @@ final class NowPlayingManager {
                 self?.animatedArtworkSettingChanged(enabled)
             }
             .store(in: &playbackStateCancellables)
+        installApplicationStateObservers()
         #endif
     }
 
@@ -296,6 +300,7 @@ final class NowPlayingManager {
                       self.animatedArtworkGeneration == generation else { return }
                 self.animatedArtworkLookupTask = nil
                 guard let url = result?.preferredURL else { return }
+                self.animatedArtworkURL = url
                 self.startAnimatedArtwork(url: url, trackID: trackID, generation: generation)
             } catch is CancellationError {
                 return
@@ -308,6 +313,7 @@ final class NowPlayingManager {
     }
 
     private func startAnimatedArtwork(url: URL, trackID: String, generation: Int) {
+        guard isApplicationInBackground, animatedArtworkPlayer == nil else { return }
         let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
         ])
@@ -329,10 +335,19 @@ final class NowPlayingManager {
             Task { @MainActor in
                 guard let self,
                       self.animatedArtworkGeneration == generation,
-                      self.animatedArtworkIsPlaying,
-                      let player else { return }
-                player.seek(to: .zero)
-                player.play()
+                      let player,
+                      self.animatedArtworkPlayer === player else { return }
+                player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
+                    Task { @MainActor [weak self, weak player] in
+                        guard finished,
+                              let self,
+                              self.animatedArtworkGeneration == generation,
+                              self.animatedArtworkIsPlaying,
+                              let player,
+                              self.animatedArtworkPlayer === player else { return }
+                        player.play()
+                    }
+                }
             }
         }
 
@@ -421,10 +436,56 @@ final class NowPlayingManager {
         }
     }
 
+    private func installApplicationStateObservers() {
+        guard applicationStateObservers.isEmpty else { return }
+        isApplicationInBackground = UIApplication.shared.applicationState == .background
+        let center = NotificationCenter.default
+        applicationStateObservers = [
+            center.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.applicationDidEnterBackground()
+                }
+            },
+            center.addObserver(
+                forName: UIApplication.willEnterForegroundNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.applicationWillEnterForeground()
+                }
+            }
+        ]
+    }
+
+    private func applicationDidEnterBackground() {
+        isApplicationInBackground = true
+        guard let animatedArtworkURL, let currentTrackID else { return }
+        startAnimatedArtwork(
+            url: animatedArtworkURL,
+            trackID: currentTrackID,
+            generation: animatedArtworkGeneration
+        )
+    }
+
+    private func applicationWillEnterForeground() {
+        isApplicationInBackground = false
+        stopAnimatedArtworkPlayback()
+    }
+
     private func stopAnimatedArtwork() {
         animatedArtworkGeneration += 1
         animatedArtworkLookupTask?.cancel()
         animatedArtworkLookupTask = nil
+        animatedArtworkURL = nil
+        stopAnimatedArtworkPlayback()
+    }
+
+    private func stopAnimatedArtworkPlayback() {
         animatedArtworkFrameTask?.cancel()
         animatedArtworkFrameTask = nil
         animatedArtworkPlayer?.pause()
