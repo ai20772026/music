@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var showsDisclaimer = false
     @StateObject private var customSourcesPresentation = CustomSourcesPresentation()
     @StateObject private var fileImporter = FilePicker()
+    @State private var customSourcesExpanded = false
     #if os(iOS)
     /// Edit mode for the whole Form; only the custom-source section turns it on, to reorder.
     @State private var editMode: EditMode = .inactive
@@ -69,8 +70,6 @@ struct SettingsView: View {
                     .accessibilityHint("自定义音源提供更高音质时自动切换")
                 }
 
-                CustomSourcesSection(presentation: customSourcesPresentation)
-
                 #if os(iOS)
                 Section("哔哩哔哩") {
                     Button {
@@ -80,8 +79,14 @@ struct SettingsView: View {
                     }
                     .pageFormNavigationRow()
                 }
+                #endif
 
-                Section("扩展插件") {
+                Section {
+                    CustomSourcesSection(
+                        presentation: customSourcesPresentation,
+                        isExpanded: $customSourcesExpanded
+                    )
+                    #if os(iOS)
                     NavigationLink {
                         PluginManagementView(kind: .musicFree)
                     } label: {
@@ -94,8 +99,14 @@ struct SettingsView: View {
                         Label("MyGo 插件", systemImage: "puzzlepiece.extension")
                     }
                     .pageFormNavigationRow()
+                    #endif
+                } header: {
+                    #if os(iOS)
+                    Text("音源与插件")
+                    #else
+                    Text("自定义音源")
+                    #endif
                 }
-                #endif
 
                 #if os(iOS)
                 Section("杂项") {

@@ -133,6 +133,7 @@ final class CustomSourcesPresentation: ObservableObject {
 struct CustomSourcesSection: View {
     @ObservedObject private var store = CustomSourceStore.shared
     @ObservedObject var presentation: CustomSourcesPresentation
+    @Binding var isExpanded: Bool
     @EnvironmentObject private var fileImporter: FilePicker
     @Environment(\.openURL) private var openURL
     #if os(iOS)
@@ -158,7 +159,17 @@ struct CustomSourcesSection: View {
     @State private var rowFrames: [String: CGRect] = [:]
 
     var body: some View {
-        Section {
+        DisclosureGroup(isExpanded: $isExpanded) {
+            #if os(iOS)
+            if store.sources.count > 1 || isReordering {
+                HStack {
+                    Spacer()
+                    Button(isReordering ? "完成" : "排序") { setReordering(!isReordering) }
+                        .font(Theme.Typography.caption.weight(.semibold))
+                        .buttonStyle(.borderless)
+                }
+            }
+            #endif
             ForEach(store.sources) { source in
                 row(source)
                     #if os(iOS)
@@ -212,20 +223,11 @@ struct CustomSourcesSection: View {
             }
             .modifier(AccountActionStyle())
             if presentation.isImporting { ProgressView("正在导入音源…") }
-        } header: {
-            HStack {
-                Text("自定义音源")
-                #if os(iOS)
-                Spacer()
-                if store.sources.count > 1 || isReordering {
-                    Button(isReordering ? "完成" : "排序") { setReordering(!isReordering) }
-                    .font(Theme.Typography.caption.weight(.semibold))
-                    .textCase(nil)
-                }
-                #endif
-            }
-        } footer: {
             Text("Coda 不提供、也不推荐任何音源，导入的脚本及其访问的服务由你自行选择并承担责任，请遵守所在地法律法规。下载功能只使用这里启用的音源，下载内容仅供个人学习和欣赏，请勿传播。")
+                .font(Theme.Typography.caption)
+                .foregroundStyle(.secondary)
+        } label: {
+            Text("自定义音源")
         }
         .disabled(presentation.isImporting)
         .onPreferenceChange(SourceRowFrames.self) { rowFrames = $0 }

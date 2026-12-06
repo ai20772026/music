@@ -3,7 +3,7 @@ import SwiftUI
 struct PlaybackLifecycle: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     #if os(iOS)
-    @State private var wasInBackground = false
+    @State private var wasOutsideForeground = false
     #endif
 
     func body(content: Content) -> some View {
@@ -17,17 +17,16 @@ struct PlaybackLifecycle: ViewModifier {
             }
             #else
             .onChange(of: scenePhase) { phase in
-                if phase == .background {
-                    wasInBackground = true
+                if phase != .active {
+                    wasOutsideForeground = true
                 }
                 if phase == .active {
                     let player = PlayerService.shared
                     player.refreshPlaybackPresentation()
-                    if wasInBackground, player.hasCurrentTrack {
-                        // Return from system Now Playing surfaces to the in-app player.
+                    if wasOutsideForeground, player.hasCurrentTrack {
                         player.showNowPlaying = true
                     }
-                    wasInBackground = false
+                    wasOutsideForeground = false
                 }
                 PlayerService.shared.checkpointPlayback()
                 Task { await SyncService.shared.setForeground(phase == .active) }

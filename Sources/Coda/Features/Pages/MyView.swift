@@ -40,6 +40,8 @@ struct MyView: View {
             .padding(.horizontal, phoneLayout.contentInset)
             .pageHeaderTopPadding(phoneLayout.contentInset)
             .appTabRootTitleLift(pageTopPadding: phoneLayout.contentInset)
+            // Preserve the scroll extent reduced by the negative title lift.
+            .padding(.bottom, phoneLayout.isEnabled ? AppTabRootTitleHeader.barOverlap : 0)
         }
         .appTabRootNavigationTitle(String(localized: "我的"))
         .sheet(isPresented: $showsProfileEditor) {

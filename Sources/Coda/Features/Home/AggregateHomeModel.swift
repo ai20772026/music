@@ -57,18 +57,13 @@ final class AggregateProviderHome: ObservableObject, Identifiable {
         await MusicProviderContext.scope(provider) {
             await Task {
                 async let songs: Void = loadDaily(force: force)
-                async let shelves: Void = loadDiscovery(force: force)
+                async let shelves: Void = discovery.load(loggedIn: isSignedIn, force: force)
                 async let similar: Void = loadSuggestions(force: force)
                 async let radar: Void = loadRadars(force: force)
                 async let modes: Void = loadScenes(force: force)
                 _ = await (songs, shelves, similar, radar, modes)
             }.value
         }
-    }
-
-    private func loadDiscovery(force: Bool) async {
-        guard provider == .kugou || provider == .bodian else { return }
-        await discovery.load(loggedIn: isSignedIn, force: force)
     }
 
     private func loadDaily(force: Bool) async {
