@@ -290,7 +290,7 @@ final class AnimatedArtworkAPI {
                 normalizedArtist == $0 || normalizedArtist.contains($0) || $0.contains(normalizedArtist)
             }) else { continue }
 
-            for candidate in [result.collectionViewUrl, result.trackViewUrl].compactMap({ $0 }) {
+            for candidate in [result.trackViewUrl, result.collectionViewUrl].compactMap({ $0 }) {
                 guard let url = URL(string: candidate),
                       url.scheme?.lowercased() == "https",
                       url.host?.lowercased() == "music.apple.com",

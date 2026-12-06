@@ -137,6 +137,11 @@ enum LXMCPlaylistArchive {
                 throw LXMCPlaylistArchiveError.invalidFile
             }
             playlists = values
+        case "playlist":
+            guard let playlist = root["data"] as? [String: Any] else {
+                throw LXMCPlaylistArchiveError.invalidFile
+            }
+            playlists = [playlist]
         default:
             throw LXMCPlaylistArchiveError.unsupportedFormat(type)
         }

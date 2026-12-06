@@ -147,7 +147,7 @@ struct AnimatedArtworkAPITests {
         #expect(AnimatedArtworkCacheProtocol.state.requestCount() == 2)
         #expect(appleSearchURL.host == "itunes.apple.com")
         #expect(artworkURL.path == "/api/v1/artwork/url")
-        #expect(artworkQuery == "https://music.apple.com/us/album/album/12345")
+        #expect(artworkQuery == "https://music.apple.com/us/album/album/12345?i=67890")
     }
 
     @Test func skipsArtworkLookupWhenAppleSearchHasNoMatchingSong() async throws {

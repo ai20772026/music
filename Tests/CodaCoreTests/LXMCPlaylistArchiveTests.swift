@@ -86,4 +86,18 @@ struct LXMCPlaylistArchiveTests {
         #expect(LXMCPlaylistArchive.neteaseTrackID(for: references[2]) == nil)
         #expect(!LXMCPlaylistArchive.isLocalTrack(references[2]))
     }
+
+    @Test func readsLuoXuePlaylistTypeWithMixedLocalAndProviderTracks() throws {
+        let data = Data(
+            #"{"type":"playlist","data":{"id":"playlist-id","name":"DJ","list":[{"singer":"未知歌手","id":"local:abc123","meta":{"id":"local:abc123","hash":"local:abc123","songId":"local:abc123","strMediaMid":"local:abc123"},"source":"local","name":"abc123"},{"singer":"Dr.Phonk","id":"464525381","meta":{"id":"464525381","songId":"464525381","picUrl":"https://example.com/cover.jpg"},"source":"kw","name":"瞌睡 (DJ版)"},{"singer":"Artist","id":"2737538354","meta":{"id":"2737538354","songId":"2737538354"},"source":"wy","name":"Song"}]}}"#.utf8
+        )
+        let contents = try LXMCPlaylistArchive.decodeContents(data)
+
+        #expect(contents.name == "DJ")
+        #expect(contents.tracks.count == 3)
+        #expect(LXMCPlaylistArchive.isLocalTrack(contents.tracks[0]))
+        #expect(contents.tracks[1].source == "kw")
+        #expect(contents.tracks[1].meta.picURL == "https://example.com/cover.jpg")
+        #expect(LXMCPlaylistArchive.neteaseTrackID(for: contents.tracks[2]) == 2737538354)
+    }
 }

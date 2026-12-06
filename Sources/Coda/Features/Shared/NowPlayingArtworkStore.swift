@@ -195,15 +195,15 @@ final class NowPlayingArtworkStore: ObservableObject {
 
         animatedArtworkTask = Task { [weak self] in
             do {
-                var result = try await AnimatedArtworkAPI.shared.search(
+                var result = try await AnimatedArtworkAPI.shared.searchBySong(
                     artist: artist,
-                    album: lookupAlbum,
-                    title: request.title,
+                    title: title,
                     forceRefresh: forceRefresh
                 )
-                if result?.preferredURL == nil, !title.isEmpty {
-                    result = try await AnimatedArtworkAPI.shared.searchBySong(
+                if result?.preferredURL == nil {
+                    result = try await AnimatedArtworkAPI.shared.search(
                         artist: artist,
+                        album: lookupAlbum,
                         title: title,
                         forceRefresh: forceRefresh
                     )
