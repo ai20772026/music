@@ -90,17 +90,17 @@ struct NowPlayingView: View {
                 backdrop
 
                 #if os(iOS)
-                if usesPortraitLayout(size: geo.size),
-                   let animatedArtworkURL = portraitAnimatedArtworkURL,
-                   !reducePlayerMotion {
-                    AnimatedArtworkVideo(
-                        url: animatedArtworkURL,
-                        isPlaying: portraitShowsArtwork,
-                        reloadID: artworkStore.animatedArtworkRevision,
-                        fitsFrame: artworkStore.animatedArtworkTallURL == nil
-                    )
+                if usesPortraitLayout(size: geo.size), portraitShowsArtwork {
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: colors.secondary.opacity(0.18), location: 0.36),
+                        .init(color: colors.primary.opacity(0.34), location: 0.68),
+                        .init(color: .black.opacity(0.72), location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                    .frame(height: geo.size.height * 0.54)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
                     .ignoresSafeArea()
-                    .opacity(portraitShowsArtwork ? 1 : 0)
+                    .allowsHitTesting(false)
                 }
                 if usesPortraitLayout(size: geo.size) {
                     portraitLayout(size: geo.size)
@@ -611,17 +611,47 @@ struct NowPlayingView: View {
             let coverSize = max(0, min(width,
                 available.size.height - controlsHeight - iPadMetadataHeight - 32))
             VStack(spacing: 0) {
-                portraitArtworkLink(size: coverSize, expanded: true)
-                    .offset(y: artworkOffset)
-                    .background {
-                        if measuresArtwork {
-                            GeometryReader { geometry in
-                                Color.clear.preference(key: PortraitArtworkFrameKey.self,
-                                    value: geometry.frame(in: .named("NowPlayingPortraitArtwork")))
+                ZStack {
+                    if !measuresArtwork, !reducePlayerMotion,
+                       let animatedArtworkURL = portraitAnimatedArtworkURL {
+                        GeometryReader { artwork in
+                            AnimatedArtworkVideo(
+                                url: animatedArtworkURL,
+                                isPlaying: portraitShowsArtwork,
+                                reloadID: artworkStore.animatedArtworkRevision,
+                                fitsFrame: artworkStore.animatedArtworkTallURL == nil,
+                                restartOnResume: true
+                            )
+                            .frame(
+                                width: artwork.size.width,
+                                height: artwork.size.height + min(iPadMetadataHeight, 48),
+                                alignment: .top
+                            )
+                            .mask {
+                                LinearGradient(stops: [
+                                    .init(color: .black, location: 0),
+                                    .init(color: .black, location: 0.9),
+                                    .init(color: .clear, location: 1)
+                                ], startPoint: .top, endPoint: .bottom)
                             }
                         }
+                        .opacity(portraitShowsArtwork ? 1 : 0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    portraitArtworkLink(size: coverSize, expanded: true)
+                        .offset(y: artworkOffset)
+                        .background {
+                            if measuresArtwork {
+                                GeometryReader { geometry in
+                                    Color.clear.preference(key: PortraitArtworkFrameKey.self,
+                                        value: geometry.frame(in: .named("NowPlayingPortraitArtwork")))
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 NowPlayingTrackInfoRow(
                     onOpenDestination: openTrackDestination,
                     largeMetadata: true,

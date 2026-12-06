@@ -269,6 +269,16 @@ final class CodaIOSUITests: XCTestCase {
         app.buttons["sidebarSettingsButton"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["settingsForm"].waitForExistence(timeout: 5))
         try inspect("设置")
+        let about = app.buttons["关于"].firstMatch
+        for _ in 0..<8 {
+            if about.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(about.isHittable, "The About settings page must be reachable")
+        about.tap()
+        XCTAssertTrue(app.navigationBars["关于"].waitForExistence(timeout: 5))
+        app.navigationBars["关于"].buttons["设置"].tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
         let miscellaneous = app.buttons["杂项"].firstMatch
         for _ in 0..<8 {
             if miscellaneous.isHittable { break }

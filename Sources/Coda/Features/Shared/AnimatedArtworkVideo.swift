@@ -8,15 +8,17 @@ struct AnimatedArtworkVideo: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var playback = AnimatedArtworkPlayback()
+    @State private var applicationIsActive = true
 
     let url: URL
     var isPlaying = true
     var reloadID = 0
     var fitsFrame = false
     var preferredPeakBitRate: Double = 0
+    var restartOnResume = false
 
     private var shouldPlay: Bool {
-        isPlaying && !reduceMotion && scenePhase == .active
+        isPlaying && !reduceMotion && applicationIsActive
     }
 
     var body: some View {
@@ -29,7 +31,10 @@ struct AnimatedArtworkVideo: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
-            playback.configure(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+            let isActive = UIApplication.shared.applicationState == .active
+            applicationIsActive = isActive
+            playback.configure(url: url, shouldPlay: isPlaying && !reduceMotion && isActive,
+                               preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: url) { value in
             playback.configure(url: value, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
@@ -38,22 +43,52 @@ struct AnimatedArtworkVideo: View {
             playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: isPlaying) { _ in
-            playback.resume(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+            if isPlaying && restartOnResume {
+                playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+            } else {
+                playback.resume(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+            }
         }
         .onChange(of: reduceMotion) { _ in
-            playback.setPlaying(shouldPlay)
-        }
-        .onChange(of: scenePhase) { phase in
-            if phase == .active {
-                playback.resume(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+            if shouldPlay && restartOnResume {
+                playback.restart(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
             } else {
                 playback.setPlaying(shouldPlay)
             }
+        }
+        .onChange(of: scenePhase) { _ in
+            if UIApplication.shared.applicationState == .active {
+                resumeForActiveApplication()
+            } else {
+                suspendForBackground()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            suspendForBackground()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            resumeForActiveApplication()
         }
         .onDisappear { playback.stop() }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: playback.isReady)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func resumeForActiveApplication() {
+        let wasActive = applicationIsActive
+        applicationIsActive = true
+        let shouldPlay = isPlaying && !reduceMotion
+        if restartOnResume && !wasActive {
+            playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+        } else {
+            playback.resume(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+        }
+    }
+
+    private func suspendForBackground() {
+        applicationIsActive = false
+        playback.setPlaying(false)
     }
 }
 

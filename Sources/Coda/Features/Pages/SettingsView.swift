@@ -16,23 +16,6 @@ struct SettingsView: View {
     @State private var editMode: EditMode = .inactive
     #endif
 
-    /// iPhone presents settings in a sheet with its own stack; Mac and iPad
-    /// show them in the main content column and push shared destinations.
-    private enum SettingsPage: Hashable {
-        case about, storage, licenses
-        #if os(iOS)
-        case misc
-        #endif
-    }
-
-    private var usesMainColumn: Bool {
-        #if os(iOS)
-        UIDevice.current.userInterfaceIdiom == .pad
-        #else
-        true
-        #endif
-    }
-
     var body: some View {
         // Keep custom-source presentations on this stable container rather than
         // the Form, which may be rebuilt while the app moves to the background.
@@ -42,24 +25,6 @@ struct SettingsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(CustomSourcesPresenter(presentation: customSourcesPresentation))
-        .navigationDestination(for: SettingsPage.self) { page in
-            switch page {
-            case .about:
-                if usesMainColumn {
-                    aboutSettingsPage(licensesRoute: Destination.openSourceLicenses)
-                } else {
-                    aboutSettingsPage(licensesRoute: SettingsPage.licenses)
-                }
-            case .storage:
-                storageSettingsPage
-            case .licenses:
-                OpenSourceLicensesView().settingsPlayerInset()
-            #if os(iOS)
-            case .misc:
-                miscellaneousSettingsPage
-            #endif
-            }
-        }
     }
 
     private var settingsForm: some View {
@@ -162,16 +127,22 @@ struct SettingsView: View {
                 if account.provider == .netease { SyncSettingsSection() }
 
                 Section("更多") {
-                    NavigationLink(value: SettingsPage.storage) {
+                    NavigationLink {
+                        storageSettingsPage
+                    } label: {
                         Label("存储空间", systemImage: "internaldrive")
                     }
                     .pageFormNavigationRow()
-                    NavigationLink(value: SettingsPage.about) {
+                    NavigationLink {
+                        aboutSettingsPage
+                    } label: {
                         Label("关于", systemImage: "info.circle")
                     }
                     .pageFormNavigationRow()
                     #if os(iOS)
-                    NavigationLink(value: SettingsPage.misc) {
+                    NavigationLink {
+                        miscellaneousSettingsPage
+                    } label: {
                         Label("杂项", systemImage: "ellipsis.circle")
                     }
                     .pageFormNavigationRow()
@@ -198,9 +169,9 @@ struct SettingsView: View {
         .onDisappear { SettingsReordering.shared.target = nil }
     }
 
-    private func aboutSettingsPage<Route: Hashable>(licensesRoute: Route) -> some View {
+    private var aboutSettingsPage: some View {
         Form {
-            AboutSections(licensesRoute: licensesRoute, showsDisclaimer: $showsDisclaimer)
+            AboutSections(licensesRoute: Destination.openSourceLicenses, showsDisclaimer: $showsDisclaimer)
                 .pageFormRows()
             #if os(iOS)
             Section {

@@ -37,7 +37,8 @@ struct NowPlayingPortraitArtwork: View {
                     url: animatedArtworkURL,
                     isPlaying: isPlaying,
                     reloadID: animatedArtworkRevision,
-                    fitsFrame: true
+                    fitsFrame: true,
+                    restartOnResume: true
                 )
             }
         }
