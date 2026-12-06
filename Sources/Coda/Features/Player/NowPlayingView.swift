@@ -50,6 +50,7 @@ struct NowPlayingView: View {
     #endif
 
     @Environment(\.accessibilityReduceMotion) private var reducePlayerMotion
+    @Environment(\.displayScale) private var displayScale
     @ScaledMetric(relativeTo: .title3) private var iPadMetadataHeight: CGFloat = 56
     #if os(iOS)
     @State private var showsSingleColumnLyrics = false
@@ -97,7 +98,10 @@ struct NowPlayingView: View {
                             url: animatedArtworkURL,
                             reloadID: artworkStore.animatedArtworkRevision,
                             fitsFrame: false,
-                            minimumPresentationPixels: 1_500_000,
+                            minimumPresentationPixels: max(
+                                1_500_000,
+                                geo.size.width * geo.size.height * displayScale * displayScale * 0.75
+                            ),
                             onReadyChanged: { portraitAnimatedArtworkReady = $0 }
                         )
                         .ignoresSafeArea()
@@ -108,11 +112,24 @@ struct NowPlayingView: View {
                             .init(color: .black.opacity(0.24), location: 0),
                             .init(color: .clear, location: 0.30),
                             .init(color: .clear, location: 0.58),
-                            .init(color: .black.opacity(0.24), location: 1),
+                            .init(color: .black.opacity(0.12), location: 1),
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: colors.primary.opacity(0.24), location: 0.52),
+                            .init(color: colors.secondary.opacity(0.34), location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: geo.size.height * 0.44)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                 }
@@ -517,7 +534,7 @@ struct NowPlayingView: View {
             .allowsHitTesting(!showsArtwork)
             .accessibilityHidden(showsArtwork)
 
-            portraitArtworkContent(width: width, artworkOffset: -24)
+            portraitArtworkContent(width: width, artworkOffset: -36)
                 .offset(y: showsArtwork || reducePlayerMotion ? 0 : -300)
                 .opacity(showsArtwork ? 1 : 0)
                 .allowsHitTesting(showsArtwork)
@@ -545,7 +562,7 @@ struct NowPlayingView: View {
         }
         .frame(width: width)
         .background {
-            portraitArtworkContent(width: width, measuresArtwork: true, artworkOffset: -24)
+            portraitArtworkContent(width: width, measuresArtwork: true, artworkOffset: -36)
                 .hidden()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

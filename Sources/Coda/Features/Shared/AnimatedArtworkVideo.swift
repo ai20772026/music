@@ -20,7 +20,8 @@ struct AnimatedArtworkVideo: View {
         guard playback.isReady else { return false }
         guard minimumPresentationPixels > 0 else { return true }
         let size = playback.presentationSize
-        return size.width * size.height >= minimumPresentationPixels || playback.resolutionWaitExpired
+        let hasEnoughPixels = size.width * size.height >= minimumPresentationPixels
+        return (hasEnoughPixels && playback.qualityWarmupElapsed) || playback.resolutionWaitExpired
     }
 
     private var shouldPlay: Bool {
@@ -96,12 +97,14 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     @Published private(set) var player: AVPlayer?
     @Published private(set) var isReady = false
     @Published private(set) var presentationSize = CGSize.zero
+    @Published private(set) var qualityWarmupElapsed = false
     @Published private(set) var resolutionWaitExpired = false
 
     private var currentURL: URL?
     private var endObserver: NSObjectProtocol?
     private var itemObservation: NSKeyValueObservation?
     private var presentationSizeObservation: NSKeyValueObservation?
+    private var qualityWarmupTask: Task<Void, Never>?
     private var resolutionWaitTask: Task<Void, Never>?
     private var shouldPlay = false
     private var hasStartedPlayback = false
@@ -125,7 +128,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                     self.isReady = isReady
                     guard self.minimumPresentationPixels > 0 else { return }
                     self.presentationSize = item.presentationSize
-                    if isReady { self.waitForClearResolutionIfNeeded(item: item) }
+                    if isReady { self.beginQualityGate(for: item) }
                 }
             }
             if self.minimumPresentationPixels > 0 {
@@ -162,12 +165,21 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         setPlaying(shouldPlay)
     }
 
-    private func waitForClearResolutionIfNeeded(item: AVPlayerItem) {
-        guard minimumPresentationPixels > 0,
-              presentationSize.width * presentationSize.height < minimumPresentationPixels,
+    private func beginQualityGate(for item: AVPlayerItem) {
+        guard minimumPresentationPixels > 0 else { return }
+        if qualityWarmupTask == nil, !qualityWarmupElapsed {
+            qualityWarmupTask = Task { @MainActor [weak self, weak item] in
+                do { try await Task.sleep(for: .seconds(2)) }
+                catch { return }
+                guard let self, let item, self.player?.currentItem === item else { return }
+                self.qualityWarmupElapsed = true
+                self.qualityWarmupTask = nil
+            }
+        }
+        guard presentationSize.width * presentationSize.height < minimumPresentationPixels,
               resolutionWaitTask == nil else { return }
         resolutionWaitTask = Task { @MainActor [weak self, weak item] in
-            do { try await Task.sleep(for: .milliseconds(2500)) }
+            do { try await Task.sleep(for: .seconds(4)) }
             catch { return }
             guard let self, let item, self.player?.currentItem === item else { return }
             self.resolutionWaitExpired = true
@@ -218,6 +230,8 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     }
 
     func stop() {
+        qualityWarmupTask?.cancel()
+        qualityWarmupTask = nil
         resolutionWaitTask?.cancel()
         resolutionWaitTask = nil
         player?.pause()
@@ -225,6 +239,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         player = nil
         isReady = false
         presentationSize = .zero
+        qualityWarmupElapsed = false
         resolutionWaitExpired = false
         itemObservation = nil
         presentationSizeObservation = nil

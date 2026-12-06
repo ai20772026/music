@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// Player bars currently on screen, in SwiftUI global coordinates (top-left
-/// origin of the window's root hosting view). Where the system has no zoom
-/// transition (macOS, and iOS before 18) the player grows out of the most
-/// recently placed bar and shrinks back into it, so it reads the frame here.
+/// origin of the window's root hosting view). Desktop and legacy iOS dismissal
+/// transitions use the most recently placed visible bar as their destination.
 @MainActor
 enum NowPlayingZoomSource {
     struct Source {

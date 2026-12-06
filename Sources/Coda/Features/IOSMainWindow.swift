@@ -241,9 +241,9 @@ struct IPadSplitStyle: ViewModifier {
 /// back with a flash on dismissal. An over-full-screen presentation keeps the
 /// page in place underneath for the whole time the player is shown.
 ///
-/// UIKit only mounts the player here (no system animation). Opening, closing
-/// and the handle drag all run through `CoverZoomMotion`, which grows the
-/// player out of the mini player and shrinks it back, like the iOS 18 zoom.
+/// UIKit only mounts the player here (no system animation). `CoverZoomMotion`
+/// fades the player in and handles drag-to-dismiss without showing the mini
+/// player's small cover as the first full-screen frame.
 private struct OverFullScreenCover<CoverContent: View>: UIViewControllerRepresentable {
     @Binding var isPresented: Bool
     var onDismiss: () -> Void
@@ -352,11 +352,10 @@ private struct OverFullScreenCover<CoverContent: View>: UIViewControllerRepresen
     }
 }
 
-/// Drives the pre-iOS 18 player surface: grows it out of the mini player,
-/// follows a downward drag from the handle, and shrinks it back into the mini
-/// player with the release velocity. The surface keeps its full-size layout
-/// throughout; only its transform and a rounded mask change, so the lyrics
-/// and the Metal background are never laid out at in-between sizes.
+/// Drives the pre-iOS 18 player surface: fades it in, follows a downward drag
+/// from the handle, and shrinks it back into the mini player on dismissal.
+/// The surface keeps its full-size layout throughout, so lyrics and the Metal
+/// background are never laid out at in-between sizes.
 ///
 /// The drag is a UIKit recognizer measured in window coordinates: the surface
 /// itself moves under the finger, so its own coordinates cannot be used.
@@ -405,32 +404,20 @@ private final class CoverZoomMotion: NSObject, UIGestureRecognizerDelegate {
     func open(completion: @escaping () -> Void) {
         guard let surface else { completion(); return }
         surface.layoutIfNeeded()
-        // The player takes the handle drag and the close from its first frame:
-        // both interrupt the open, so the transition ends for the presenter now
-        // rather than when the spring finally settles.
         defer {
             pan?.isEnabled = true
             completion()
         }
         if reduceMotion {
-            run(UIViewPropertyAnimator(duration: 0.2, curve: .easeInOut) { surface.alpha = 1 }) { position in
-                if position == .end { self.settleOpen() }
-            }
+            settleOpen()
             return
         }
-        apply(collapsedGeometry(of: surface), to: surface)
+        surface.transform = .identity
+        surface.mask = nil
         surface.alpha = 0
-        // The player covers the mini player within the first few frames, so
-        // the grow reads as one surface rather than a fade over a scale.
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+        let animator = UIViewPropertyAnimator(duration: 0.22, curve: .easeOut) {
             surface.alpha = 1
         }
-        // Response-based like the iOS 18 zoom: a soft start, no hard stop.
-        let animator = UIViewPropertyAnimator(
-            duration: 0,
-            timingParameters: Self.spring(response: 0.5, dampingFraction: 0.94)
-        )
-        animator.addAnimations { self.apply(.expanded(surface.bounds), to: surface) }
         run(animator) { position in
             if position == .end { self.settleOpen() }
         }
@@ -924,23 +911,17 @@ public struct IOSMainWindow: View {
     @ViewBuilder
     private var presentationRoot: some View {
         if #available(iOS 18.0, *) {
-            zoomNowPlayingRoot
+            modernNowPlayingRoot
         } else {
             coverNowPlayingRoot
         }
     }
 
     @available(iOS 18.0, *)
-    private var zoomNowPlayingRoot: some View {
+    private var modernNowPlayingRoot: some View {
         appContent
             .fullScreenCover(isPresented: $player.showNowPlaying, onDismiss: finishPlayerDismissal) {
                 systemNowPlayingPresentation
-                    .navigationTransition(
-                        .zoom(
-                            sourceID: NowPlayingTransitionID.surface,
-                            in: nowPlayingTransition
-                        )
-                    )
             }
     }
 
@@ -956,8 +937,7 @@ public struct IOSMainWindow: View {
 
     /// iOS 16–17 present the player over the full screen through UIKit, so the
     /// system owns sizing, safe areas and rotation while the page stays in
-    /// place underneath. The system zoom transition is iOS 18+, so the cover
-    /// zooms out of the mini player and closes by handle drag on its own.
+    /// place underneath. The player fades in instead of expanding a tiny cover.
     private var coverNowPlayingRoot: some View {
         appContent
             .background(
