@@ -50,7 +50,6 @@ struct NowPlayingView: View {
     #endif
 
     @Environment(\.accessibilityReduceMotion) private var reducePlayerMotion
-    @Environment(\.displayScale) private var displayScale
     @ScaledMetric(relativeTo: .title3) private var iPadMetadataHeight: CGFloat = 56
     #if os(iOS)
     @State private var showsSingleColumnLyrics = false
@@ -98,10 +97,7 @@ struct NowPlayingView: View {
                             url: animatedArtworkURL,
                             reloadID: artworkStore.animatedArtworkRevision,
                             fitsFrame: false,
-                            minimumPresentationPixels: max(
-                                1_500_000,
-                                geo.size.width * geo.size.height * displayScale * displayScale * 0.75
-                            ),
+                            preferredPeakBitRate: 30_000_000,
                             onReadyChanged: { portraitAnimatedArtworkReady = $0 }
                         )
                         .ignoresSafeArea()
@@ -173,7 +169,6 @@ struct NowPlayingView: View {
         .onAppear {
             showsSingleColumnLyrics = false
             portraitArtworkTransitionReady = false
-            artworkStore.refreshAnimatedArtwork()
         }
         .onChange(of: player.showNowPlaying) { isPresented in
             if isPresented {

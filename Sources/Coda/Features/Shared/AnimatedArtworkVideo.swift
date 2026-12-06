@@ -13,16 +13,8 @@ struct AnimatedArtworkVideo: View {
     var isPlaying = true
     var reloadID = 0
     var fitsFrame = false
-    var minimumPresentationPixels: CGFloat = 0
+    var preferredPeakBitRate: Double = 0
     var onReadyChanged: ((Bool) -> Void)? = nil
-
-    private var isReadyForDisplay: Bool {
-        guard playback.isReady else { return false }
-        guard minimumPresentationPixels > 0 else { return true }
-        let size = playback.presentationSize
-        let hasEnoughPixels = size.width * size.height >= minimumPresentationPixels
-        return (hasEnoughPixels && playback.qualityWarmupElapsed) || playback.resolutionWaitExpired
-    }
 
     private var shouldPlay: Bool {
         isPlaying && !reduceMotion && scenePhase == .active
@@ -30,7 +22,7 @@ struct AnimatedArtworkVideo: View {
 
     var body: some View {
         Group {
-            if isReadyForDisplay, let player = playback.player {
+            if playback.isReady, let player = playback.player {
                 AnimatedArtworkPlayerLayer(player: player, fitsFrame: fitsFrame)
             } else {
                 Color.clear
@@ -38,35 +30,19 @@ struct AnimatedArtworkVideo: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
-            playback.configure(
-                url: url,
-                shouldPlay: shouldPlay,
-                minimumPresentationPixels: minimumPresentationPixels
-            )
-            onReadyChanged?(isReadyForDisplay)
+            playback.configure(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+            onReadyChanged?(playback.isReady)
         }
-        .onChange(of: isReadyForDisplay) { onReadyChanged?($0) }
+        .onChange(of: playback.isReady) { onReadyChanged?($0) }
         .onChange(of: url) { value in
-            playback.configure(
-                url: value,
-                shouldPlay: shouldPlay,
-                minimumPresentationPixels: minimumPresentationPixels
-            )
+            playback.configure(url: value, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: reloadID) { _ in
-            playback.restart(
-                url: url,
-                shouldPlay: shouldPlay,
-                minimumPresentationPixels: minimumPresentationPixels
-            )
+            playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: isPlaying) { isPlaying in
             if isPlaying {
-                playback.restart(
-                    url: url,
-                    shouldPlay: shouldPlay,
-                    minimumPresentationPixels: minimumPresentationPixels
-                )
+                playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
             } else {
                 playback.setPlaying(shouldPlay)
             }
@@ -76,17 +52,13 @@ struct AnimatedArtworkVideo: View {
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
-                playback.restart(
-                    url: url,
-                    shouldPlay: shouldPlay,
-                    minimumPresentationPixels: minimumPresentationPixels
-                )
+                playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
             } else {
                 playback.setPlaying(shouldPlay)
             }
         }
         .onDisappear { playback.stop() }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: isReadyForDisplay)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: playback.isReady)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -96,26 +68,21 @@ struct AnimatedArtworkVideo: View {
 private final class AnimatedArtworkPlayback: ObservableObject {
     @Published private(set) var player: AVPlayer?
     @Published private(set) var isReady = false
-    @Published private(set) var presentationSize = CGSize.zero
-    @Published private(set) var qualityWarmupElapsed = false
-    @Published private(set) var resolutionWaitExpired = false
 
     private var currentURL: URL?
     private var endObserver: NSObjectProtocol?
     private var itemObservation: NSKeyValueObservation?
-    private var presentationSizeObservation: NSKeyValueObservation?
-    private var qualityWarmupTask: Task<Void, Never>?
-    private var resolutionWaitTask: Task<Void, Never>?
     private var shouldPlay = false
     private var hasStartedPlayback = false
-    private var minimumPresentationPixels: CGFloat = 0
 
-    func configure(url: URL, shouldPlay: Bool, minimumPresentationPixels: CGFloat) {
+    func configure(url: URL, shouldPlay: Bool, preferredPeakBitRate: Double) {
         if currentURL != url {
             stop()
-            self.minimumPresentationPixels = max(0, minimumPresentationPixels)
             currentURL = url
             let item = AVPlayerItem(url: url)
+            if preferredPeakBitRate > 0 {
+                item.preferredPeakBitRate = preferredPeakBitRate
+            }
             let player = AVPlayer(playerItem: item)
             player.isMuted = true
             player.volume = 0
@@ -126,22 +93,6 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self, self.player?.currentItem === item else { return }
                     self.isReady = isReady
-                    guard self.minimumPresentationPixels > 0 else { return }
-                    self.presentationSize = item.presentationSize
-                    if isReady { self.beginQualityGate(for: item) }
-                }
-            }
-            if self.minimumPresentationPixels > 0 {
-                presentationSizeObservation = item.observe(\.presentationSize, options: [.initial, .new]) { [weak self] item, _ in
-                    let size = item.presentationSize
-                    Task { @MainActor [weak self] in
-                        guard let self, self.player?.currentItem === item else { return }
-                        self.presentationSize = size
-                        if size.width * size.height >= self.minimumPresentationPixels {
-                            self.resolutionWaitTask?.cancel()
-                            self.resolutionWaitTask = nil
-                        }
-                    }
                 }
             }
             endObserver = NotificationCenter.default.addObserver(
@@ -159,32 +110,8 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                     }
                 }
             }
-        } else {
-            self.minimumPresentationPixels = max(0, minimumPresentationPixels)
         }
         setPlaying(shouldPlay)
-    }
-
-    private func beginQualityGate(for item: AVPlayerItem) {
-        guard minimumPresentationPixels > 0 else { return }
-        if qualityWarmupTask == nil, !qualityWarmupElapsed {
-            qualityWarmupTask = Task { @MainActor [weak self, weak item] in
-                do { try await Task.sleep(for: .seconds(2)) }
-                catch { return }
-                guard let self, let item, self.player?.currentItem === item else { return }
-                self.qualityWarmupElapsed = true
-                self.qualityWarmupTask = nil
-            }
-        }
-        guard presentationSize.width * presentationSize.height < minimumPresentationPixels,
-              resolutionWaitTask == nil else { return }
-        resolutionWaitTask = Task { @MainActor [weak self, weak item] in
-            do { try await Task.sleep(for: .seconds(4)) }
-            catch { return }
-            guard let self, let item, self.player?.currentItem === item else { return }
-            self.resolutionWaitExpired = true
-            self.resolutionWaitTask = nil
-        }
     }
 
     func setPlaying(_ shouldPlay: Bool) {
@@ -210,13 +137,9 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         }
     }
 
-    func restart(url: URL, shouldPlay: Bool, minimumPresentationPixels: CGFloat) {
+    func restart(url: URL, shouldPlay: Bool, preferredPeakBitRate: Double) {
         stop()
-        configure(
-            url: url,
-            shouldPlay: shouldPlay,
-            minimumPresentationPixels: minimumPresentationPixels
-        )
+        configure(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
     }
 
     private func seekToStartAndPlay(_ player: AVPlayer) {
@@ -230,19 +153,11 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     }
 
     func stop() {
-        qualityWarmupTask?.cancel()
-        qualityWarmupTask = nil
-        resolutionWaitTask?.cancel()
-        resolutionWaitTask = nil
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         player = nil
         isReady = false
-        presentationSize = .zero
-        qualityWarmupElapsed = false
-        resolutionWaitExpired = false
         itemObservation = nil
-        presentationSizeObservation = nil
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
             self.endObserver = nil
@@ -250,7 +165,6 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         currentURL = nil
         shouldPlay = false
         hasStartedPlayback = false
-        minimumPresentationPixels = 0
     }
 }
 

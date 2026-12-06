@@ -101,7 +101,7 @@ final class NowPlayingArtworkStore: ObservableObject {
             colors = .fallback
         }
 
-        loadArtworkForCurrentTrack(forceRefreshAnimated: artworkIsNeeded)
+        loadArtworkForCurrentTrack()
     }
 
     func setArtworkNeeded(_ artworkIsNeeded: Bool) {
@@ -109,7 +109,7 @@ final class NowPlayingArtworkStore: ObservableObject {
         self.artworkIsNeeded = artworkIsNeeded
 
         if artworkIsNeeded {
-            loadArtworkForCurrentTrack(forceRefreshAnimated: true)
+            loadArtworkForCurrentTrack()
         } else {
             cancelArtworkLoad()
             artwork = nil
@@ -167,11 +167,12 @@ final class NowPlayingArtworkStore: ObservableObject {
     }
 
     #if os(iOS)
-    func refreshAnimatedArtwork() {
+    func refreshAnimatedArtwork(forceRefresh: Bool = false) {
         guard artworkIsNeeded, let request else { return }
+        guard forceRefresh || (animatedArtworkURL == nil && animatedArtworkTask == nil) else { return }
         animatedArtworkTask?.cancel()
         animatedArtworkTask = nil
-        loadAnimatedArtwork(for: request, forceRefresh: true)
+        loadAnimatedArtwork(for: request, forceRefresh: forceRefresh)
     }
 
     private func animatedArtworkSettingChanged(_ isEnabled: Bool) {
