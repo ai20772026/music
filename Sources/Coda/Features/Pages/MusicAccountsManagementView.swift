@@ -4,6 +4,7 @@ struct MusicAccountsManagementView: View {
     @StateObject private var presentation = MusicAccountsPresentation()
     @State private var editMode: EditMode = .inactive
     #if os(iOS)
+    @ObservedObject private var bilibiliAccountPresentation = BilibiliAccountPresentation.shared
     @ObservedObject private var musicFreePlugins = ExternalPluginRegistry.musicFree
     @ObservedObject private var myGoPlugins = ExternalPluginRegistry.myGo
     #endif
@@ -13,6 +14,7 @@ struct MusicAccountsManagementView: View {
             MusicAccountsSection(presentation: presentation)
                 .pageFormRows()
             #if os(iOS)
+            BilibiliAccountManagementSection(presentation: bilibiliAccountPresentation)
             Section("插件音源") {
                 ForEach(AppPlatformRegistry.all().filter {
                     if case .plugin = $0.source { return true }
@@ -28,11 +30,21 @@ struct MusicAccountsManagementView: View {
                 }
             }
             #endif
+            #if os(iOS)
+            Section {
+                PlayerClearanceSpacer()
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            #endif
         }
         .pageFormStyle()
         .nativeTabBarScrolling()
         .environment(\.editMode, $editMode)
         .modifier(MusicAccountsPresenter(presentation: presentation))
+        #if os(iOS)
+        .modifier(BilibiliAccountPresenter(presentation: bilibiliAccountPresentation))
+        #endif
         .navigationTitle("账号管理")
         .onDisappear { SettingsReordering.shared.target = nil }
     }

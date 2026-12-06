@@ -39,6 +39,7 @@ struct AnimatedArtworkVideo: View {
             playback.setPlaying(shouldPlay)
         }
         .onDisappear { playback.stop() }
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }

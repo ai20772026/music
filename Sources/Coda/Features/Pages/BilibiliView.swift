@@ -19,6 +19,151 @@ private struct BilibiliVideoTrackEntry: Identifiable {
 }
 
 @MainActor
+private final class BilibiliPlatformSearchModel: ObservableObject {
+    @Published private(set) var entries: [BilibiliVideoTrackEntry] = []
+    @Published private(set) var isLoading = false
+    @Published private(set) var errorMessage: String?
+    @Published private(set) var hasMore = false
+    private var page = 1
+    private var requestID = UUID()
+
+    func search(_ query: String, reset: Bool = false) async {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if reset {
+            requestID = UUID()
+            isLoading = false
+            entries = []
+            errorMessage = nil
+            page = 1
+            hasMore = false
+        }
+        guard !query.isEmpty, !isLoading, reset || hasMore else { return }
+        let request = requestID
+        let requestedPage = page
+        isLoading = true
+        errorMessage = nil
+        defer { if requestID == request { isLoading = false } }
+
+        do {
+            let videos = try await BilibiliIOSAPI.shared.search(query, page: requestedPage)
+            guard !Task.isCancelled, requestID == request else { return }
+            let results = try videos.map {
+                BilibiliVideoTrackEntry(video: $0, track: try BilibiliPlaybackController.previewTrack($0))
+            }
+            var seen = Set(entries.map(\.id))
+            entries.append(contentsOf: results.filter { seen.insert($0.id).inserted })
+            hasMore = videos.count >= 20
+            page = requestedPage + 1
+        } catch {
+            guard !Task.isCancelled, requestID == request else { return }
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct BilibiliPlatformSearchResultsView: View {
+    let query: String
+    let tab: SearchViewModel.Tab
+    @StateObject private var model = BilibiliPlatformSearchModel()
+
+    private var supportsVideoResults: Bool { tab == .all || tab == .songs }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+            if !supportsVideoResults {
+                Text("哔哩哔哩目前支持视频搜索")
+                    .font(Theme.Typography.secondary)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 72)
+            } else if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                EmptyStateView(icon: "play.rectangle", title: "搜索哔哩哔哩视频")
+                    .frame(maxWidth: .infinity, minHeight: 140)
+            } else {
+                if model.entries.isEmpty, model.isLoading {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 100)
+                }
+                if let error = model.errorMessage {
+                    ErrorStateView(message: error) {
+                        Task { await model.search(query, reset: true) }
+                    }
+                }
+                LazyVStack(spacing: Theme.Spacing.small) {
+                    ForEach(Array(model.entries.enumerated()), id: \.element.id) { index, entry in
+                        resultRow(entry)
+                            .onAppear {
+                                if index == model.entries.count - 1, model.hasMore, !model.isLoading {
+                                    Task { await model.search(query) }
+                                }
+                            }
+                    }
+                }
+                if model.isLoading, !model.entries.isEmpty {
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.Spacing.control)
+                }
+                if model.entries.isEmpty, !model.isLoading, model.errorMessage == nil {
+                    Text("没有找到视频")
+                        .font(Theme.Typography.secondary)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 72)
+                }
+            }
+        }
+        .padding(.horizontal, Theme.Layout.contentInset)
+        .task(id: query) {
+            guard supportsVideoResults else { return }
+            do { try await Task.sleep(for: .milliseconds(300)) }
+            catch { return }
+            guard !Task.isCancelled else { return }
+            await model.search(query, reset: true)
+        }
+        .accessibilityIdentifier("bilibiliSearchResults")
+    }
+
+    private func resultRow(_ entry: BilibiliVideoTrackEntry) -> some View {
+        Button {
+            Task { await play(entry.video) }
+        } label: {
+            HStack(spacing: Theme.Spacing.control) {
+                CachedAsyncImage(url: entry.video.coverURL)
+                    .frame(width: 112, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                    Text(entry.track.name)
+                        .font(Theme.Typography.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Text(entry.video.uploader)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "play.fill")
+                    .foregroundStyle(Theme.accent)
+            }
+            .padding(Theme.Spacing.small)
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func play(_ video: BilibiliVideo) async {
+        do {
+            var detailed = try await BilibiliIOSAPI.shared.video(bvid: video.bvid)
+            detailed.requestedPage = video.requestedPage
+            guard let part = detailed.parts.first(where: { $0.page == video.requestedPage })
+                    ?? detailed.parts.first else {
+                throw BilibiliAPIError.invalidVideo
+            }
+            try BilibiliPlaybackController.shared.play(video: detailed, part: part)
+        } catch {
+            ToastCenter.shared.show(error.localizedDescription)
+        }
+    }
+}
+
+@MainActor
 private final class BilibiliViewModel: ObservableObject {
     @Published var entries: [BilibiliVideoTrackEntry] = []
     @Published var folders: [BilibiliFavoriteFolder] = []
@@ -454,6 +599,8 @@ struct BilibiliView: View {
 #if os(iOS)
 @MainActor
 final class BilibiliAccountPresentation: ObservableObject {
+    static let shared = BilibiliAccountPresentation()
+
     @Published var showsQRLogin = false
     @Published private(set) var isLoggedIn = BilibiliIOSAPI.shared.isLoggedIn
     @Published private(set) var accountName: String?

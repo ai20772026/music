@@ -112,8 +112,6 @@ private struct AggregateProviderFeatureCard: View {
     @ObservedObject private var player = PlayerService.shared
 
     private var provider: MusicProvider { home.provider }
-    private var tint: Color { provider.palette.first ?? Theme.accent }
-
     private var options: [AggregateFeature] {
         var result = features
         if provider == .qishui {
@@ -214,10 +212,16 @@ private struct AggregateProviderFeatureCard: View {
         }
         .padding(Theme.Spacing.component)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous))
+        .foregroundStyle(.white)
+        .background {
+            GeometryReader { proxy in
+                MusicAccountCardBackground(style: .flowing(provider), size: proxy.size)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous)
-                .strokeBorder(tint.opacity(0.28), lineWidth: 0.5)
+                .strokeBorder(.white.opacity(0.28), lineWidth: 0.5)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("aggregate-feature-provider-\(provider.rawValue)")
@@ -228,16 +232,20 @@ private struct AggregateProviderFeatureCard: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                 Image(systemName: icon(for: feature))
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(tint)
+                    .foregroundStyle(.white)
                 Text(feature.headline)
                     .font(Theme.Typography.caption.weight(.medium))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.white)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
             .padding(.horizontal, Theme.Spacing.small)
-            .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
+            .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.standard)
+                    .strokeBorder(.white.opacity(0.16), lineWidth: 0.5)
+            }
             .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
         }
         .buttonStyle(.plain)

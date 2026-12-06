@@ -47,7 +47,9 @@ final class NowPlayingArtworkStore: ObservableObject {
                     self?.update(
                         trackID: track?.id,
                         artworkURL: track?.album.picUrl,
-                        artist: track?.artistNames,
+                        artist: track?.artists.first(where: {
+                            !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        })?.name ?? track?.artistNames,
                         album: track?.album.name,
                         title: track?.name
                     )
@@ -172,17 +174,26 @@ final class NowPlayingArtworkStore: ObservableObject {
     private func loadAnimatedArtwork(for request: Request) {
         guard SettingsManager.shared.animatedArtworkEnabled,
               let artist = request.artist?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !artist.isEmpty,
-              let album = request.album?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !album.isEmpty else { return }
+              !artist.isEmpty else { return }
+        let album = request.album?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let title = request.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let lookupAlbum = album.isEmpty ? title : album
+        guard !lookupAlbum.isEmpty else { return }
 
         animatedArtworkTask = Task { [weak self] in
             do {
-                let result = try await AnimatedArtworkAPI.shared.search(
+                var result = try await AnimatedArtworkAPI.shared.search(
                     artist: artist,
-                    album: album,
+                    album: lookupAlbum,
                     title: request.title
                 )
+                if result?.preferredURL == nil, !title.isEmpty, title != lookupAlbum {
+                    result = try await AnimatedArtworkAPI.shared.search(
+                        artist: artist,
+                        album: title,
+                        title: title
+                    )
+                }
                 guard !Task.isCancelled, let self, self.request == request else { return }
                 self.animatedArtworkURL = result?.preferredURL
                 self.animatedArtworkTask = nil

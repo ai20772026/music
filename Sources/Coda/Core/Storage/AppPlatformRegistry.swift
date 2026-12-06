@@ -3,6 +3,7 @@ import Foundation
 struct AppPlatform: Hashable, Identifiable {
     enum Source: Hashable {
         case music(MusicProvider)
+        case bilibili
         case plugin(ExternalPluginKind, String)
     }
 
@@ -12,6 +13,7 @@ struct AppPlatform: Hashable, Identifiable {
     var id: String {
         switch source {
         case .music(let provider): "music:\(provider.rawValue)"
+        case .bilibili: "bilibili"
         case .plugin(let kind, let pluginID): "plugin:\(kind.rawValue):\(pluginID)"
         }
     }
@@ -30,6 +32,7 @@ enum AppPlatformRegistry {
         var result = providers.map { AppPlatform(source: .music($0), name: $0.name) }
 
         #if os(iOS)
+        result.append(AppPlatform(source: .bilibili, name: "哔哩哔哩"))
         for kind in ExternalPluginKind.allCases {
             let store = ExternalPluginRegistry.store(for: kind)
             result += store.plugins

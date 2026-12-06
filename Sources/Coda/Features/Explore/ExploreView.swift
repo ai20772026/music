@@ -22,6 +22,12 @@ struct ExploreView: View {
                     switch platform.source {
                     case .music(let provider):
                         providerSection(provider)
+                    case .bilibili:
+                        #if os(iOS)
+                        bilibiliSection
+                        #else
+                        EmptyView()
+                        #endif
                     case .plugin(let kind, let pluginID):
                         #if os(iOS)
                         pluginSection(platform.name, kind: kind, pluginID: pluginID)
@@ -77,9 +83,51 @@ struct ExploreView: View {
             }
         }
         .padding(Theme.Spacing.component)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
+        .foregroundStyle(.white)
+        .background {
+            GeometryReader { proxy in
+                MusicAccountCardBackground(style: .flowing(provider), size: proxy.size)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
+                .strokeBorder(.white.opacity(0.24), lineWidth: 0.5)
+        }
         .accessibilityIdentifier("explore-provider-\(provider.rawValue)")
     }
+
+    #if os(iOS)
+    private var bilibiliSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+            HStack(spacing: Theme.Spacing.control) {
+                Image(systemName: "play.rectangle.fill")
+                    .font(.system(size: 24))
+                Text("哔哩哔哩")
+                    .font(Theme.Typography.sectionTitle)
+                Spacer()
+            }
+            NavigationLink(value: Destination.bilibili) {
+                Label("推荐、动态、收藏与视频搜索", systemImage: "safari")
+                    .font(Theme.Typography.secondary.weight(.medium))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                    .padding(.horizontal, Theme.Spacing.component)
+                    .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(Theme.Spacing.component)
+        .foregroundStyle(.white)
+        .background(
+            LinearGradient(colors: [Color(red: 0.92, green: 0.22, blue: 0.42),
+                                    Color(red: 0.52, green: 0.12, blue: 0.32)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
+        )
+        .accessibilityIdentifier("explore-bilibili")
+    }
+    #endif
 
     #if os(iOS)
     private func pluginSection(_ name: String, kind: ExternalPluginKind, pluginID: String) -> some View {
@@ -114,15 +162,15 @@ struct ExploreView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.control) {
                 Image(systemName: icon)
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(.white)
                 Text(title)
                     .font(Theme.Typography.secondary.weight(.medium))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.white)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
             .padding(.horizontal, Theme.Spacing.component)
-            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+            .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
     }

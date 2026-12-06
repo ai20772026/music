@@ -271,12 +271,14 @@ final class SearchSession: ObservableObject {
     enum Scope: Hashable {
         case all
         case platform(MusicProvider)
+        case bilibili
         case plugin(ExternalPluginKind, String)
 
         var id: String {
             switch self {
             case .all: "all"
             case .platform(let provider): "music:\(provider.rawValue)"
+            case .bilibili: "bilibili"
             case .plugin(let kind, let pluginID): "plugin:\(kind.rawValue):\(pluginID)"
             }
         }
@@ -285,6 +287,7 @@ final class SearchSession: ObservableObject {
             switch self {
             case .all: return String(localized: "综合")
             case .platform(let provider): return provider.shortName
+            case .bilibili: return "哔哩哔哩"
             case .plugin(let kind, let id):
                 return AppPlatformRegistry.all().first {
                     $0.source == .plugin(kind, id)
@@ -558,7 +561,20 @@ struct SearchView: View {
         session.model(aggregating: !mode.searchProviders.isEmpty || session.scope != .all)
     }
 
+    @ViewBuilder
     private var regularSearchResults: some View {
+        #if os(iOS)
+        if case .bilibili = session.scope {
+            BilibiliPlatformSearchResultsView(query: searchText, tab: searchModel.tab)
+        } else {
+            regularMusicSearchResults
+        }
+        #else
+        regularMusicSearchResults
+        #endif
+    }
+
+    private var regularMusicSearchResults: some View {
         let aggregating = !mode.searchProviders.isEmpty || session.scope != .all
         let model = session.model(aggregating: aggregating)
         return Group {
@@ -672,6 +688,12 @@ struct SearchView: View {
                         scopeChip(platform.name, selected: session.scope == .plugin(kind, id),
                                   color: Theme.accent, systemImage: "puzzlepiece.extension.fill") {
                             session.scope = .plugin(kind, id)
+                        }
+                    case .bilibili:
+                        scopeChip(platform.name, selected: session.scope == .bilibili,
+                                  color: Color(red: 0.92, green: 0.22, blue: 0.42),
+                                  systemImage: "play.rectangle.fill") {
+                            session.scope = .bilibili
                         }
                     }
                 }

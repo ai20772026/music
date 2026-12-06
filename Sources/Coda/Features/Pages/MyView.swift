@@ -7,6 +7,9 @@ struct MyView: View {
     @ObservedObject private var accounts = MusicAccountManager.shared
     @ObservedObject private var localTracks = LocalFavoritesStore.shared
     @ObservedObject private var localAlbums = LocalAlbumFavoritesStore.shared
+    #if os(iOS)
+    @ObservedObject private var bilibiliAccount = BilibiliAccountPresentation.shared
+    #endif
     @Environment(\.openDestination) private var openDestination
     @State private var showsProfileEditor = false
     @State private var isExporting = false
@@ -44,6 +47,9 @@ struct MyView: View {
                 ToastCenter.shared.show("导出本地收藏失败：\(error.localizedDescription)")
             }
         }
+        #if os(iOS)
+        .task { await bilibiliAccount.refresh() }
+        #endif
     }
 
     private var profileCard: some View {
@@ -87,7 +93,12 @@ struct MyView: View {
                 }
             }
 
-            if signedInProviders.isEmpty {
+            #if os(iOS)
+            let hasLoggedInAccount = !signedInProviders.isEmpty || bilibiliAccount.isLoggedIn
+            #else
+            let hasLoggedInAccount = !signedInProviders.isEmpty
+            #endif
+            if !hasLoggedInAccount {
                 Text("尚未登录音乐平台账号")
                     .font(Theme.Typography.secondary)
                     .foregroundStyle(.secondary)
@@ -106,6 +117,23 @@ struct MyView: View {
                     }
                     .padding(.vertical, Theme.Spacing.tight)
                 }
+                #if os(iOS)
+                if bilibiliAccount.isLoggedIn {
+                    HStack(spacing: Theme.Spacing.control) {
+                        Image(systemName: "play.rectangle.fill")
+                            .font(.system(size: 22))
+                            .foregroundStyle(Color(red: 0.92, green: 0.22, blue: 0.42))
+                            .frame(width: 26)
+                        Text("哔哩哔哩")
+                            .font(Theme.Typography.body)
+                        Spacer()
+                        Text("已登录")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, Theme.Spacing.tight)
+                }
+                #endif
             }
         }
         .padding(Theme.Spacing.component)

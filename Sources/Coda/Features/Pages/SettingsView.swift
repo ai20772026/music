@@ -11,7 +11,6 @@ struct SettingsView: View {
     @StateObject private var customSourcesPresentation = CustomSourcesPresentation()
     @StateObject private var fileImporter = FilePicker()
     #if os(iOS)
-    @StateObject private var bilibiliAccountPresentation = BilibiliAccountPresentation()
     /// Edit mode for the whole Form; only the custom-source section turns it on, to reorder.
     @State private var editMode: EditMode = .inactive
     #endif
@@ -31,16 +30,12 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        // Login and custom-source sheets hang off this plain container, not the Form:
-        // a sheet on the Form is rebuilt when iOS snapshots the app on the way to
-        // the background, which reset a QR login the user was scanning elsewhere.
+        // Keep custom-source presentations on this stable container rather than
+        // the Form, which may be rebuilt while the app moves to the background.
         VStack(spacing: 0) {
             settingsForm
                 .accessibilityIdentifier("settingsForm")
         }
-        #if os(iOS)
-        .modifier(BilibiliAccountPresenter(presentation: bilibiliAccountPresentation))
-        #endif
         .modifier(CustomSourcesPresenter(presentation: customSourcesPresentation))
     }
 
@@ -52,9 +47,18 @@ struct SettingsView: View {
                 AutoMixSettingsSection()
                 #endif
 
-                #if os(iOS)
-                BilibiliAccountManagementSection(presentation: bilibiliAccountPresentation)
+                Section("账号") {
+                    Button {
+                        openDestination(.accountManagement)
+                    } label: {
+                        Label("账号管理", systemImage: "person.2")
+                    }
+                    .pageFormNavigationRow()
+                }
 
+                CustomSourcesSection(presentation: customSourcesPresentation)
+
+                #if os(iOS)
                 Section("哔哩哔哩") {
                     Button {
                         openDestination(.bilibili)
@@ -79,8 +83,6 @@ struct SettingsView: View {
                     .pageFormNavigationRow()
                 }
                 #endif
-
-                CustomSourcesSection(presentation: customSourcesPresentation)
 
                 #if os(iOS)
                 Section("杂项") {
