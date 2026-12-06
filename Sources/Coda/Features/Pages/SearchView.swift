@@ -408,9 +408,6 @@ struct SearchView: View {
         .onChange(of: searchText) { newValue in
             session.setQuery(newValue)
         }
-        .appTabRootNavigationTitle(searchText.isEmpty
-                                ? String(localized: "搜索")
-                                : String(localized: "搜索：\(searchText)"))
         .onChange(of: mode.searchProviders) { _ in
             session.platformsChanged(to: searchablePlatforms.compactMap(\.provider))
         }
@@ -511,7 +508,6 @@ struct SearchView: View {
         ScenePreservingScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 #if os(iOS)
-                AppTabRootTitleHeader(pageGapBelow: Theme.Spacing.section + 8)
                 if showsSearchInput && (UIDevice.current.userInterfaceIdiom == .pad || phoneLayout.isEnabled) {
                     inlineSearchField
                         .padding(.horizontal, phoneLayout.contentInset)
@@ -552,7 +548,6 @@ struct SearchView: View {
                 }
                 PlayerClearanceSpacer()
             }
-            .appTabRootTitleLift()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -810,7 +805,6 @@ struct SearchKindView: View {
             .padding(.top, Theme.Layout.contentInset)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle(LocalizedStringKey(route.kind.rawValue))
     }
 }
 
