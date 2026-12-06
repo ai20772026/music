@@ -169,11 +169,15 @@ struct NowPlayingView: View {
         .onAppear {
             showsSingleColumnLyrics = false
             portraitArtworkTransitionReady = false
+            portraitAnimatedArtworkReady = false
+            portraitArtworkPageFrame = .zero
         }
         .onChange(of: player.showNowPlaying) { isPresented in
             if isPresented {
                 showsSingleColumnLyrics = false
                 portraitArtworkTransitionReady = false
+                portraitAnimatedArtworkReady = false
+                portraitArtworkPageFrame = .zero
             }
         }
         .task(id: player.showNowPlaying) {
@@ -185,6 +189,8 @@ struct NowPlayingView: View {
         .onDisappear {
             showsSingleColumnLyrics = false
             portraitArtworkTransitionReady = false
+            portraitAnimatedArtworkReady = false
+            portraitArtworkPageFrame = .zero
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { artworkStore.refreshAnimatedArtwork() }
@@ -317,14 +323,14 @@ struct NowPlayingView: View {
         init(width: CGFloat) { scale = min(1.15, max(0.95, width / 356)) }
         init(scale: CGFloat) { self.scale = scale }
         var progressHeight: CGFloat { 52 * scale }
-        var progressGap: CGFloat { 24 * scale }
+        var progressGap: CGFloat { 16 * scale }
         var transportHeight: CGFloat { 82 * scale }
-        var transportGap: CGFloat { 36 * scale }
+        var transportGap: CGFloat { 24 * scale }
         var volumeHeight: CGFloat { 32 * scale }
-        var utilityGap: CGFloat { 4 * scale }
+        var utilityGap: CGFloat { 2 * scale }
         var utilityHeight: CGFloat { 50 * scale }
         var trackHeight: CGFloat { 7 * scale }
-        var totalHeight: CGFloat { 280 * scale }
+        var totalHeight: CGFloat { 258 * scale }
     }
 
     private func playbackControls<Utility: View>(width: CGFloat, animated: Bool = false,
@@ -420,7 +426,9 @@ struct NowPlayingView: View {
     }
 
     private var portraitShowsArtwork: Bool {
-        !showsSingleColumnLyrics && iPadPanel == .lyrics && playlistTrack == nil
+        (!portraitArtworkTransitionReady || !showsSingleColumnLyrics)
+            && iPadPanel == .lyrics
+            && playlistTrack == nil
     }
 
     /// The playback controls float over the lyrics and fade out after 3s of
@@ -469,7 +477,7 @@ struct NowPlayingView: View {
         // The header and panels share the progress bar's width, as on Mac.
         let contentWidth = portraitControlsWidth(availableWidth: width)
         let showsFullControls = iPadPanel == .lyrics && playlistTrack == nil
-        let showsArtwork = !showsSingleColumnLyrics && showsFullControls
+        let showsArtwork = portraitShowsArtwork
         let lyricsVisible = !showsArtwork && portraitLyricsEntrancePresented
         // Lyrics, comments, queue and playlist are independent pages: the
         // artwork switches straight to a panel and back, never via the lyrics.
