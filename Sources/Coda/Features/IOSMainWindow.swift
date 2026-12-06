@@ -1076,17 +1076,11 @@ public struct IOSMainWindow: View {
     private var iOS26TabInterface: some View {
         iOS26TabView
             .tabBarMinimizeBehavior(.never)
-            // Turned, the tab bar gives way to `LandscapeChromeBar`. Neither is done with
-            // modifiers on the tabs themselves (`.toolbar(_:for: .tabBar)`,
-            // `.safeAreaInset`): with those in place the bar's bottom accessory stopped
-            // being found as the Now Playing zoom source, so the player grew out of, and
-            // shrank back into, the middle of the screen.
+            // In landscape, keep the accessory mounted while the tab bar gives way to
+            // `LandscapeChromeBar`; reserve its space with content margins.
             .contentMargins(.bottom, isPhoneLandscape ? LandscapeChromeBar.height : 0)
             .background(NativeTabBarVisibility(hidesBar: isPhoneLandscape))
-            .modifier(MiniPlayerAccessoryModifier(
-                transitionNamespace: nowPlayingTransition,
-                isEnabled: !isPhoneLandscape
-            ))
+            .modifier(MiniPlayerAccessoryModifier(isEnabled: !isPhoneLandscape))
     }
 
     @available(iOS 26.0, *)
@@ -1646,7 +1640,6 @@ private struct NativeTabBarVisibility: UIViewRepresentable {
 
 @available(iOS 26.0, *)
 private struct MiniPlayerAccessoryModifier: ViewModifier {
-    let transitionNamespace: Namespace.ID
     /// Off while the phone is turned: `LandscapeChromeBar` carries the mini player.
     let isEnabled: Bool
 
@@ -1666,18 +1659,16 @@ private struct MiniPlayerAccessoryModifier: ViewModifier {
     /// setting still reaches the accessory through the window's
     /// `overrideUserInterfaceStyle`.
     private var accessory: some View {
-        IOSMiniPlayerAccessory(transitionNamespace: transitionNamespace)
+        IOSMiniPlayerAccessory()
     }
 }
 
 @available(iOS 26.0, *)
 private struct IOSMiniPlayerAccessory: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
-    let transitionNamespace: Namespace.ID
 
     var body: some View {
         IOSMiniPlayerBar(presentation: presentation)
-            .nowPlayingTransitionSource(in: transitionNamespace)
     }
 
     private var presentation: IOSMiniPlayerBar.Presentation {
