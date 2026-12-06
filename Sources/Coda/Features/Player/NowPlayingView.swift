@@ -430,16 +430,15 @@ struct NowPlayingView: View {
                     // start at the header's leading edge with no own gutter.
                     .environment(\.nowPlayingFlushPanelEdges, true)
                     .overlay(alignment: .bottomTrailing) {
-                            if showsSingleColumnLyrics && iPadPanel == .lyrics && playlistTrack == nil {
-                                iPadLyricsAnnotationButtons
-                                    .offset(y: portraitControlsCollapsed ? 64 : -portraitControlsHeight)
-                                    .scaleEffect(portraitControlsCollapsed ? 0.82 : 1)
-                                    .opacity(portraitControlsCollapsed ? 0 : 1)
-                                    .allowsHitTesting(!portraitControlsCollapsed)
-                                    .accessibilityHidden(portraitControlsCollapsed)
-                                    .animation(portraitInterfaceAnimation(duration: 0.24,
-                                        delay: portraitControlsCollapsed ? 0.10 : 0), value: portraitControlsCollapsed)
-                            }
+                        if showsSingleColumnLyrics && iPadPanel == .lyrics && playlistTrack == nil {
+                            iPadLyricsAnnotationButtons
+                                .offset(y: portraitControlsCollapsed ? 64 : -portraitControlsHeight)
+                                .scaleEffect(portraitControlsCollapsed ? 0.82 : 1)
+                                .opacity(portraitControlsCollapsed ? 0 : 1)
+                                .allowsHitTesting(!portraitControlsCollapsed)
+                                .accessibilityHidden(portraitControlsCollapsed)
+                                .animation(portraitInterfaceAnimation(duration: 0.24,
+                                    delay: portraitControlsCollapsed ? 0.10 : 0), value: portraitControlsCollapsed)
                         }
                     }
                     .layoutPriority(-1)
