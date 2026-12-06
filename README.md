@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 <p align="center">
   <img src="docs/assets/icon.png" width="128" alt="Coda 图标">
 </p>
@@ -229,3 +230,6 @@ Coda 开源免费。如果它对你有帮助，欢迎自愿捐赠，支持后续
   <img src="site/assets/donate-alipay.png" width="30%" alt="Coda 支付宝收款码">
 </p>
 <p align="center"><sub>微信扫一扫 · 支付宝扫一扫</sub></p>
+=======
+# music
+>>>>>>> 53146047930dd7bb2980b7a00eca752a26b34311

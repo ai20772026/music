@@ -170,14 +170,12 @@ struct NowPlayingView: View {
             showsSingleColumnLyrics = false
             portraitArtworkTransitionReady = false
             portraitAnimatedArtworkReady = false
-            portraitArtworkPageFrame = .zero
         }
         .onChange(of: player.showNowPlaying) { isPresented in
             if isPresented {
                 showsSingleColumnLyrics = false
                 portraitArtworkTransitionReady = false
                 portraitAnimatedArtworkReady = false
-                portraitArtworkPageFrame = .zero
             }
         }
         .task(id: player.showNowPlaying) {
@@ -190,7 +188,6 @@ struct NowPlayingView: View {
             showsSingleColumnLyrics = false
             portraitArtworkTransitionReady = false
             portraitAnimatedArtworkReady = false
-            portraitArtworkPageFrame = .zero
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { artworkStore.refreshAnimatedArtwork() }
