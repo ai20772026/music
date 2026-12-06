@@ -53,9 +53,9 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var itemObservation: NSKeyValueObservation?
     private var shouldPlay = false
+    private var hasStartedPlayback = false
 
     func configure(url: URL, shouldPlay: Bool) {
-        self.shouldPlay = shouldPlay
         if currentURL != url {
             stop()
             currentURL = url
@@ -92,24 +92,35 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     }
 
     func setPlaying(_ shouldPlay: Bool) {
+        let isResuming = shouldPlay && !self.shouldPlay && hasStartedPlayback
         self.shouldPlay = shouldPlay
         guard let player else { return }
         if shouldPlay {
             guard let item = player.currentItem else { return }
+            if isResuming {
+                seekToStartAndPlay(player)
+                return
+            }
             let currentTime = player.currentTime()
             let duration = item.duration
             if currentTime.isNumeric, duration.isNumeric, CMTimeCompare(currentTime, duration) >= 0 {
-                player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
-                    Task { @MainActor [weak self, weak player] in
-                        guard finished, let self, self.shouldPlay, let player else { return }
-                        player.play()
-                    }
-                }
+                seekToStartAndPlay(player)
             } else {
                 player.play()
+                hasStartedPlayback = true
             }
         } else {
             player.pause()
+        }
+    }
+
+    private func seekToStartAndPlay(_ player: AVPlayer) {
+        player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
+            Task { @MainActor [weak self, weak player] in
+                guard finished, let self, self.shouldPlay, let player else { return }
+                player.play()
+                self.hasStartedPlayback = true
+            }
         }
     }
 
@@ -124,6 +135,8 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             self.endObserver = nil
         }
         currentURL = nil
+        shouldPlay = false
+        hasStartedPlayback = false
     }
 }
 

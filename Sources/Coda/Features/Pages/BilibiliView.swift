@@ -650,7 +650,65 @@ final class BilibiliAccountPresentation: ObservableObject {
     }
 }
 
-struct BilibiliAccountManagementSection: View {
+struct BilibiliAccountCard: View {
+    let isLoggedIn: Bool
+    let accountName: String?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle().fill(.white.opacity(0.18))
+                Image(systemName: "play.rectangle.fill")
+                    .font(.system(size: 18, weight: .semibold))
+            }
+            .frame(width: 40, height: 40)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("哔哩哔哩")
+                    .font(.system(size: 14, weight: .bold))
+                HStack(spacing: 6) {
+                    StatusDot(
+                        color: isLoggedIn ? .green : .white.opacity(0.75),
+                        help: isLoggedIn ? "已登录" : "未登录",
+                        accessibilityLabel: isLoggedIn ? "哔哩哔哩已登录" : "哔哩哔哩未登录"
+                    )
+                    Text(accountName ?? (isLoggedIn ? "已登录" : "未登录"))
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 0)
+            if isLoggedIn {
+                MusicAccountCardSwitchMark(isOn: true, size: 22)
+            } else {
+                Image(systemName: "qrcode")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 22, height: 22)
+                    .accessibilityHidden(true)
+            }
+        }
+        .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+        .padding(.horizontal, Theme.Spacing.control)
+        .frame(maxWidth: .infinity, minHeight: 60)
+        .foregroundStyle(.white)
+        .background {
+            LinearGradient(
+                colors: [Color(red: 0.02, green: 0.58, blue: 0.78), Color(red: 0.0, green: 0.42, blue: 0.68)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+struct BilibiliAccountManagementRows: View {
     @ObservedObject var presentation: BilibiliAccountPresentation
     @ObservedObject private var syncService = SyncService.shared
 
@@ -659,58 +717,15 @@ struct BilibiliAccountManagementSection: View {
     }
 
     var body: some View {
-        Section {
+        Group {
             Button {
                 presentation.showsQRLogin = true
             } label: {
-                HStack(spacing: 10) {
-                    ZStack {
-                        Circle().fill(.white.opacity(0.18))
-                        Image(systemName: "play.rectangle.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                    }
-                    .frame(width: 40, height: 40)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("哔哩哔哩")
-                            .font(.system(size: 14, weight: .bold))
-                        HStack(spacing: 6) {
-                            StatusDot(
-                                color: presentation.isLoggedIn ? .green : .white.opacity(0.75),
-                                help: presentation.isLoggedIn ? "已登录" : "未登录",
-                                accessibilityLabel: presentation.isLoggedIn ? "哔哩哔哩已登录" : "哔哩哔哩未登录"
-                            )
-                            Text(presentation.accountName ?? (presentation.isLoggedIn ? "已登录" : "未登录"))
-                                .font(.system(size: 12))
-                                .lineLimit(1)
-                        }
-                    }
-
-                    Spacer(minLength: 0)
-                    Image(systemName: presentation.isLoggedIn ? "arrow.triangle.2.circlepath" : "qrcode")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 22, height: 22)
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, Theme.Spacing.control)
-                .frame(maxWidth: .infinity, minHeight: 60)
-                .foregroundStyle(.white)
-                .background {
-                    LinearGradient(
-                        colors: [Color(red: 0.02, green: 0.58, blue: 0.78), Color(red: 0.0, green: 0.42, blue: 0.68)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
-                }
-                .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+                BilibiliAccountCard(isLoggedIn: presentation.isLoggedIn, accountName: presentation.accountName)
             }
             .buttonStyle(SwitcherCardButtonStyle())
-            .accessibilityLabel(presentation.isLoggedIn ? "哔哩哔哩，\(presentation.accountName ?? "已登录")" : "哔哩哔哩，未登录")
+            .accessibilityLabel(presentation.isLoggedIn
+                ? "哔哩哔哩，\(presentation.accountName ?? "已登录")" : "哔哩哔哩，未登录")
             .accessibilityHint(presentation.isLoggedIn ? "轻点切换账号" : "轻点扫码登录")
             .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
             .listRowBackground(Color.clear)
@@ -737,11 +752,8 @@ struct BilibiliAccountManagementSection: View {
                 }
                 .modifier(AccountActionStyle())
             }
-        } header: {
-            Text("哔哩哔哩账号")
-        } footer: {
-            Text("登录后可使用 B 站收藏、评论和点赞等账号功能。")
         }
+        .moveDisabled(true)
         .task { await presentation.refresh() }
     }
 }

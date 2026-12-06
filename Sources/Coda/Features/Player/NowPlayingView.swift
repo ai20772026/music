@@ -401,6 +401,10 @@ struct NowPlayingView: View {
         let lyricsPrepared = !showsFullControls || player.lyrics?.isEmpty != false
             || portraitPreparedLyricsTrackID == trackID
         return ZStack(alignment: .bottom) {
+            if showsArtwork {
+                portraitFullScreenArtwork(size: size)
+            }
+
             // Keep the lyric viewport alive across artwork toggles. Recreating
             // its native text hosts during the transition stalls the first frames.
             VStack(spacing: isNarrow ? Theme.Spacing.small : Theme.Spacing.component) {
@@ -485,7 +489,9 @@ struct NowPlayingView: View {
                 .accessibilityHidden(true)
         }
         .overlay {
-            portraitSharedArtwork(expanded: showsArtwork, headerLeading: (width - contentWidth) / 2)
+            if !showsArtwork {
+                portraitSharedArtwork(expanded: false, headerLeading: (width - contentWidth) / 2)
+            }
         }
         .coordinateSpace(name: "NowPlayingPortraitArtwork")
         .onPreferenceChange(PortraitArtworkFrameKey.self) { frame in
@@ -543,6 +549,36 @@ struct NowPlayingView: View {
             portraitLyricsEntrancePresented = true
         }
         .accessibilityIdentifier("portraitNowPlaying")
+    }
+
+    private func portraitFullScreenArtwork(size: CGSize) -> some View {
+        ZStack {
+            Color.black
+            if let artworkImage {
+                Image(platformImage: artworkImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+            }
+            if let animatedArtworkURL = artworkStore.animatedArtworkURL {
+                AnimatedArtworkVideo(url: animatedArtworkURL, isPlaying: player.isPlaying)
+            }
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.42), location: 0),
+                    .init(color: .clear, location: 0.42),
+                    .init(color: .black.opacity(0.72), location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// Artwork occupies the space above metadata and the same playback controls.

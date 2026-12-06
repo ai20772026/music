@@ -78,6 +78,9 @@ struct MusicAccountsSection: View {
                 Task { await aggregate.adoptBase() }
             }
             #endif
+            #if os(iOS)
+            BilibiliAccountManagementRows(presentation: BilibiliAccountPresentation.shared)
+            #endif
         } header: {
             HStack {
                 Text("账号管理")

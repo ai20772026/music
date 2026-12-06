@@ -70,17 +70,6 @@ struct SettingsView: View {
                     .accessibilityHint("自定义音源提供更高音质时自动切换")
                 }
 
-                #if os(iOS)
-                Section("哔哩哔哩") {
-                    Button {
-                        openDestination(.bilibili)
-                    } label: {
-                        Label("浏览哔哩哔哩", systemImage: "play.rectangle")
-                    }
-                    .pageFormNavigationRow()
-                }
-                #endif
-
                 Section {
                     CustomSourcesSection(
                         presentation: customSourcesPresentation,

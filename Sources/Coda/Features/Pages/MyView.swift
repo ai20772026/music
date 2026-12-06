@@ -12,6 +12,7 @@ struct MyView: View {
     @AppStorage("localProfile.avatar") private var localAvatar = "person.crop.circle.fill"
     @AppStorage("localProfile.avatarPhoto") private var localAvatarPhoto = Data()
     @ObservedObject private var accounts = MusicAccountManager.shared
+    @ObservedObject private var aggregate = AggregateMode.shared
     @ObservedObject private var localTracks = LocalFavoritesStore.shared
     @ObservedObject private var localAlbums = LocalAlbumFavoritesStore.shared
     #if os(iOS)
@@ -26,6 +27,13 @@ struct MyView: View {
     private var signedInProviders: [MusicProvider] {
         let providers = Set(accounts.accounts.map(\.provider))
         return AppPlatformRegistry.musicProviders(intersecting: Array(providers))
+    }
+
+    private var signedInAccounts: [MusicAccount] {
+        signedInProviders.compactMap { provider in
+            let candidates = accounts.accounts.filter { $0.provider == provider }
+            return candidates.first(where: { aggregate.isUsing($0) }) ?? candidates.first
+        }
     }
 
     var body: some View {
@@ -99,9 +107,9 @@ struct MyView: View {
             }
 
             #if os(iOS)
-            let hasLoggedInAccount = !signedInProviders.isEmpty || bilibiliAccount.isLoggedIn
+            let hasLoggedInAccount = !signedInAccounts.isEmpty || bilibiliAccount.isLoggedIn
             #else
-            let hasLoggedInAccount = !signedInProviders.isEmpty
+            let hasLoggedInAccount = !signedInAccounts.isEmpty
             #endif
             if !hasLoggedInAccount {
                 Text("尚未登录音乐平台账号")
@@ -110,33 +118,15 @@ struct MyView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, Theme.Spacing.small)
             } else {
-                ForEach(signedInProviders) { provider in
-                    HStack(spacing: Theme.Spacing.control) {
-                        PlatformMark(provider: provider, size: 26)
-                        Text(provider.name)
-                            .font(Theme.Typography.body)
-                        Spacer()
-                        Text("已登录")
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, Theme.Spacing.tight)
+                ForEach(signedInAccounts, id: \.id) { account in
+                    SwitcherCard(
+                        identity: AccountCardIdentity(account),
+                        isOn: aggregate.isUsing(account)
+                    )
                 }
                 #if os(iOS)
                 if bilibiliAccount.isLoggedIn {
-                    HStack(spacing: Theme.Spacing.control) {
-                        Image(systemName: "play.rectangle.fill")
-                            .font(.system(size: 22))
-                            .foregroundStyle(Color(red: 0.92, green: 0.22, blue: 0.42))
-                            .frame(width: 26)
-                        Text("哔哩哔哩")
-                            .font(Theme.Typography.body)
-                        Spacer()
-                        Text("已登录")
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, Theme.Spacing.tight)
+                    BilibiliAccountCard(isLoggedIn: true, accountName: bilibiliAccount.accountName)
                 }
                 #endif
             }

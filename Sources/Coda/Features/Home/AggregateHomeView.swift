@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import CoreGraphics
+#endif
 
 /// Recommendations of every enabled platform on one page.
 struct AggregateHomeView: View {
@@ -384,6 +387,10 @@ enum AggregatePage: Hashable {
 struct AggregatePageView: View {
     let page: AggregatePage
     @ObservedObject private var model = AggregateHomeModel.shared
+    @State private var qishuiModeStyleSeed = Int.random(in: 0..<112)
+    #if os(macOS)
+    @State private var qishuiModeIcons: [String: CGImage] = [:]
+    #endif
 
     private var home: AggregateProviderHome? { model.home(of: page.provider) }
 
@@ -429,21 +436,17 @@ struct AggregatePageView: View {
                     EmptyStateView(icon: "waveform", title: "暂无其他听歌模式")
                         .frame(minHeight: 220)
                 } else {
-                    CardGrid {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: ListeningModeCard.side))],
+                              alignment: .leading, spacing: Theme.Spacing.small) {
                         ForEach(scenes) { scene in
-                            Button {
+                            ListeningModeCard(
+                                title: scene.title,
+                                mode: qishuiModeStyleKey(for: scene),
+                                icon: qishuiModeIcon(for: scene.mode),
+                                status: .idle
+                            ) {
                                 PlayerService.shared.playQishuiScene(scene)
-                            } label: {
-                                VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-                                    Image(systemName: "waveform")
-                                        .font(.system(size: 20, weight: .semibold))
-                                        .foregroundStyle(Theme.accent)
-                                    Text(scene.title).font(Theme.Typography.cardTitle).lineLimit(2)
-                                    Text(page.provider.name).font(Theme.Typography.secondary).foregroundStyle(.secondary)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
                             }
-                            .buttonStyle(.cardPress)
                         }
                     }
                 }
@@ -453,6 +456,25 @@ struct AggregatePageView: View {
             .padding(.top, Theme.Layout.contentInset)
         }
         .navigationTitle(page.title)
+        #if os(macOS)
+        .task {
+            let icons = await ListeningModeIcons.thumbnails.value
+            if !Task.isCancelled { qishuiModeIcons = icons }
+        }
+        #endif
+    }
+
+    private func qishuiModeIcon(for mode: String) -> Image {
+        #if os(macOS)
+        ListeningModeIcons.image(for: mode, in: qishuiModeIcons)
+        #else
+        ListeningModeIcons.image(for: mode)
+        #endif
+    }
+
+    private func qishuiModeStyleKey(for scene: QishuiListeningScene) -> String {
+        let modeHash = (scene.mode + scene.title).utf8.reduce(0) { ($0 &* 31 &+ Int($1)) & 0xFFFF }
+        return "random-\((modeHash + qishuiModeStyleSeed) % 112)"
     }
 
     private var grid: some View {

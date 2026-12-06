@@ -517,6 +517,8 @@ struct SearchView: View {
                         .aboveHorizontalScroller()
                 }
                 #endif
+                if !searchablePlatforms.isEmpty { scopePicker }
+                SearchTabPicker(model: searchModel)
                 if MusicProviderContext.shared.current.supports(.searchSuggestions) {
                     keywordChips
                         .accessibilityElement(children: .contain)
@@ -524,8 +526,6 @@ struct SearchView: View {
                         .accessibilityLabel(searchText.isEmpty ? "热搜" : "搜索建议")
                         .accessibilityHidden(searchKeywords.isEmpty)
                 }
-                if !searchablePlatforms.isEmpty { scopePicker }
-                SearchTabPicker(model: searchModel)
                 if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
                     #if os(iOS)
                     if case .plugin(let kind, let pluginID) = session.scope {
