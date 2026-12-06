@@ -179,7 +179,7 @@ struct AlbumDetailView: View {
         do {
             let result = try await AnimatedArtworkAPI.shared.search(artist: artist, album: album.name)
             guard !Task.isCancelled else { return }
-            animatedArtworkURL = result?.preferredURL
+            animatedArtworkURL = result?.squareURL
         } catch is CancellationError {
             return
         } catch let error as URLError where error.code == .cancelled {

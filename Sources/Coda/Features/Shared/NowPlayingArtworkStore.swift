@@ -215,12 +215,16 @@ final class NowPlayingArtworkStore: ObservableObject {
                     )
                 }
                 guard !Task.isCancelled, let self, self.request == request else { return }
-                if let url = result?.preferredURL {
-                    if forceRefresh, self.animatedArtworkURL == url {
+                if result?.preferredURL != nil {
+                    let squareURL = result?.squareURL
+                    let tallURL = result?.tallURL
+                    if forceRefresh,
+                       self.animatedArtworkURL == squareURL,
+                       self.animatedArtworkTallURL == tallURL {
                         self.animatedArtworkRevision += 1
                     }
-                    self.animatedArtworkURL = url
-                    self.animatedArtworkTallURL = result?.urlTall
+                    self.animatedArtworkURL = squareURL
+                    self.animatedArtworkTallURL = tallURL
                 } else if !forceRefresh {
                     self.animatedArtworkURL = nil
                     self.animatedArtworkTallURL = nil

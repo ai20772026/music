@@ -1,4 +1,5 @@
 import SwiftUI
+import OSLog
 
 @MainActor
 final class SearchViewModel: ObservableObject {
@@ -1058,11 +1059,15 @@ private struct SearchResultsView: View {
     private func albumCards(_ items: some Collection<AlbumSummary>) -> some View {
         ForEach(Array(items)) { album in
             NavigationLink(value: Destination.album(album.id)) {
+                #if os(iOS)
+                SearchAnimatedAlbumCard(album: album)
+                #else
                 CoverCardBody(
                     coverURL: album.picUrl?.resizedImageURL(384),
                     title: album.name,
                     subtitle: album.artistName
                 )
+                #endif
             }
             .buttonStyle(.cardPress)
             .contextMenu { versionMenu(aggregate.versions.albums[album.id]) { .album($0.id) } }
@@ -1093,3 +1098,51 @@ private enum SearchLayout {
     static let songRows = 5
     static let artistSize: CGFloat = 128
 }
+
+#if os(iOS)
+private struct SearchAnimatedAlbumCard: View {
+    let album: AlbumSummary
+
+    @EnvironmentObject private var settings: SettingsManager
+    @State private var animatedArtworkURL: URL?
+
+    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Coda", category: "AnimatedArtwork")
+
+    private var lookupKey: String {
+        guard settings.animatedArtworkEnabled else { return "disabled" }
+        return "\(album.artistName)|\(album.name)"
+    }
+
+    var body: some View {
+        CoverCardBody(
+            coverURL: album.picUrl?.resizedImageURL(384),
+            animatedArtworkURL: animatedArtworkURL,
+            title: album.name,
+            subtitle: album.artistName
+        )
+        .task(id: lookupKey) {
+            await loadAnimatedArtwork()
+        }
+    }
+
+    private func loadAnimatedArtwork() async {
+        animatedArtworkURL = nil
+        let artist = album.artistName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = album.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard settings.animatedArtworkEnabled, !artist.isEmpty, !title.isEmpty else { return }
+
+        do {
+            let result = try await AnimatedArtworkAPI.shared.search(artist: artist, album: title)
+            guard !Task.isCancelled else { return }
+            animatedArtworkURL = result?.squareURL
+        } catch is CancellationError {
+            return
+        } catch let error as URLError where error.code == .cancelled {
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            Self.logger.error("Search album artwork lookup failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}
+#endif

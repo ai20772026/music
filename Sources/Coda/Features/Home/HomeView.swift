@@ -283,6 +283,7 @@ struct HomeView: View {
 struct CoverCardBody: View {
     let coverURL: URL?
     var playlistID: Int?
+    var animatedArtworkURL: URL? = nil
     let title: String
     var subtitle: String?
     var playCount: Int = 0
@@ -297,7 +298,13 @@ struct CoverCardBody: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-            artwork
+            Group {
+                if animatedArtworkURL == nil {
+                    artwork.drawingGroup()
+                } else {
+                    artwork
+                }
+            }
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -314,9 +321,6 @@ struct CoverCardBody: View {
                         CoverPlatformMarks(providers: [badge])
                     }
                 }
-                // One bitmap per cover instead of a masked layer stack; the
-                // play control stays outside so it remains a live control.
-                .drawingGroup()
                 .overlay(alignment: .bottomLeading) {
                     if let onPlay {
                         PlayOverlayButton(visible: isHovering, action: onPlay)
@@ -348,16 +352,25 @@ struct CoverCardBody: View {
 
     @ViewBuilder
     private var artwork: some View {
-        if flexibleWidth {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    PlaylistArtwork(coverURL: coverURL, playlistID: playlistID)
-                }
-        } else {
-            PlaylistArtwork(coverURL: coverURL, playlistID: playlistID)
-                .frame(width: size, height: size)
+        Group {
+            if flexibleWidth {
+                Color.clear
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay {
+                        PlaylistArtwork(coverURL: coverURL, playlistID: playlistID)
+                    }
+            } else {
+                PlaylistArtwork(coverURL: coverURL, playlistID: playlistID)
+                    .frame(width: size, height: size)
+            }
         }
+        #if os(iOS)
+        .overlay {
+            if let animatedArtworkURL {
+                AnimatedArtworkVideo(url: animatedArtworkURL, fitsFrame: true)
+            }
+        }
+        #endif
     }
 }
 

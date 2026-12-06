@@ -10,6 +10,8 @@ struct AnimatedArtworkResult: Codable, Equatable {
         case urlTall = "url_tall"
     }
 
+    var squareURL: URL? { url }
+    var tallURL: URL? { urlTall }
     var preferredURL: URL? { url ?? urlTall }
 }
 

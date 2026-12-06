@@ -92,6 +92,8 @@ struct AnimatedArtworkAPITests {
 
         #expect(result.url?.absoluteString == "https://cdn.example/square.m3u8")
         #expect(result.urlTall?.absoluteString == "https://cdn.example/tall.m3u8")
+        #expect(result.squareURL == result.url)
+        #expect(result.tallURL == result.urlTall)
         #expect(result.preferredURL == result.url)
     }
 

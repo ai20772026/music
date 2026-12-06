@@ -97,7 +97,7 @@ struct NowPlayingView: View {
                         url: animatedArtworkURL,
                         isPlaying: portraitShowsArtwork,
                         reloadID: artworkStore.animatedArtworkRevision,
-                        fitsFrame: false,
+                        fitsFrame: true,
                         preferredPeakBitRate: 30_000_000
                     )
                     .ignoresSafeArea()
@@ -256,10 +256,7 @@ struct NowPlayingView: View {
     }
 
     private var portraitAnimatedArtworkURL: URL? {
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            return artworkStore.animatedArtworkTallURL ?? artworkStore.animatedArtworkURL
-        }
-        return artworkStore.animatedArtworkURL
+        artworkStore.animatedArtworkTallURL ?? artworkStore.animatedArtworkURL
     }
 
     private func loadArtwork() async {
