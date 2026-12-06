@@ -163,6 +163,13 @@ final class NowPlayingArtworkStore: ObservableObject {
     }
 
     #if os(iOS)
+    func refreshAnimatedArtwork() {
+        guard artworkIsNeeded, let request else { return }
+        animatedArtworkTask?.cancel()
+        animatedArtworkTask = nil
+        loadAnimatedArtwork(for: request, forceRefresh: true)
+    }
+
     private func animatedArtworkSettingChanged(_ isEnabled: Bool) {
         animatedArtworkTask?.cancel()
         animatedArtworkTask = nil
@@ -171,7 +178,7 @@ final class NowPlayingArtworkStore: ObservableObject {
         loadAnimatedArtwork(for: request)
     }
 
-    private func loadAnimatedArtwork(for request: Request) {
+    private func loadAnimatedArtwork(for request: Request, forceRefresh: Bool = false) {
         guard SettingsManager.shared.animatedArtworkEnabled,
               let artist = request.artist?.trimmingCharacters(in: .whitespacesAndNewlines),
               !artist.isEmpty else { return }
@@ -185,17 +192,23 @@ final class NowPlayingArtworkStore: ObservableObject {
                 var result = try await AnimatedArtworkAPI.shared.search(
                     artist: artist,
                     album: lookupAlbum,
-                    title: request.title
+                    title: request.title,
+                    forceRefresh: forceRefresh
                 )
                 if result?.preferredURL == nil, !title.isEmpty, title != lookupAlbum {
                     result = try await AnimatedArtworkAPI.shared.search(
                         artist: artist,
                         album: title,
-                        title: title
+                        title: title,
+                        forceRefresh: forceRefresh
                     )
                 }
                 guard !Task.isCancelled, let self, self.request == request else { return }
-                self.animatedArtworkURL = result?.preferredURL
+                if let url = result?.preferredURL {
+                    self.animatedArtworkURL = url
+                } else if !forceRefresh {
+                    self.animatedArtworkURL = nil
+                }
                 self.animatedArtworkTask = nil
             } catch is CancellationError {
                 return

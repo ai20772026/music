@@ -113,4 +113,25 @@ struct AnimatedArtworkAPITests {
         #expect(restartedResult == result)
         #expect(AnimatedArtworkCacheProtocol.state.requestCount() == 1)
     }
+
+    @Test func forceRefreshBypassesCachedArtwork() async throws {
+        let suite = "animated-artwork-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        AnimatedArtworkCacheProtocol.state.reset()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [AnimatedArtworkCacheProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let api = AnimatedArtworkAPI(session: session, defaults: defaults)
+
+        let cached = try await api.search(artist: "歌手", album: "专辑", title: "歌曲")
+        let refreshed = try await api.search(
+            artist: "歌手", album: "专辑", title: "歌曲", forceRefresh: true
+        )
+
+        #expect(refreshed == cached)
+        #expect(AnimatedArtworkCacheProtocol.state.requestCount() == 2)
+    }
 }

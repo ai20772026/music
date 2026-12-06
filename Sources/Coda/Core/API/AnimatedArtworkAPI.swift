@@ -64,15 +64,27 @@ final class AnimatedArtworkAPI {
         restoreCache()
     }
 
-    func search(artist: String, album: String, title: String? = nil) async throws -> AnimatedArtworkResult? {
+    func search(
+        artist: String,
+        album: String,
+        title: String? = nil,
+        forceRefresh: Bool = false
+    ) async throws -> AnimatedArtworkResult? {
         let key = SearchKey(artist: artist, album: album, title: title)
-        if let entry = cache[key], entry.expiresAt > Date() {
+        if !forceRefresh, let entry = cache[key], entry.expiresAt > Date() {
             return entry.result
         }
 
         let url = try Self.makeSearchURL(artist: artist, album: album, title: title)
-        var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 20)
+        var request = URLRequest(
+            url: url,
+            cachePolicy: forceRefresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy,
+            timeoutInterval: 20
+        )
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if forceRefresh {
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        }
 
         let (data, response) = try await session.data(for: request)
         guard let response = response as? HTTPURLResponse else {

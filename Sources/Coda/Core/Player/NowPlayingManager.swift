@@ -263,7 +263,7 @@ final class NowPlayingManager {
     }
 
     #if os(iOS)
-    private func prepareAnimatedArtwork(for track: Track) {
+    private func prepareAnimatedArtwork(for track: Track, forceRefresh: Bool = false) {
         stopAnimatedArtwork()
         hasAnimatedArtworkFrame = false
         animatedArtworkIsPlaying = player?.isPlaying ?? true
@@ -285,13 +285,15 @@ final class NowPlayingManager {
                 var result = try await AnimatedArtworkAPI.shared.search(
                     artist: artist,
                     album: lookupAlbum,
-                    title: title
+                    title: title,
+                    forceRefresh: forceRefresh
                 )
                 if result?.preferredURL == nil, !title.isEmpty, title != lookupAlbum {
                     result = try await AnimatedArtworkAPI.shared.search(
                         artist: artist,
                         album: title,
-                        title: title
+                        title: title,
+                        forceRefresh: forceRefresh
                     )
                 }
                 guard !Task.isCancelled,
@@ -475,6 +477,9 @@ final class NowPlayingManager {
     private func applicationWillEnterForeground() {
         isApplicationInBackground = false
         stopAnimatedArtworkPlayback()
+        if let track = player?.currentTrack {
+            prepareAnimatedArtwork(for: track, forceRefresh: true)
+        }
     }
 
     private func stopAnimatedArtwork() {

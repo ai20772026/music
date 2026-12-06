@@ -29,14 +29,22 @@ struct AnimatedArtworkVideo: View {
         .onChange(of: url) { value in
             playback.configure(url: value, shouldPlay: shouldPlay)
         }
-        .onChange(of: isPlaying) { _ in
-            playback.setPlaying(shouldPlay)
+        .onChange(of: isPlaying) { isPlaying in
+            if isPlaying {
+                playback.restart(url: url, shouldPlay: shouldPlay)
+            } else {
+                playback.setPlaying(shouldPlay)
+            }
         }
         .onChange(of: reduceMotion) { _ in
             playback.setPlaying(shouldPlay)
         }
-        .onChange(of: scenePhase) { _ in
-            playback.setPlaying(shouldPlay)
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                playback.restart(url: url, shouldPlay: shouldPlay)
+            } else {
+                playback.setPlaying(shouldPlay)
+            }
         }
         .onDisappear { playback.stop() }
         .allowsHitTesting(false)
@@ -112,6 +120,11 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         } else {
             player.pause()
         }
+    }
+
+    func restart(url: URL, shouldPlay: Bool) {
+        stop()
+        configure(url: url, shouldPlay: shouldPlay)
     }
 
     private func seekToStartAndPlay(_ player: AVPlayer) {

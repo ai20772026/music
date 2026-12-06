@@ -421,7 +421,7 @@ struct LoginSheet: View {
 
     var body: some View {
         VStack(spacing: Theme.Spacing.section) {
-            Text(addsAccount ? "添加音乐平台账号" : "登录音乐平台")
+            Text(addsAccount ? "添加平台账号" : "登录平台账号")
                 .font(Theme.Typography.sectionTitle)
                 .padding(.top, Theme.Spacing.section)
             PlatformLoginPanel(initialProvider: addingProvider ?? account.provider, addsAccount: addsAccount, isBusy: $isBusy)
@@ -437,37 +437,71 @@ struct LoginSheet: View {
     }
 }
 
+private enum LoginPlatformSelection: Hashable, Identifiable {
+    case music(MusicProvider)
+    #if os(iOS)
+    case bilibili
+    #endif
+
+    var id: String {
+        switch self {
+        case .music(let provider): return provider.rawValue
+        #if os(iOS)
+        case .bilibili: return "bilibili"
+        #endif
+        }
+    }
+}
+
 /// The platform switcher and the selected platform's QR, shared by the login sheet and onboarding.
 struct PlatformLoginPanel: View {
     let initialProvider: MusicProvider
     var addsAccount: Bool
     @Binding var isBusy: Bool
+    @Environment(\.dismiss) private var dismiss
     /// Called once the account is saved; nil dismisses the presenting sheet.
     var onDone: (() -> Void)? = nil
-    @State private var selection: MusicProvider?
+    @State private var selection: LoginPlatformSelection?
 
-    private var provider: MusicProvider { selection ?? initialProvider }
+    private var selectedPlatform: LoginPlatformSelection { selection ?? .music(initialProvider) }
 
     var body: some View {
         VStack(spacing: Theme.Spacing.section) {
             switcher
             Group {
-                if provider == .netease { NeteaseLoginSheet(addsAccount: addsAccount, isBusy: $isBusy, onDone: onDone) }
-                else { PlatformLoginSheet(provider: provider, addsAccount: addsAccount, isBusy: $isBusy, onDone: onDone) }
+                switch selectedPlatform {
+                case .music(.netease):
+                    NeteaseLoginSheet(addsAccount: addsAccount, isBusy: $isBusy, onDone: onDone)
+                case .music(let provider):
+                    PlatformLoginSheet(provider: provider, addsAccount: addsAccount, isBusy: $isBusy, onDone: onDone)
+                #if os(iOS)
+                case .bilibili:
+                    BilibiliQRLoginView(isEmbedded: true) {
+                        Task {
+                            await BilibiliAccountPresentation.shared.completeLogin()
+                            if let onDone {
+                                onDone()
+                            } else {
+                                dismiss()
+                            }
+                        }
+                    }
+                #endif
+                }
             }
             // A fresh view per platform, so leaving one cancels its QR and polling.
-            .id(provider)
+            .id(selectedPlatform)
         }
     }
 
     private var switcher: some View {
         HStack(spacing: 4) {
             ForEach(MusicProvider.allCases) { item in
-                let selected = item == provider
+                let selected = selectedPlatform == .music(item)
                 Button {
-                    guard item != provider else { return }
+                    guard !selected else { return }
                     isBusy = false
-                    selection = item
+                    selection = .music(item)
                 } label: {
                     VStack(spacing: 4) {
                         PlatformMark(provider: item, size: 22)
@@ -484,6 +518,31 @@ struct PlatformLoginPanel: View {
                 .accessibilityLabel(item.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
+            #if os(iOS)
+            let selected = selectedPlatform == .bilibili
+            Button {
+                guard !selected else { return }
+                isBusy = false
+                selection = .bilibili
+            } label: {
+                VStack(spacing: 4) {
+                    Image(systemName: "play.rectangle.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                    Text("哔哩哔哩")
+                        .font(.caption2.weight(selected ? .semibold : .regular))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(selected ? Theme.accent : .secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? Theme.accent.opacity(0.12) : .clear))
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("哔哩哔哩")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            #endif
         }
         .padding(.horizontal)
         .disabled(isBusy)

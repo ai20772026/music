@@ -46,6 +46,7 @@ struct NowPlayingView: View {
     #if os(iOS)
     @Environment(\.dismissNowPlayingAction) private var dismissNowPlayingAction
     @Environment(\.dismissNowPlayingThenAction) private var dismissNowPlayingThenAction
+    @Environment(\.scenePhase) private var scenePhase
     #endif
 
     @Environment(\.accessibilityReduceMotion) private var reducePlayerMotion
@@ -85,7 +86,15 @@ struct NowPlayingView: View {
                 NowPlayingTouchShield()
                     .ignoresSafeArea()
                 #endif
+                #if os(iOS)
+                if usesPortraitLayout(size: geo.size), portraitShowsArtwork {
+                    portraitFullScreenArtwork
+                } else {
+                    backdrop
+                }
+                #else
                 backdrop
+                #endif
 
                 #if os(iOS)
                 if usesPortraitLayout(size: geo.size) {
@@ -128,6 +137,12 @@ struct NowPlayingView: View {
         .onAppear { showsSingleColumnLyrics = false }
         .onChange(of: player.showNowPlaying) { isPresented in
             if isPresented { showsSingleColumnLyrics = false }
+        }
+        .onChange(of: player.isPlaying) { isPlaying in
+            if isPlaying { artworkStore.refreshAnimatedArtwork() }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { artworkStore.refreshAnimatedArtwork() }
         }
         #endif
         #if os(iOS)
@@ -401,10 +416,6 @@ struct NowPlayingView: View {
         let lyricsPrepared = !showsFullControls || player.lyrics?.isEmpty != false
             || portraitPreparedLyricsTrackID == trackID
         return ZStack(alignment: .bottom) {
-            if showsArtwork {
-                portraitFullScreenArtwork(size: size)
-            }
-
             // Keep the lyric viewport alive across artwork toggles. Recreating
             // its native text hosts during the transition stalls the first frames.
             VStack(spacing: isNarrow ? Theme.Spacing.small : Theme.Spacing.component) {
@@ -551,31 +562,34 @@ struct NowPlayingView: View {
         .accessibilityIdentifier("portraitNowPlaying")
     }
 
-    private func portraitFullScreenArtwork(size: CGSize) -> some View {
-        ZStack {
-            Color.black
-            if let artworkImage {
-                Image(platformImage: artworkImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: size.width, height: size.height)
-                    .clipped()
+    private var portraitFullScreenArtwork: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color.black
+                if let artworkImage {
+                    Image(platformImage: artworkImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                }
+                if let animatedArtworkURL = artworkStore.animatedArtworkURL {
+                    AnimatedArtworkVideo(url: animatedArtworkURL, isPlaying: player.isPlaying)
+                }
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.38), location: 0),
+                        .init(color: .clear, location: 0.30),
+                        .init(color: .clear, location: 0.58),
+                        .init(color: .black.opacity(0.82), location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
             }
-            if let animatedArtworkURL = artworkStore.animatedArtworkURL {
-                AnimatedArtworkVideo(url: animatedArtworkURL, isPlaying: player.isPlaying)
-            }
-            LinearGradient(
-                stops: [
-                    .init(color: .black.opacity(0.42), location: 0),
-                    .init(color: .clear, location: 0.42),
-                    .init(color: .black.opacity(0.72), location: 1),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
         }
-        .frame(width: size.width, height: size.height)
-        .clipped()
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)

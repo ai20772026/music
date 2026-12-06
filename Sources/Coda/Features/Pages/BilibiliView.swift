@@ -724,6 +724,17 @@ struct BilibiliAccountManagementRows: View {
                 BilibiliAccountCard(isLoggedIn: presentation.isLoggedIn, accountName: presentation.accountName)
             }
             .buttonStyle(SwitcherCardButtonStyle())
+            .contextMenu {
+                if presentation.isLoggedIn {
+                    Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                        Task { await presentation.logout() }
+                    }
+                } else {
+                    Button("登录哔哩哔哩", systemImage: "person.badge.plus") {
+                        presentation.showsQRLogin = true
+                    }
+                }
+            }
             .accessibilityLabel(presentation.isLoggedIn
                 ? "哔哩哔哩，\(presentation.accountName ?? "已登录")" : "哔哩哔哩，未登录")
             .accessibilityHint(presentation.isLoggedIn ? "轻点切换账号" : "轻点扫码登录")
@@ -746,12 +757,6 @@ struct BilibiliAccountManagementRows: View {
                 .modifier(AccountActionStyle())
             }
 
-            if presentation.isLoggedIn {
-                Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                    Task { await presentation.logout() }
-                }
-                .modifier(AccountActionStyle())
-            }
         }
         .moveDisabled(true)
         .task { await presentation.refresh() }
@@ -790,40 +795,51 @@ struct BilibiliQRLoginView: View {
     @State private var isWaiting = false
     @State private var status = "正在获取二维码…"
     @State private var error: String?
+    var isEmbedded = false
     var onLogin: () -> Void
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 18) {
-                if let qr {
-                    LoginQRCodeFrame(image: Self.qrImage(qr.url.absoluteString)) {
-                        EmptyView()
-                    }
-                } else {
-                    ProgressView().frame(width: 244, height: 244)
+        Group {
+            if isEmbedded {
+                loginContent
+            } else {
+                NavigationStack {
+                    loginContent
+                        .navigationTitle("扫码登录")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("取消") { dismiss() }
+                            }
+                        }
                 }
-                Text(status).font(.callout).foregroundStyle(.secondary)
-                if let error { Text(error).font(.caption).foregroundStyle(.red).multilineTextAlignment(.center) }
-                Button("刷新二维码") {
-                    forceRefresh = true
-                    refreshID = UUID()
-                }
-                    .buttonStyle(.bordered)
-            }
-            .padding()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle("扫码登录")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-            }
-            .task(id: refreshID) { await startLogin() }
-            .onChange(of: scenePhase) { phase in
-                if phase == .active { resumePolling() }
             }
         }
+        .task(id: refreshID) { await startLogin() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { resumePolling() }
+        }
+    }
+
+    private var loginContent: some View {
+        VStack(spacing: 18) {
+            if let qr {
+                LoginQRCodeFrame(image: Self.qrImage(qr.url.absoluteString)) {
+                    EmptyView()
+                }
+            } else {
+                ProgressView().frame(width: 244, height: 244)
+            }
+            Text(status).font(.callout).foregroundStyle(.secondary)
+            if let error { Text(error).font(.caption).foregroundStyle(.red).multilineTextAlignment(.center) }
+            Button("刷新二维码") {
+                forceRefresh = true
+                refreshID = UUID()
+            }
+                .buttonStyle(.bordered)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func startLogin() async {
@@ -850,7 +866,7 @@ struct BilibiliQRLoginView: View {
                 case .confirmed:
                     status = "登录成功"
                     onLogin()
-                    dismiss()
+                    if !isEmbedded { dismiss() }
                     return
                 }
             }
