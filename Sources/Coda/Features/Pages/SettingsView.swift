@@ -70,6 +70,19 @@ struct SettingsView: View {
                     .accessibilityHint("自定义音源提供更高音质时自动切换")
                 }
 
+                Section("播放页") {
+                    Toggle(isOn: $settings.nowPlayingArtworkBackdropEnabled) {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                            Text("播放页封面氛围背景")
+                            Text("使用封面取色与流动背景衬托清晰封面；关闭可降低老设备负载")
+                                .font(Theme.Typography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityLabel("播放页封面氛围背景")
+                    .accessibilityHint("关闭后使用轻量渐变背景")
+                }
+
                 Section {
                     CustomSourcesSection(
                         presentation: customSourcesPresentation,

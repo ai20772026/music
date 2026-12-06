@@ -11,6 +11,7 @@ final class NowPlayingArtworkStore: ObservableObject {
     @Published private(set) var artwork: PlatformImage?
     @Published private(set) var trackID: Int?
     @Published private(set) var animatedArtworkURL: URL?
+    @Published private(set) var animatedArtworkTallURL: URL?
     @Published private(set) var animatedArtworkRevision = 0
 
     private struct Request: Equatable {
@@ -92,6 +93,7 @@ final class NowPlayingArtworkStore: ObservableObject {
         self.album = album
         self.title = title
         animatedArtworkURL = nil
+        animatedArtworkTallURL = nil
         // Keep the visible artwork and tint until its replacement is ready.
         // Clearing a stopped queue still releases the previous track's assets.
         if trackID == nil {
@@ -113,6 +115,7 @@ final class NowPlayingArtworkStore: ObservableObject {
             artwork = nil
             colors = .fallback
             animatedArtworkURL = nil
+            animatedArtworkTallURL = nil
         }
     }
 
@@ -175,6 +178,7 @@ final class NowPlayingArtworkStore: ObservableObject {
         animatedArtworkTask?.cancel()
         animatedArtworkTask = nil
         animatedArtworkURL = nil
+        animatedArtworkTallURL = nil
         guard isEnabled, artworkIsNeeded, let request else { return }
         loadAnimatedArtwork(for: request)
     }
@@ -210,8 +214,10 @@ final class NowPlayingArtworkStore: ObservableObject {
                         self.animatedArtworkRevision += 1
                     }
                     self.animatedArtworkURL = url
+                    self.animatedArtworkTallURL = result?.urlTall
                 } else if !forceRefresh {
                     self.animatedArtworkURL = nil
+                    self.animatedArtworkTallURL = nil
                 }
                 self.animatedArtworkTask = nil
             } catch is CancellationError {

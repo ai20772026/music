@@ -13,6 +13,7 @@ struct AnimatedArtworkVideo: View {
     var isPlaying = true
     var reloadID = 0
     var fitsFrame = false
+    var onReadyChanged: ((Bool) -> Void)? = nil
 
     private var shouldPlay: Bool {
         isPlaying && !reduceMotion && scenePhase == .active
@@ -27,7 +28,11 @@ struct AnimatedArtworkVideo: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { playback.configure(url: url, shouldPlay: shouldPlay) }
+        .onAppear {
+            playback.configure(url: url, shouldPlay: shouldPlay)
+            onReadyChanged?(playback.isReady)
+        }
+        .onChange(of: playback.isReady) { onReadyChanged?($0) }
         .onChange(of: url) { value in
             playback.configure(url: value, shouldPlay: shouldPlay)
         }
@@ -52,6 +57,7 @@ struct AnimatedArtworkVideo: View {
             }
         }
         .onDisappear { playback.stop() }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: playback.isReady)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

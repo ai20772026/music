@@ -144,6 +144,7 @@ final class SettingsManager: ObservableObject {
         static let animatedArtworkEnabled = "settings.animatedArtworkEnabled"
         #endif
         static let desktopLyricsCentered = "settings.desktopLyricsCentered"
+        static let nowPlayingArtworkBackdrop = "settings.nowPlayingArtworkBackdrop"
         static let mainWindowAmbientBackground = "settings.showMainWindowAmbientBackground"
         static let mainWindowAmbientBackgroundIntensity = "settings.mainWindowAmbientBackgroundIntensity"
         static let enableAudioCache = "settings.enableAudioCache"
@@ -349,6 +350,16 @@ final class SettingsManager: ObservableObject {
     /// Retained for compatibility with existing views and older sync records.
     @Published private(set) var showMainWindowAmbientBackground = false
 
+    /// Enables the artwork-driven Metal background on the now-playing page.
+    @Published var nowPlayingArtworkBackdropEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(
+                nowPlayingArtworkBackdropEnabled,
+                forKey: Keys.nowPlayingArtworkBackdrop
+            )
+        }
+    }
+
     /// Multiplier applied to the main interface's artwork tint.
     @Published var mainWindowAmbientBackgroundIntensity: Double {
         didSet {
@@ -405,6 +416,9 @@ final class SettingsManager: ObservableObject {
         animatedArtworkEnabled = defaults.object(forKey: Keys.animatedArtworkEnabled) as? Bool ?? true
         #endif
         desktopLyricsCentered = defaults.object(forKey: Keys.desktopLyricsCentered) as? Bool ?? false
+        nowPlayingArtworkBackdropEnabled = defaults.object(
+            forKey: Keys.nowPlayingArtworkBackdrop
+        ) as? Bool ?? true
         defaults.set(false, forKey: Keys.mainWindowAmbientBackground)
         let storedAmbientBackgroundIntensity = defaults.object(
             forKey: Keys.mainWindowAmbientBackgroundIntensity

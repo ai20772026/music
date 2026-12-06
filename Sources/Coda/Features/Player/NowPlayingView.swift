@@ -60,6 +60,7 @@ struct NowPlayingView: View {
     @State private var portraitLyricsExitStartedAt: ContinuousClock.Instant?
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
+    @State private var portraitAnimatedArtworkReady = false
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
     @State private var portraitControlsActivityGeneration = 0
@@ -86,17 +87,33 @@ struct NowPlayingView: View {
                 NowPlayingTouchShield()
                     .ignoresSafeArea()
                 #endif
-                #if os(iOS)
-                if usesPortraitLayout(size: geo.size), portraitShowsArtwork {
-                    portraitFullScreenArtwork
-                } else {
-                    backdrop
-                }
-                #else
                 backdrop
-                #endif
 
                 #if os(iOS)
+                if usesPortraitLayout(size: geo.size), portraitShowsArtwork {
+                    if let animatedArtworkURL = portraitAnimatedArtworkURL, !reducePlayerMotion {
+                        AnimatedArtworkVideo(
+                            url: animatedArtworkURL,
+                            reloadID: artworkStore.animatedArtworkRevision,
+                            fitsFrame: false,
+                            onReadyChanged: { portraitAnimatedArtworkReady = $0 }
+                        )
+                        .ignoresSafeArea()
+                        .transition(.opacity)
+                    }
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.38), location: 0),
+                            .init(color: .clear, location: 0.30),
+                            .init(color: .clear, location: 0.58),
+                            .init(color: .black.opacity(0.82), location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                }
                 if usesPortraitLayout(size: geo.size) {
                     portraitLayout(size: geo.size)
                 } else {
@@ -215,14 +232,32 @@ struct NowPlayingView: View {
     }
 
     private var backdrop: some View {
-        NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
-                                  colors: colors, playing: player.isPlaying)
-            .environment(\.colorScheme, backgroundColorScheme)
+        Group {
+            if settings.nowPlayingArtworkBackdropEnabled {
+                NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
+                                          colors: colors, playing: player.isPlaying)
+            } else {
+                LinearGradient(
+                    colors: [colors.primary.opacity(0.58), colors.secondary.opacity(0.72), .black],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+            }
+        }
+        .environment(\.colorScheme, backgroundColorScheme)
     }
 
     #if os(iOS)
     private var currentArtworkURL: URL? {
         player.currentTrack?.album.picUrl?.resizedImageURL(1536)
+    }
+
+    private var portraitAnimatedArtworkURL: URL? {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            return artworkStore.animatedArtworkTallURL ?? artworkStore.animatedArtworkURL
+        }
+        return artworkStore.animatedArtworkURL
     }
 
     private func loadArtwork() async {
@@ -502,6 +537,15 @@ struct NowPlayingView: View {
         .overlay {
             if !showsArtwork {
                 portraitSharedArtwork(expanded: false, headerLeading: (width - contentWidth) / 2)
+            } else if portraitAnimatedArtworkURL == nil
+                || reducePlayerMotion
+                || !portraitAnimatedArtworkReady {
+                portraitSharedArtwork(
+                    expanded: true,
+                    headerLeading: (width - contentWidth) / 2,
+                    showsAnimatedArtwork: false
+                )
+                .transition(.opacity)
             }
         }
         .coordinateSpace(name: "NowPlayingPortraitArtwork")
@@ -562,43 +606,6 @@ struct NowPlayingView: View {
         .accessibilityIdentifier("portraitNowPlaying")
     }
 
-    private var portraitFullScreenArtwork: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Color.black
-                if let artworkImage {
-                    Image(platformImage: artworkImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
-                }
-                if let animatedArtworkURL = artworkStore.animatedArtworkURL {
-                    AnimatedArtworkVideo(
-                        url: animatedArtworkURL,
-                        reloadID: artworkStore.animatedArtworkRevision,
-                        fitsFrame: true
-                    )
-                }
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.38), location: 0),
-                        .init(color: .clear, location: 0.30),
-                        .init(color: .clear, location: 0.58),
-                        .init(color: .black.opacity(0.82), location: 1),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            .clipped()
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
     /// Artwork occupies the space above metadata and the same playback controls.
     /// Its size follows the available height so small phones keep every control reachable.
     private func portraitArtworkContent(width: CGFloat, measuresArtwork: Bool = false) -> some View {
@@ -645,14 +652,18 @@ struct NowPlayingView: View {
     /// One overlay travels between the stationary artwork-page measurement and
     /// the 72pt song header; page details animate independently underneath it.
     @ViewBuilder
-    private func portraitSharedArtwork(expanded: Bool, headerLeading: CGFloat) -> some View {
+    private func portraitSharedArtwork(
+        expanded: Bool,
+        headerLeading: CGFloat,
+        showsAnimatedArtwork: Bool = true
+    ) -> some View {
         if portraitArtworkPageFrame.width > 0 {
             let frame = expanded ? portraitArtworkPageFrame : CGRect(x: headerLeading, y: 0, width: 72, height: 72)
             let pausedInset = expanded && !player.isPlaying ? frame.width * (1 - 0.74) / 2 : 0
             let displayedFrame = frame.insetBy(dx: pausedInset, dy: pausedInset)
             NowPlayingPortraitArtwork(
                 image: artworkImage,
-                animatedArtworkURL: artworkStore.animatedArtworkURL,
+                animatedArtworkURL: showsAnimatedArtwork ? artworkStore.animatedArtworkURL : nil,
                 animatedArtworkRevision: artworkStore.animatedArtworkRevision,
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying

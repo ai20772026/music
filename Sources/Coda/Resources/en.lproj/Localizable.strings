@@ -491,6 +491,9 @@
 "同步" = "Sync";
 "杂项" = "Miscellaneous";
 "播放页常亮" = "Keep Screen On in Player";
+"播放页封面氛围背景" = "Immersive Artwork Background";
+"使用封面取色与流动背景衬托清晰封面；关闭可降低老设备负载" = "Use an artwork-driven flowing background behind the crisp cover; turn this off to reduce load on older devices.";
+"关闭后使用轻量渐变背景" = "A lightweight gradient is used when disabled.";
 "停留在播放页时屏幕不会自动锁定" = "The screen won't auto-lock while the player is open";
 "允许与其他应用同时播放" = "Play Alongside Other Apps";
 "锁屏、控制中心与车载将不显示播放的歌曲" = "The lock screen, Control Center and CarPlay won't show the current song";
