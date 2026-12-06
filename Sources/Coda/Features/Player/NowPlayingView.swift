@@ -60,6 +60,7 @@ struct NowPlayingView: View {
     @State private var portraitLyricsExitStartedAt: ContinuousClock.Instant?
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
+    @State private var portraitArtworkTransitionReady = false
     @State private var portraitAnimatedArtworkReady = false
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
@@ -96,6 +97,7 @@ struct NowPlayingView: View {
                             url: animatedArtworkURL,
                             reloadID: artworkStore.animatedArtworkRevision,
                             fitsFrame: false,
+                            minimumPresentationPixels: 1_500_000,
                             onReadyChanged: { portraitAnimatedArtworkReady = $0 }
                         )
                         .ignoresSafeArea()
@@ -103,10 +105,10 @@ struct NowPlayingView: View {
                     }
                     LinearGradient(
                         stops: [
-                            .init(color: .black.opacity(0.38), location: 0),
+                            .init(color: .black.opacity(0.24), location: 0),
                             .init(color: .clear, location: 0.30),
                             .init(color: .clear, location: 0.58),
-                            .init(color: .black.opacity(0.82), location: 1),
+                            .init(color: .black.opacity(0.24), location: 1),
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -153,10 +155,24 @@ struct NowPlayingView: View {
         .modifier(MeteredDownloadAlert(enabled: player.showNowPlaying))
         .onAppear {
             showsSingleColumnLyrics = false
+            portraitArtworkTransitionReady = false
             artworkStore.refreshAnimatedArtwork()
         }
         .onChange(of: player.showNowPlaying) { isPresented in
-            if isPresented { showsSingleColumnLyrics = false }
+            if isPresented {
+                showsSingleColumnLyrics = false
+                portraitArtworkTransitionReady = false
+            }
+        }
+        .task(id: player.showNowPlaying) {
+            guard player.showNowPlaying else { return }
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            portraitArtworkTransitionReady = true
+        }
+        .onDisappear {
+            showsSingleColumnLyrics = false
+            portraitArtworkTransitionReady = false
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { artworkStore.refreshAnimatedArtwork() }
@@ -501,7 +517,7 @@ struct NowPlayingView: View {
             .allowsHitTesting(!showsArtwork)
             .accessibilityHidden(showsArtwork)
 
-            portraitArtworkContent(width: width)
+            portraitArtworkContent(width: width, artworkOffset: -24)
                 .offset(y: showsArtwork || reducePlayerMotion ? 0 : -300)
                 .opacity(showsArtwork ? 1 : 0)
                 .allowsHitTesting(showsArtwork)
@@ -529,7 +545,7 @@ struct NowPlayingView: View {
         }
         .frame(width: width)
         .background {
-            portraitArtworkContent(width: width, measuresArtwork: true)
+            portraitArtworkContent(width: width, measuresArtwork: true, artworkOffset: -24)
                 .hidden()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -608,7 +624,11 @@ struct NowPlayingView: View {
 
     /// Artwork occupies the space above metadata and the same playback controls.
     /// Its size follows the available height so small phones keep every control reachable.
-    private func portraitArtworkContent(width: CGFloat, measuresArtwork: Bool = false) -> some View {
+    private func portraitArtworkContent(
+        width: CGFloat,
+        measuresArtwork: Bool = false,
+        artworkOffset: CGFloat = 0
+    ) -> some View {
         GeometryReader { available in
             let controlsWidth = portraitControlsWidth(availableWidth: width)
             let metrics = ControlMetrics(width: controlsWidth)
@@ -619,6 +639,7 @@ struct NowPlayingView: View {
                 available.size.height - controlsHeight - iPadMetadataHeight - 32))
             VStack(spacing: 0) {
                 portraitArtworkLink(size: coverSize, expanded: true)
+                    .offset(y: artworkOffset)
                     .background {
                         if measuresArtwork {
                             GeometryReader { geometry in
@@ -670,7 +691,12 @@ struct NowPlayingView: View {
             )
                 .frame(width: displayedFrame.width, height: displayedFrame.height)
                 .position(x: displayedFrame.midX, y: displayedFrame.midY)
-                .animation(PortraitPageMotion.artwork(reduced: reducePlayerMotion), value: expanded)
+                .animation(
+                    portraitArtworkTransitionReady
+                        ? PortraitPageMotion.artwork(reduced: reducePlayerMotion)
+                        : nil,
+                    value: expanded
+                )
                 .animation(reducePlayerMotion ? nil : PortraitPageMotion.smooth(duration: 0.48),
                            value: player.isPlaying)
                 .allowsHitTesting(false)
