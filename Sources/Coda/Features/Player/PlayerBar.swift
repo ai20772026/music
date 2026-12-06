@@ -56,15 +56,14 @@ private struct DockedPlayerBar: View {
             #endif
         } label: {
             HStack(spacing: Theme.Spacing.control) {
-                CachedAsyncImage(url: player.currentTrack?.album.picUrl?.resizedImageURL(128))
-                    .modifier(PlayerArtworkFrame(size: 40, style: .dock))
+                MiniPlayerArtwork(size: 40)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(player.currentTrack?.name ?? String(localized: "未在播放"))
                         .font(Theme.Typography.trackTitle)
                         .frame(height: 18)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(player.currentTrack?.artistNames ?? "Coda")
+                    Text(player.currentTrack?.artistNames ?? "合欢乐")
                         .font(Theme.Typography.secondary)
                         .frame(height: 16)
                         .foregroundStyle(.secondary)
@@ -466,52 +465,16 @@ struct PlayerTransportControls: View {
 
     private var glyphScale: CGFloat { min(maxGlyphScale, width / 280) }
 
-    private var orderIcon: String {
-        #if os(macOS)
-        player.queueOrder.symbolName
-        #else
-        "shuffle"
-        #endif
-    }
-
-    private var orderActive: Bool {
-        #if os(macOS)
-        player.queueOrder != .listed
-        #else
-        player.shuffleEnabled
-        #endif
-    }
-
-    private func cycleOrder() {
-        #if os(macOS)
-        player.cycleQueueOrder()
-        #else
-        player.toggleShuffle()
-        #endif
-    }
-
     var body: some View {
         HStack(spacing: 0) {
-            PlayerTransportButton(
-                icon: player.isFMMode ? "trash" : orderIcon,
-                label: player.isFMMode ? "不喜欢" : "随机播放",
-                size: 17 * glyphScale, width: width / 5, height: height,
-                active: !player.isFMMode && orderActive
-            ) {
-                if player.isFMMode { player.fmTrash() } else { cycleOrder() }
-            }
             PlayerTransportButton(icon: "backward.fill", label: "上一首", size: 28 * glyphScale,
-                                  width: width / 5, height: height, disabled: player.isFMMode, action: player.previous)
+                                  width: width / 3, height: height, disabled: player.isFMMode, action: player.previous)
             PlayerPlayPauseButton(isPlaying: player.isPlaying, isLoading: player.showsPlaybackLoading,
-                                  size: 40 * glyphScale, width: width / 5, height: height,
+                                  size: 40 * glyphScale, width: width / 3, height: height,
                                   action: player.togglePlayPause)
                 .accessibilityIdentifier("iPadPlayPauseButton")
             PlayerTransportButton(icon: "forward.fill", label: "下一首", size: 28 * glyphScale,
-                                  width: width / 5, height: height, action: player.next)
-            PlayerTransportButton(icon: player.repeatMode == .one ? "repeat.1" : "repeat",
-                                  label: "循环模式", size: 17 * glyphScale, width: width / 5, height: height,
-                                  active: player.repeatMode != .off, disabled: player.isFMMode,
-                                  action: player.cycleRepeatMode)
+                                  width: width / 3, height: height, action: player.next)
         }
     }
 }

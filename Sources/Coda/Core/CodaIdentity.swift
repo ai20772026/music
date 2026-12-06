@@ -1,13 +1,14 @@
 import Foundation
 
-/// All persistent state is scoped to an installation's product identity.
-/// Unit-test executables do not carry our Info.plist, so they use the release namespace.
+/// Keep app-managed path and service names stable across the release bundle-ID change.
+/// The OS may still isolate iOS containers and default Keychain groups by app identity.
 enum CodaIdentity {
-    static let releaseBundleIdentifier = "wow.caicai.coda"
-    static let developmentBundleIdentifier = releaseBundleIdentifier + ".dev"
+    static let releaseBundleIdentifier = "com.hhlz.hhy"
+    static let developmentBundleIdentifier = "wow.caicai.coda.dev"
+    private static let releaseStorageNamespace = "wow.caicai.coda"
 
     static func namespace(for bundleIdentifier: String?) -> String {
-        bundleIdentifier == developmentBundleIdentifier ? developmentBundleIdentifier : releaseBundleIdentifier
+        bundleIdentifier == developmentBundleIdentifier ? developmentBundleIdentifier : releaseStorageNamespace
     }
 
     static var namespace: String { namespace(for: Bundle.main.bundleIdentifier) }

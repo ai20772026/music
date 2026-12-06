@@ -389,6 +389,7 @@ struct SearchView: View {
     @ObservedObject private var myGoPlugins = ExternalPluginRegistry.myGo
     #endif
     @EnvironmentObject private var account: AccountStore
+    private let isSearchResultDestination: Bool
     @State private var searchText: String = ""
     @State private var searchKeywords: [String] = []
     @FocusState private var searchFocused: Bool
@@ -396,6 +397,7 @@ struct SearchView: View {
 
     init(query: String, focusRequested: Binding<Bool> = .constant(false)) {
         _focusRequested = focusRequested
+        isSearchResultDestination = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         _session = StateObject(wrappedValue: SearchSession(query: query))
         _searchText = State(initialValue: query)
     }
@@ -435,14 +437,20 @@ struct SearchView: View {
             searchContent
             #else
             VStack(spacing: 0) {
-                inlineSearchField
-                    .padding(.horizontal, Theme.Layout.contentInset)
-                    .pageHeaderTopPadding(8)
-                    .padding(.bottom, Theme.Spacing.component)
+                if showsSearchInput {
+                    inlineSearchField
+                        .padding(.horizontal, Theme.Layout.contentInset)
+                        .pageHeaderTopPadding(8)
+                        .padding(.bottom, Theme.Spacing.component)
+                }
                 searchContent
             }
             #endif
         }
+    }
+
+    private var showsSearchInput: Bool {
+        !isSearchResultDestination
     }
 
     private var inlineSearchField: some View {
@@ -503,14 +511,14 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 #if os(iOS)
                 AppTabRootTitleHeader(pageGapBelow: Theme.Spacing.section + 8)
-                if UIDevice.current.userInterfaceIdiom == .pad || phoneLayout.isEnabled {
+                if showsSearchInput && (UIDevice.current.userInterfaceIdiom == .pad || phoneLayout.isEnabled) {
                     inlineSearchField
                         .padding(.horizontal, phoneLayout.contentInset)
                         .pageHeaderTopPadding(8)
                         .aboveHorizontalScroller()
                 }
                 #else
-                if phoneLayout.isEnabled {
+                if showsSearchInput && phoneLayout.isEnabled {
                     inlineSearchField
                         .padding(.horizontal, phoneLayout.contentInset)
                         .pageHeaderTopPadding(8)

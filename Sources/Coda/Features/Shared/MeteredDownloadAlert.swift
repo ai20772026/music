@@ -144,6 +144,6 @@ struct MeteredDownloadAlert: ViewModifier {
 enum DownloadNotice {
     /// Also shown on the custom sources settings page.
     static var text: String {
-        String(localized: "Coda 不内置、不提供也不推荐任何音源，下载的音频只来自你自行导入的自定义音源。歌曲版权归权利人所有，下载内容仅供个人学习和欣赏，请勿传播；音源的合法性由你自行负责。")
+        String(localized: "合欢乐不内置、不提供也不推荐任何音源，下载的音频只来自你自行导入的自定义音源。歌曲版权归权利人所有，下载内容仅供个人学习和欣赏，请勿传播；音源的合法性由你自行负责。")
     }
 }

@@ -6,6 +6,6 @@ coda_setting() {
 }
 APP_NAME="$(coda_setting CODA_APP_NAME)"
 BUNDLE_ID="$(coda_setting CODA_BUNDLE_IDENTIFIER)"
-DEV_BUNDLE_ID="$BUNDLE_ID.dev"
+DEV_BUNDLE_ID="$(coda_setting CODA_DEVELOPMENT_BUNDLE_IDENTIFIER)"
 REPO="$(coda_setting CODA_REPOSITORY)"
 DEVELOPER_NAME="$(coda_setting CODA_DEVELOPER_NAME)"

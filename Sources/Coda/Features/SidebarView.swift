@@ -211,7 +211,7 @@ struct SidebarView: View {
         }
         .disabled(accountManager.isSwitching)
         .accessibilityLabel("管理启用的账号")
-        .accessibilityValue(Text("Coda，\(platformCount)"))
+        .accessibilityValue(Text("合欢乐，\(platformCount)"))
         .accessibilityIdentifier("sidebarPlatformMenu")
         .popover(isPresented: $showAccountSwitcher, arrowEdge: .bottom) { accountSwitcher }
         .task(id: "\(accountManager.currentID ?? "guest")|\(currentAccount?.credentials.hashValue ?? 0)") {
@@ -281,7 +281,7 @@ struct SidebarView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(verbatim: "Coda")
+                    Text(verbatim: "合欢乐")
                         .font(.system(size: identityTextSize, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)

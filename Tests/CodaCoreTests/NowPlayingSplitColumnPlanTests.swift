@@ -8,7 +8,6 @@ struct NowPlayingSplitColumnPlanTests {
         let name: String
         let group: String
         let size: CGSize
-        var hidesVolume = false
     }
 
     /// iPad sizes are landscape points inside the safe area; Mac sizes are
@@ -22,26 +21,26 @@ struct NowPlayingSplitColumnPlanTests {
         .init(name: "iPad Pro 11\" (1210×834)", group: "iPad", size: .init(width: 1210, height: 790)),
         .init(name: "iPad Air 13\" (1366×1024)", group: "iPad", size: .init(width: 1366, height: 980)),
         .init(name: "iPad Pro 13\" (1376×1032)", group: "iPad", size: .init(width: 1376, height: 988)),
-        .init(name: "Mac 16:10 1440×900", group: "Mac", size: .init(width: 1440, height: 900), hidesVolume: true),
-        .init(name: "MacBook Pro 14\" 1512×982", group: "Mac", size: .init(width: 1512, height: 950), hidesVolume: true),
-        .init(name: "MacBook Pro 16\" 1728×1117", group: "Mac", size: .init(width: 1728, height: 1085), hidesVolume: true),
-        .init(name: "16:9 1920×1080", group: "Mac", size: .init(width: 1920, height: 1050), hidesVolume: true),
-        .init(name: "16:9 2560×1440", group: "Mac", size: .init(width: 2560, height: 1410), hidesVolume: true),
-        .init(name: "21:9 2560×1080", group: "Mac", size: .init(width: 2560, height: 1050), hidesVolume: true),
-        .init(name: "21:9 3440×1440", group: "Mac", size: .init(width: 3440, height: 1410), hidesVolume: true),
-        .init(name: "32:9 3840×1080", group: "Mac", size: .init(width: 3840, height: 1050), hidesVolume: true),
-        .init(name: "3:2 1500×1000", group: "Mac", size: .init(width: 1500, height: 970), hidesVolume: true),
-        .init(name: "4:3 1600×1200", group: "Mac", size: .init(width: 1600, height: 1170), hidesVolume: true),
-        .init(name: "5:4 1280×1024", group: "Mac", size: .init(width: 1280, height: 994), hidesVolume: true),
-        .init(name: "竖屏 1440×2560", group: "Mac", size: .init(width: 1440, height: 2530), hidesVolume: true),
-        .init(name: "矮窗口 1280×640", group: "Mac", size: .init(width: 1280, height: 640), hidesVolume: true),
-        .init(name: "矮窗口 1200×520", group: "Mac", size: .init(width: 1200, height: 520), hidesVolume: true),
+        .init(name: "Mac 16:10 1440×900", group: "Mac", size: .init(width: 1440, height: 900)),
+        .init(name: "MacBook Pro 14\" 1512×982", group: "Mac", size: .init(width: 1512, height: 950)),
+        .init(name: "MacBook Pro 16\" 1728×1117", group: "Mac", size: .init(width: 1728, height: 1085)),
+        .init(name: "16:9 1920×1080", group: "Mac", size: .init(width: 1920, height: 1050)),
+        .init(name: "16:9 2560×1440", group: "Mac", size: .init(width: 2560, height: 1410)),
+        .init(name: "21:9 2560×1080", group: "Mac", size: .init(width: 2560, height: 1050)),
+        .init(name: "21:9 3440×1440", group: "Mac", size: .init(width: 3440, height: 1410)),
+        .init(name: "32:9 3840×1080", group: "Mac", size: .init(width: 3840, height: 1050)),
+        .init(name: "3:2 1500×1000", group: "Mac", size: .init(width: 1500, height: 970)),
+        .init(name: "4:3 1600×1200", group: "Mac", size: .init(width: 1600, height: 1170)),
+        .init(name: "5:4 1280×1024", group: "Mac", size: .init(width: 1280, height: 994)),
+        .init(name: "竖屏 1440×2560", group: "Mac", size: .init(width: 1440, height: 2530)),
+        .init(name: "矮窗口 1280×640", group: "Mac", size: .init(width: 1280, height: 640)),
+        .init(name: "矮窗口 1200×520", group: "Mac", size: .init(width: 1200, height: 520)),
     ]
 
     @Test(arguments: viewports.map(\.name))
     func columnFillsViewport(name: String) {
         let viewport = Self.viewports.first { $0.name == name }!
-        let plan = NowPlayingSplitColumnPlan(size: viewport.size, allowsHidingVolume: viewport.hidesVolume)
+        let plan = NowPlayingSplitColumnPlan(size: viewport.size)
         let geometry = plan.geometry
         #expect(plan.coverSize > 0)
         // The cover and controls fit between the side margins.
@@ -66,16 +65,16 @@ struct NowPlayingSplitColumnPlanTests {
 
     @Test func tallMacWindowGrowsCover() {
         let size = CGSize(width: 1600, height: 1170)
-        let plan = NowPlayingSplitColumnPlan(size: size, allowsHidingVolume: true)
+        let plan = NowPlayingSplitColumnPlan(size: size)
         #expect(plan.coverSize > Self.legacy(size: size).cover)
         #expect(plan.footerGap < 40)
     }
 
-    @Test func shortMacWindowDropsVolumeBeforeShrinkingCoverTooFar() {
-        let plan = NowPlayingSplitColumnPlan(size: .init(width: 1200, height: 520), allowsHidingVolume: true)
-        #expect(!plan.showsVolume)
-        let iPad = NowPlayingSplitColumnPlan(size: .init(width: 1200, height: 520))
-        #expect(iPad.showsVolume)
+    @Test func shortWindowFitsControlsAndFooterWithoutAVolumeRow() {
+        let plan = NowPlayingSplitColumnPlan(size: .init(width: 1200, height: 520))
+        #expect(plan.coverSize > 0)
+        #expect(plan.transportGap > 0)
+        #expect(abs(plan.totalHeight - plan.geometry.contentHeight) < 1)
     }
 
     /// The previous layout: fixed controls and one spacer above the footer.
@@ -93,7 +92,7 @@ struct NowPlayingSplitColumnPlanTests {
         guard let path = ProcessInfo.processInfo.environment["CODA_SPLIT_PLAN_DUMP"] else { return }
         var rows: [[String: Any]] = []
         for viewport in Self.viewports {
-            let plan = NowPlayingSplitColumnPlan(size: viewport.size, allowsHidingVolume: viewport.hidesVolume)
+            let plan = NowPlayingSplitColumnPlan(size: viewport.size)
             let old = Self.legacy(size: viewport.size)
             let g = plan.geometry
             rows.append([
@@ -107,8 +106,7 @@ struct NowPlayingSplitColumnPlanTests {
                     "artworkGap": plan.artworkGap, "metadataHeight": plan.metadataHeight,
                     "metadataGap": plan.metadataGap, "progressHeight": plan.progressHeight,
                     "progressGap": plan.progressGap, "transportHeight": plan.transportHeight,
-                    "transportGap": plan.transportGap, "volumeHeight": plan.volumeHeight,
-                    "showsVolume": plan.showsVolume, "footerGap": plan.footerGap,
+                    "transportGap": plan.transportGap, "footerGap": plan.footerGap,
                     "footerHeight": plan.footerHeight,
                 ],
                 "old": [

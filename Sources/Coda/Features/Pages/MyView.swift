@@ -56,7 +56,7 @@ struct MyView: View {
             LocalProfileEditor(name: $localName, avatar: $localAvatar, avatarPhoto: $localAvatarPhoto)
         }
         .fileExporter(isPresented: $isExporting, document: exportDocument, contentType: .plainText,
-                      defaultFilename: "Coda-本地收藏") { result in
+                      defaultFilename: "合欢乐-本地收藏") { result in
             switch result {
             case .success:
                 ToastCenter.shared.show("本地收藏已导出")

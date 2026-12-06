@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Coda with SwiftPM and wraps the product into a .app bundle.
+# Builds the macOS app with SwiftPM and wraps it into a .app bundle.
 # Usage: Scripts/build-app.sh [debug|release]
 set -euo pipefail
 
@@ -10,11 +10,12 @@ cd "$ROOT"
 CONF="${1:-debug}"
 source "$ROOT/Scripts/app-identity.sh"
 BUNDLE_ID="${CODA_BUILD_BUNDLE_ID:-$BUNDLE_ID}"
+BINARY_NAME="Coda"
 # Version resolution: environment > version.env > defaults.
 ENV_MARKETING_VERSION="${MARKETING_VERSION:-}"
 ENV_BUILD_NUMBER="${BUILD_NUMBER:-}"
-MARKETING_VERSION="0.1.5"
-BUILD_NUMBER="1"
+MARKETING_VERSION="0.0.1"
+BUILD_NUMBER="0.0.1"
 [ -f "$ROOT/version.env" ] && source "$ROOT/version.env"
 [ -n "$ENV_MARKETING_VERSION" ] && MARKETING_VERSION="$ENV_MARKETING_VERSION"
 [ -n "$ENV_BUILD_NUMBER" ] && BUILD_NUMBER="$ENV_BUILD_NUMBER"
@@ -54,7 +55,7 @@ build_slice() { # [triple] — prints nothing; sets SLICE_BIN_PATH
   local triple_flags=()
   [ -n "${1:-}" ] && triple_flags=(--triple "$1")
   swift build -c "$CONF" ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"} \
-    ${triple_flags[@]+"${triple_flags[@]}"} --product "$APP_NAME"
+    ${triple_flags[@]+"${triple_flags[@]}"} --product "$BINARY_NAME"
   SLICE_BIN_PATH="$(swift build -c "$CONF" ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"} \
     ${triple_flags[@]+"${triple_flags[@]}"} --show-bin-path)"
 }
@@ -63,7 +64,7 @@ SLICE_BINARIES=()
 if [ -n "${ARCHES:-}" ]; then
   for arch in $ARCHES; do
     build_slice "$arch-apple-macosx"
-    SLICE_BINARIES+=("$SLICE_BIN_PATH/$APP_NAME")
+    SLICE_BINARIES+=("$SLICE_BIN_PATH/$BINARY_NAME")
     # Resources below use the first slice's tree;
     # every slice carries the same resources.
     BIN_PATH="${BIN_PATH:-$SLICE_BIN_PATH}"
@@ -71,18 +72,18 @@ if [ -n "${ARCHES:-}" ]; then
 else
   build_slice ""
   BIN_PATH="$SLICE_BIN_PATH"
-  SLICE_BINARIES+=("$BIN_PATH/$APP_NAME")
+  SLICE_BINARIES+=("$BIN_PATH/$BINARY_NAME")
 fi
 
 rm -rf "$BUILD_DIR"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 
 if [ "${#SLICE_BINARIES[@]}" -gt 1 ]; then
-  lipo -create "${SLICE_BINARIES[@]}" -output "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+  lipo -create "${SLICE_BINARIES[@]}" -output "$APP_BUNDLE/Contents/MacOS/$BINARY_NAME"
 else
-  cp "${SLICE_BINARIES[0]}" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+  cp "${SLICE_BINARIES[0]}" "$APP_BUNDLE/Contents/MacOS/$BINARY_NAME"
 fi
-chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+chmod +x "$APP_BUNDLE/Contents/MacOS/$BINARY_NAME"
 
 # Embed Sparkle.framework (SwiftPM binary artifact) into Contents/Frameworks.
 SPARKLE_FW="$(find "$ROOT/.build/artifacts" -type d -name 'Sparkle.framework' -path '*macos*' 2>/dev/null | head -n1)"
@@ -149,7 +150,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
         <string>zh-Hans</string>
         <string>en</string>
     </array>
-    <key>CFBundleExecutable</key><string>$APP_NAME</string>
+    <key>CFBundleExecutable</key><string>$BINARY_NAME</string>
     <key>CFBundleIconName</key><string>AppIcon</string>
     <key>CFBundleIcons</key>
     <dict>
@@ -167,7 +168,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
     <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
-    <key>NSHumanReadableCopyright</key><string>© 2026 Coda contributors; based on Kumone © 2026 missuo</string>
+    <key>NSHumanReadableCopyright</key><string>© 2026 合欢乐 contributors; based on Kumone © 2026 missuo</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSAppTransportSecurity</key>
@@ -185,7 +186,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
 PLIST
 
 if [ -n "${ARCHES:-}" ]; then
-  echo "Binary architectures: $(lipo -archs "$APP_BUNDLE/Contents/MacOS/$APP_NAME")"
+  echo "Binary architectures: $(lipo -archs "$APP_BUNDLE/Contents/MacOS/$BINARY_NAME")"
 fi
 
 # Sparkle must remain completely unconfigured until the owner's key is supplied.

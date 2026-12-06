@@ -18,6 +18,17 @@ struct AppAboutInfoTests {
         #expect(info.issuesURL?.absoluteString == "https://github.com/Owner/Product/issues")
     }
 
+    @Test func publicProjectLinksStayEmptyUntilConfigured() {
+        let info = AppAboutInfo(bundle: Bundle(for: BundleToken.self))
+        #expect(info.repository.isEmpty)
+        #expect(info.websiteURL == nil)
+        #expect(info.repositoryURL == nil)
+        #expect(info.communityURL == nil)
+        #expect(info.issuesURL == nil)
+        #expect(info.releasesURL == nil)
+        #expect(info.fileURL("README.md") == nil)
+    }
+
     @Test func parsesNoticeTablesByLicenseColumn() {
         let markdown = """
         # Index

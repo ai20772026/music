@@ -107,7 +107,7 @@ iOS 使用 Xcode 打开 `ios/CodaIOS.xcworkspace`，选择 `CodaIOS`。iPad 的�
 
 工程目录保存代码、配置和文档；实际登录资料、离线音乐与缓存位于系统应用资料目录或 iOS 沙盒中。
 
-- 正式版应用标识为 `wow.caicai.coda`，开发版为 `wow.caicai.coda.dev`。
+- 正式版应用标识为 `com.hhlz.hhy`，开发版为 `wow.caicai.coda.dev`；正式版的应用自管资料命名空间继续沿用 `wow.caicai.coda`。iOS 会把新标识视为独立 App，旧沙盒资料不会自动迁移。
 - Mac 开发版安装在 `/Applications/Coda Dev.app`，其应用资料位于 `~/Library/Application Support/wow.caicai.coda.dev`，缓存位于对应标识的缓存目录。
 - 正式版、开发版及原 Kumone 的本地资料相互隔离；不应通过搬动源码目录来迁移账号或下载内容。
 - `.build` 是可重新生成的构建缓存；`dist/validation` 保存本次验证证据，需要留存时先备份。二者都不作为源码提交。

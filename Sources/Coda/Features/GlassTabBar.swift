@@ -244,12 +244,7 @@ struct IOSMiniPlayerBar: View {
 
     private var trackSummary: some View {
         HStack(spacing: presentation.isInline ? 8 : 10) {
-            CachedAsyncImage(url: player.currentTrack?.album.picUrl?.resizedImageURL(128))
-                .frame(
-                    width: artworkSize,
-                    height: artworkSize
-                )
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
+            MiniPlayerArtwork(size: artworkSize)
                 .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
 
             VStack(alignment: .leading, spacing: 1) {
@@ -260,7 +255,7 @@ struct IOSMiniPlayerBar: View {
 
                 // The compact inline accessory has room for the title only.
                 if !presentation.isInline {
-                    Text(player.currentTrack?.artistNames ?? "Coda")
+                    Text(player.currentTrack?.artistNames ?? "合欢乐")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -373,23 +368,37 @@ struct LandscapeChromeBar: View {
     var transitionNamespace: Namespace.ID? = nil
     let onSelect: (LandscapeShortcut) -> Void
 
-    private let side: CGFloat = 44
-
     var body: some View {
-        HStack(spacing: 10) {
-            shortcuts(LandscapeShortcut.leading)
-            IOSMiniPlayerBar(presentation: .legacyOverlay)
-                .frame(maxWidth: 440)
-                .modifier(TransitionSource(namespace: transitionNamespace))
-            shortcuts(LandscapeShortcut.trailing)
+        GeometryReader { geometry in
+            let compact = geometry.size.width < 800
+            let compactPlayer = geometry.size.width < 650
+            let side: CGFloat = compact ? 32 : 36
+            let spacing: CGFloat = compact ? 4 : 6
+            let horizontalInset = Self.sideInset
+            let availableWidth = max(0, geometry.size.width - horizontalInset * 2)
+            let leadingWidth = CGFloat(LandscapeShortcut.leading.count) * side
+                + CGFloat(max(0, LandscapeShortcut.leading.count - 1)) * spacing
+            let trailingWidth = CGFloat(LandscapeShortcut.trailing.count) * side
+                + CGFloat(max(0, LandscapeShortcut.trailing.count - 1)) * spacing
+            let playerWidth = max(0, min(440, availableWidth - leadingWidth - trailingWidth - spacing * 2))
+
+            HStack(spacing: spacing) {
+                shortcuts(LandscapeShortcut.leading, side: side, spacing: spacing)
+                IOSMiniPlayerBar(presentation: compactPlayer ? .compactOverlay : .legacyOverlay)
+                    .frame(width: playerWidth)
+                    .modifier(TransitionSource(namespace: transitionNamespace))
+                shortcuts(LandscapeShortcut.trailing, side: side, spacing: spacing)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.height)
+            .padding(.horizontal, horizontalInset)
+            .padding(.bottom, Self.bottomInset)
         }
-        .frame(height: Self.height)
-        .padding(.horizontal, Self.sideInset)
-        .padding(.bottom, Self.bottomInset)
+        .frame(height: Self.clearance)
     }
 
-    private func shortcuts(_ items: [LandscapeShortcut]) -> some View {
-        HStack(spacing: 8) {
+    private func shortcuts(_ items: [LandscapeShortcut], side: CGFloat, spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) {
             ForEach(items, id: \.self) { item in
                 let isCurrent = item == current
                 Button { onSelect(item) } label: {

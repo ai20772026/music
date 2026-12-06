@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Product information, updates, project links and notices, shown inline in
-/// Settings. `licensesRoute` is pushed on the hosting stack, which differs per
-/// platform; the disclaimer sheet is hosted on the Form by the caller.
+/// Product information, updates, project links and notices for the About page.
+/// `licensesRoute` is pushed on the hosting stack, which differs per platform.
 struct AboutSections<LicensesRoute: Hashable>: View {
     let licensesRoute: LicensesRoute
     @Binding var showsDisclaimer: Bool
@@ -54,12 +53,10 @@ struct AboutSections<LicensesRoute: Hashable>: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-        } header: {
-            Text("关于")
         } footer: {
             VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                Text("Coda 以 GNU AGPL v3.0 开源，使用并参考了多个开源项目。")
-                Text("Coda 是非官方的第三方客户端，与各音乐平台无关。音乐内容与数据均来自当前选择的音乐平台，版权归原权利人所有。")
+                Text("合欢乐以 GNU AGPL v3.0 开源，使用并参考了多个开源项目。")
+                Text("合欢乐是非官方的第三方客户端，与各音乐平台无关。音乐内容与数据均来自当前选择的音乐平台，版权归原权利人所有。")
             }
         }
     }
@@ -179,7 +176,7 @@ private struct AboutLinkRow: View {
     }
 }
 
-/// Coda's own licenses plus the acknowledgement index from ThirdPartyNotices.
+/// The app's own licenses plus the acknowledgement index from ThirdPartyNotices.
 struct OpenSourceLicensesView: View {
     private let info = AppAboutInfo()
     private let groups = BundledLegalDocument.thirdPartyNotices.text.map(ThirdPartyNotices.parse) ?? []
@@ -190,7 +187,7 @@ struct OpenSourceLicensesView: View {
         Form {
             Group {
                 Section {
-                    documentRow(.license, title: "Coda", license: "GNU AGPL v3.0")
+                    documentRow(.license, title: "合欢乐", license: "GNU AGPL v3.0")
                     documentRow(.copying, title: "GNU GPL v3.0", license: "LGPL 引用的通用条款")
                     documentRow(.thirdPartyNotices, title: "第三方声明", license: "完整的引用说明与修改记录")
                 } header: {

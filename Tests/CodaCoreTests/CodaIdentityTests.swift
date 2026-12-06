@@ -5,6 +5,8 @@ import Testing
 @Suite("Coda product isolation")
 struct CodaIdentityTests {
     @Test func releasesAndDevelopmentHaveSeparateNamespaces() {
+        #expect(CodaIdentity.releaseBundleIdentifier == "com.hhlz.hhy")
+        #expect(CodaIdentity.namespace(for: "com.hhlz.hhy") == "wow.caicai.coda")
         #expect(CodaIdentity.namespace(for: "wow.caicai.coda") == "wow.caicai.coda")
         #expect(CodaIdentity.namespace(for: "wow.caicai.coda.dev") == "wow.caicai.coda.dev")
         #expect(CodaIdentity.namespace(for: "sb.moe.kumone.dev") == "wow.caicai.coda")

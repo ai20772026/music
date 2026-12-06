@@ -19,7 +19,10 @@ struct SettingsView: View {
     /// iPhone presents settings in a sheet with its own stack; Mac and iPad
     /// show them in the main content column and push shared destinations.
     private enum SettingsPage: Hashable {
-        case licenses
+        case about, storage, licenses
+        #if os(iOS)
+        case misc
+        #endif
     }
 
     private var usesMainColumn: Bool {
@@ -110,57 +113,6 @@ struct SettingsView: View {
                     #endif
                 }
 
-                #if os(iOS)
-                Section("杂项") {
-                    Picker("主题", selection: $settings.appearance) {
-                        ForEach(AppAppearance.allCases) { appearance in
-                            Text(appearance.displayName).tag(appearance)
-                        }
-                    }
-                    Toggle(isOn: $settings.animatedArtworkEnabled) {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                            Text("Apple Music 动态封面")
-                            Text("按歌曲信息查询动画封面；歌名、歌手和专辑名会发送到 artwork.m8tec.top")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityLabel("Apple Music 动态封面")
-                    Toggle(isOn: $settings.keepNowPlayingAwake) {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                            Text("播放页常亮")
-                            Text("停留在播放页时屏幕不会自动锁定")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityLabel("播放页常亮")
-                    .accessibilityHint("停留在播放页时屏幕不会自动锁定")
-                    Toggle(isOn: $settings.mixWithOtherApps) {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                            Text("允许与其他应用同时播放")
-                            Text("锁屏、控制中心与车载将不显示播放的歌曲")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityLabel("允许与其他应用同时播放")
-                    .accessibilityHint("锁屏、控制中心与车载将不显示播放的歌曲")
-                    if UIDevice.current.userInterfaceIdiom == .phone {
-                        Toggle(isOn: $settings.shakeToRotate) {
-                            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                                Text("摇一摇切换横竖屏")
-                                Text("开启系统竖排方向锁定时也可切换")
-                                    .font(Theme.Typography.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .accessibilityLabel("摇一摇切换横竖屏")
-                        .accessibilityHint("开启系统竖排方向锁定时也可切换")
-                    }
-                }
-                #endif
-
                 #if os(macOS)
                 Section("外观") {
                     Picker("主题", selection: $settings.appearance) {
@@ -179,11 +131,6 @@ struct SettingsView: View {
                 #endif
 
                 // On iPhone the sheet's openDestination closes settings first.
-                StorageSpaceSections(model: storageModel, pendingDeletion: $pendingStorageDeletion,
-                                     automaticLimitMB: automaticCacheLimitMB) {
-                    openDestination(.downloaded)
-                }
-
                 #if os(macOS)
                 Section("通用") {
                     NavigationLink(value: Destination.shortcuts) {
@@ -195,10 +142,21 @@ struct SettingsView: View {
 
                 if account.provider == .netease { SyncSettingsSection() }
 
-                if usesMainColumn {
-                    AboutSections(licensesRoute: Destination.openSourceLicenses, showsDisclaimer: $showsDisclaimer)
-                } else {
-                    AboutSections(licensesRoute: SettingsPage.licenses, showsDisclaimer: $showsDisclaimer)
+                Section("更多") {
+                    NavigationLink(value: SettingsPage.storage) {
+                        Label("存储空间", systemImage: "internaldrive")
+                    }
+                    .pageFormNavigationRow()
+                    NavigationLink(value: SettingsPage.about) {
+                        Label("关于", systemImage: "info.circle")
+                    }
+                    .pageFormNavigationRow()
+                    #if os(iOS)
+                    NavigationLink(value: SettingsPage.misc) {
+                        Label("杂项", systemImage: "ellipsis.circle")
+                    }
+                    .pageFormNavigationRow()
+                    #endif
                 }
             }
             .pageFormRows()
@@ -212,15 +170,109 @@ struct SettingsView: View {
         #endif
         // Leaving settings ends any reordering; the edit mode above resets with the page.
         .onDisappear { SettingsReordering.shared.target = nil }
-        .storageSpaceHost(model: storageModel, pendingDeletion: $pendingStorageDeletion,
-                          automaticLimitMB: $automaticCacheLimitMB)
-        .sheet(isPresented: $showsDisclaimer) { DisclaimerView() }
         .navigationDestination(for: SettingsPage.self) { page in
             switch page {
+            case .about:
+                if usesMainColumn {
+                    aboutSettingsPage(licensesRoute: Destination.openSourceLicenses)
+                } else {
+                    aboutSettingsPage(licensesRoute: SettingsPage.licenses)
+                }
+            case .storage:
+                storageSettingsPage
             case .licenses:
                 OpenSourceLicensesView()
+            #if os(iOS)
+            case .misc:
+                miscellaneousSettingsPage
+            #endif
             }
         }
     }
+
+    private func aboutSettingsPage<Route: Hashable>(licensesRoute: Route) -> some View {
+        Form {
+            AboutSections(licensesRoute: licensesRoute, showsDisclaimer: $showsDisclaimer)
+                .pageFormRows()
+        }
+        .pageFormStyle()
+        .nativeTabBarScrolling()
+        .navigationTitle("关于")
+        .sheet(isPresented: $showsDisclaimer) { DisclaimerView() }
+    }
+
+    private var storageSettingsPage: some View {
+        Form {
+            StorageSpaceSections(model: storageModel, pendingDeletion: $pendingStorageDeletion,
+                                 automaticLimitMB: automaticCacheLimitMB) {
+                openDestination(.downloaded)
+            }
+            .pageFormRows()
+        }
+        .pageFormStyle()
+        .nativeTabBarScrolling()
+        .storageSpaceHost(model: storageModel, pendingDeletion: $pendingStorageDeletion,
+                          automaticLimitMB: $automaticCacheLimitMB)
+        .navigationTitle("存储空间")
+    }
+
+    #if os(iOS)
+    private var miscellaneousSettingsPage: some View {
+        Form {
+            Section("杂项") {
+                Picker("主题", selection: $settings.appearance) {
+                    ForEach(AppAppearance.allCases) { appearance in
+                        Text(appearance.displayName).tag(appearance)
+                    }
+                }
+                Toggle(isOn: $settings.animatedArtworkEnabled) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                        Text("Apple Music 动态封面")
+                        Text("按歌曲信息查询动画封面；歌名、歌手和专辑名会发送到 artwork.m8tec.top")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityLabel("Apple Music 动态封面")
+                Toggle(isOn: $settings.keepNowPlayingAwake) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                        Text("播放页常亮")
+                        Text("停留在播放页时屏幕不会自动锁定")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityLabel("播放页常亮")
+                .accessibilityHint("停留在播放页时屏幕不会自动锁定")
+                Toggle(isOn: $settings.mixWithOtherApps) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                        Text("允许与其他应用同时播放")
+                        Text("锁屏、控制中心与车载将不显示播放的歌曲")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityLabel("允许与其他应用同时播放")
+                .accessibilityHint("锁屏、控制中心与车载将不显示播放的歌曲")
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    Toggle(isOn: $settings.shakeToRotate) {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                            Text("摇一摇切换横竖屏")
+                            Text("开启系统竖排方向锁定时也可切换")
+                                .font(Theme.Typography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityLabel("摇一摇切换横竖屏")
+                    .accessibilityHint("开启系统竖排方向锁定时也可切换")
+                }
+            }
+            .pageFormRows()
+        }
+        .pageFormStyle()
+        .nativeTabBarScrolling()
+        .navigationTitle("杂项")
+    }
+    #endif
 
 }

@@ -1,7 +1,6 @@
 import Foundation
 
-/// Product facts shown on the About page. Values come from the bundle's
-/// Info.plist, which the build fills from `Config/AppIdentity.xcconfig`.
+/// Product facts and optional public links shown on the About page.
 struct AppAboutInfo {
     let name: String
     let version: String
@@ -10,28 +9,32 @@ struct AppAboutInfo {
     let repository: String
     let developer: String
 
-    init(bundle: Bundle = .main, repository: String = CodaIdentity.releaseRepository) {
+    init(bundle: Bundle = .main, repository: String = "") {
         let info = bundle.infoDictionary ?? [:]
         func value(_ key: String) -> String? {
             (info[key] as? String).map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
         }
         self.repository = repository
-        name = value("CFBundleDisplayName") ?? value("CFBundleName") ?? Self.repositoryName(repository)
+        name = value("CFBundleDisplayName") ?? value("CFBundleName") ?? "合欢乐"
         version = value("CFBundleShortVersionString") ?? "dev"
         build = value("CFBundleVersion") ?? "—"
         commit = value("CodaGitCommit").flatMap { $0 == "unknown" ? nil : $0 }
         developer = value("CodaDeveloperName") ?? Self.repositoryOwner(repository)
     }
 
-    var repositoryURL: URL? { URL(string: "https://github.com/\(repository)") }
+    var repositoryURL: URL? {
+        guard !repository.isEmpty else { return nil }
+        return URL(string: "https://github.com/\(repository)")
+    }
     var issuesURL: URL? { repositoryURL?.appendingPathComponent("issues") }
     var releasesURL: URL? { repositoryURL?.appendingPathComponent("releases") }
-    /// Invite link of the project's Telegram community group.
-    var communityURL: URL? { URL(string: "https://t.me/+pn4N_e-CBCZiMTc9") }
-    /// The project site is the repository's GitHub Pages address.
+    var communityURL: URL? { nil }
     var websiteURL: URL? { Self.pagesURL(for: repository) }
 
-    func fileURL(_ path: String) -> URL? { URL(string: "https://github.com/\(repository)/blob/main/\(path)") }
+    func fileURL(_ path: String) -> URL? {
+        guard !repository.isEmpty else { return nil }
+        return URL(string: "https://github.com/\(repository)/blob/main/\(path)")
+    }
 
     static func pagesURL(for repository: String) -> URL? {
         let parts = repository.split(separator: "/")
@@ -50,9 +53,6 @@ struct AppAboutInfo {
         repository.split(separator: "/").first.map(String.init) ?? repository
     }
 
-    private static func repositoryName(_ repository: String) -> String {
-        repository.split(separator: "/").last.map(String.init) ?? repository
-    }
 }
 
 /// Bundled legal texts. Packaged apps copy them into the bundle; a bare
