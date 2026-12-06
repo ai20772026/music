@@ -351,9 +351,9 @@ extension View {
     /// be lost on pushes on iPadOS 16. Keep the scroll viewport full-height so
     /// the translucent dock can blur the content passing behind it.
     @ViewBuilder
-    func playerContentInset() -> some View {
+    func playerContentInset(enabled: Bool = true) -> some View {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad {
+        if enabled, UIDevice.current.userInterfaceIdiom == .pad {
             modifier(IPadPlayerContentInset())
         } else {
             self

@@ -37,7 +37,7 @@ struct SettingsView: View {
         // Keep custom-source presentations on this stable container rather than
         // the Form, which may be rebuilt while the app moves to the background.
         VStack(spacing: 0) {
-            settingsForm
+            settingsForm.settingsPlayerInset()
                 .accessibilityIdentifier("settingsForm")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -182,7 +182,7 @@ struct SettingsView: View {
             case .storage:
                 storageSettingsPage
             case .licenses:
-                OpenSourceLicensesView()
+                OpenSourceLicensesView().settingsPlayerInset()
             #if os(iOS)
             case .misc:
                 miscellaneousSettingsPage
@@ -198,6 +198,7 @@ struct SettingsView: View {
         }
         .pageFormStyle()
         .nativeTabBarScrolling()
+        .settingsPlayerInset()
         .navigationTitle("关于")
         .sheet(isPresented: $showsDisclaimer) { DisclaimerView() }
     }
@@ -214,6 +215,7 @@ struct SettingsView: View {
         .nativeTabBarScrolling()
         .storageSpaceHost(model: storageModel, pendingDeletion: $pendingStorageDeletion,
                           automaticLimitMB: $automaticCacheLimitMB)
+        .settingsPlayerInset()
         .navigationTitle("存储空间")
     }
 
@@ -272,8 +274,34 @@ struct SettingsView: View {
         }
         .pageFormStyle()
         .nativeTabBarScrolling()
+        .settingsPlayerInset()
         .navigationTitle("杂项")
     }
     #endif
 
+}
+
+private struct SettingsPlayerInset: ViewModifier {
+    @Environment(\.compactWindowLayout) private var compactWindowLayout
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad && !compactWindowLayout {
+            content.safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: Theme.Layout.iPadPlayerChromeClearance)
+            }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+private extension View {
+    func settingsPlayerInset() -> some View {
+        modifier(SettingsPlayerInset())
+    }
 }

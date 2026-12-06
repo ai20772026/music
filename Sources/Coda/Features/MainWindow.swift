@@ -536,7 +536,7 @@ struct MainWindow: View {
                 #if os(iOS)
                 .environment(\.sceneScrollPage, .init(section: selection, path: []))
                 #endif
-                .playerContentInset()
+                .playerContentInset(enabled: selection != .settings)
                 .appDestinations()
         }
         .environment(\.mainColumnGeometry, mainColumnGeometry)

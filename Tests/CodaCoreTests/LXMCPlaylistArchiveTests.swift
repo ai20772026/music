@@ -26,6 +26,7 @@ struct LXMCPlaylistArchiveTests {
 
         let archive = try LXMCPlaylistArchive.encode(playlistID: 10, name: "Fixture", tracks: [track])
         #expect(archive.prefix(2).elementsEqual([0x1f, 0x8b]))
+        #expect(try LXMCPlaylistArchive.decodeContents(archive).name == "Fixture")
         #expect(try LXMCPlaylistArchive.decode(archive) == [
             LXMCTrackReference(name: "Fixture Song", singer: "Fixture Artist"),
         ])
@@ -36,6 +37,7 @@ struct LXMCPlaylistArchiveTests {
         let legacyPart = Data(#"{"type":"playListPart","data":{"name":"legacy","list":[{"name":"Old Song","singer":"Old Artist"}]}}"#.utf8)
 
         #expect(try LXMCPlaylistArchive.decode(full).map(\.name) == ["Song A", "Song B"])
+        #expect(try LXMCPlaylistArchive.decodeContents(full).name == "one")
         #expect(try LXMCPlaylistArchive.decode(legacyPart) == [
             LXMCTrackReference(name: "Old Song", singer: "Old Artist"),
         ])

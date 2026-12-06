@@ -115,19 +115,24 @@ struct NowPlayingView: View {
                     )
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: colors.primary.opacity(0.24), location: 0.52),
-                            .init(color: colors.secondary.opacity(0.34), location: 1),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: geo.size.height * 0.44)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
+                    if portraitAnimatedArtworkURL != nil, portraitAnimatedArtworkReady, !reducePlayerMotion {
+                        portraitAnimatedArtworkGradientBlur(size: geo.size)
+                            .transition(.opacity)
+                    } else {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0),
+                                .init(color: colors.primary.opacity(0.24), location: 0.52),
+                                .init(color: colors.secondary.opacity(0.34), location: 1),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: geo.size.height * 0.44)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                    }
                 }
                 if usesPortraitLayout(size: geo.size) {
                     portraitLayout(size: geo.size)
@@ -289,6 +294,48 @@ struct NowPlayingView: View {
             return artworkStore.animatedArtworkTallURL ?? artworkStore.animatedArtworkURL
         }
         return artworkStore.animatedArtworkURL
+    }
+
+    private func portraitAnimatedArtworkGradientBlur(size: CGSize) -> some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            Rectangle()
+                .fill(.regularMaterial)
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: colors.primary.opacity(0.18), location: 0),
+                            .init(color: colors.primary.opacity(0.42), location: 0.40),
+                            .init(color: colors.secondary.opacity(0.68), location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                .overlay {
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(0.24)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .white.opacity(0.72), location: 0.18),
+                            .init(color: .white, location: 0.42),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                .frame(height: size.height * 0.56)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func loadArtwork() async {
@@ -1063,11 +1110,10 @@ struct NowPlayingView: View {
 
     private var playbackModeIcon: String {
         #if os(macOS)
-        player.queueOrder.symbolName
-        #else
-        if player.shuffleEnabled { return "shuffle" }
-        return player.repeatMode == .one ? "repeat.1" : "repeat"
+        if player.queueOrder == .autoMix { return player.queueOrder.symbolName }
         #endif
+        if isShufflePlaybackMode { return "shuffle" }
+        return player.repeatMode == .one ? "repeat.1" : "repeat"
     }
 
     private var playbackModeActive: Bool {
@@ -1078,11 +1124,48 @@ struct NowPlayingView: View {
         #endif
     }
 
-    private var repeatModeTitle: String {
+    private var isShufflePlaybackMode: Bool {
+        #if os(macOS)
+        player.queueOrder == .shuffled
+        #else
+        player.shuffleEnabled
+        #endif
+    }
+
+    private var playbackModeTitle: String {
+        #if os(macOS)
+        if player.queueOrder == .autoMix { return player.queueOrder.menuTitle }
+        #endif
+        if isShufflePlaybackMode { return "随机播放" }
         switch player.repeatMode {
-        case .off: return "循环关闭"
-        case .all: return "列表循环"
-        case .one: return "单曲循环"
+        case .off: return "顺序播放"
+        case .all: return "循环播放"
+        case .one: return "只播放当前音乐"
+        }
+    }
+
+    private func setShufflePlaybackMode(_ enabled: Bool) {
+        #if os(macOS)
+        player.setQueueOrder(enabled ? .shuffled : .listed)
+        #else
+        if player.shuffleEnabled != enabled { player.toggleShuffle() }
+        #endif
+    }
+
+    private func cyclePlaybackMode() {
+        guard !player.isFMMode else { return }
+        if isShufflePlaybackMode {
+            setShufflePlaybackMode(false)
+            player.repeatMode = .one
+        } else if player.repeatMode == .one {
+            setShufflePlaybackMode(false)
+            player.repeatMode = .all
+        } else if player.repeatMode == .all {
+            player.repeatMode = .off
+            setShufflePlaybackMode(true)
+        } else {
+            setShufflePlaybackMode(false)
+            player.repeatMode = .all
         }
     }
 
@@ -1093,54 +1176,13 @@ struct NowPlayingView: View {
                                   width: 44, height: 44, action: player.fmTrash)
                 .accessibilityIdentifier("nowPlayingPlaybackModeButton")
         } else {
-            Menu {
-                #if os(macOS)
-                Button { player.cycleQueueOrder() } label: {
-                    Label {
-                        Text(player.queueOrder.menuTitle)
-                    } icon: {
-                        Image(systemName: player.queueOrder.symbolName)
-                    }
-                }
-                #else
-                Toggle(isOn: Binding(get: { player.shuffleEnabled },
-                                     set: { _ in player.toggleShuffle() })) {
-                    Label("随机播放", systemImage: "shuffle")
-                }
-                .accessibilityIdentifier("nowPlayingShuffleModeAction")
-                #endif
-                Button { player.cycleRepeatMode() } label: {
-                    Label {
-                        Text("循环模式：\(repeatModeTitle)")
-                    } icon: {
-                        Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
-                    }
-                }
-                .accessibilityIdentifier("nowPlayingRepeatModeAction")
-            } label: {
-                Image(systemName: playbackModeIcon)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white.opacity(playbackModeActive ? 1 : 0.65))
-                    .frame(width: 44, height: 44)
-                    .background {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(.white.opacity(playbackModeActive ? 0.16 : 0))
-                            .padding(3)
-                    }
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("播放模式")
-            .accessibilityValue(playbackModeAccessibilityValue)
-            .accessibilityIdentifier("nowPlayingPlaybackModeButton")
+            PlayerTransportButton(icon: playbackModeIcon, label: playbackModeTitle, size: 17,
+                                  width: 44, height: 44, active: playbackModeActive,
+                                  action: cyclePlaybackMode)
+                .accessibilityLabel("播放模式")
+                .accessibilityValue(playbackModeTitle)
+                .accessibilityIdentifier("nowPlayingPlaybackModeButton")
         }
-    }
-
-    private var playbackModeAccessibilityValue: String {
-        #if os(macOS)
-        "\(player.queueOrder.menuTitle)，\(repeatModeTitle)"
-        #else
-        "\(player.shuffleEnabled ? "随机播放" : "顺序播放")，\(repeatModeTitle)"
-        #endif
     }
 
     private func nowPlayingTransportControls(width: CGFloat, height: CGFloat = 82,

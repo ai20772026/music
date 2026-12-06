@@ -275,6 +275,14 @@ final class CodaIOSUITests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(miscellaneous.isHittable, "Settings must scroll to the final section")
+        miscellaneous.tap()
+        XCTAssertTrue(app.navigationBars["杂项"].waitForExistence(timeout: 5))
+        let lastMiscSetting = app.switches["允许与其他应用同时播放"].firstMatch
+        for _ in 0..<8 {
+            if lastMiscSetting.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(lastMiscSetting.isHittable, "The final settings row must clear the player dock")
         app.buttons["推荐"].firstMatch.tap()
         XCTAssertTrue(app.descendants(matching: .any)["homeFeatureCards"].waitForExistence(timeout: 15))
         let daily = app.buttons["homeFeatureCard-daily"]
@@ -714,6 +722,23 @@ final class CodaIOSUITests: XCTestCase {
     }
 
     @MainActor
+    func testMyPageOffersLXMCPlaylistImport() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+
+        let myTab = app.buttons["我的"].firstMatch
+        XCTAssertTrue(myTab.waitForExistence(timeout: 15))
+        myTab.tap()
+        let importAction = app.buttons["importLXMCPlaylist"].firstMatch
+        for _ in 0..<6 {
+            if importAction.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(importAction.isHittable, "The My page should expose LX Music playlist import.")
+    }
+
+    @MainActor
     func testLyricScrollFollowsPlaybackBarSeek() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
@@ -1137,28 +1162,6 @@ final class CodaIOSUITests: XCTestCase {
         let originalIndicator = indicator.frame
         attachScreen("Playback controls before tap")
 
-        func selectModeAction(_ identifier: String) {
-            playbackMode.tap()
-            let action = app.descendants(matching: .any)[identifier].firstMatch
-            XCTAssertTrue(action.waitForExistence(timeout: 5), "Missing playback mode action: \(identifier)")
-            action.tap()
-        }
-
-        for cycle in 1...2 {
-            selectModeAction("nowPlayingShuffleModeAction")
-            attachScreen("Playback controls after shuffle selection \(cycle)")
-            XCTAssertEqual(playbackMode.frame.minY, originalPlaybackMode.minY, accuracy: 1)
-            XCTAssertEqual(playbackMode.frame.minX, originalPlaybackMode.minX, accuracy: 1)
-            XCTAssertEqual(queue.frame.minX, originalQueue.minX, accuracy: 1)
-            XCTAssertEqual(artwork.frame.minY, originalArtwork.minY, accuracy: 1)
-            XCTAssertEqual(artwork.frame.minX, originalArtwork.minX, accuracy: 1)
-            XCTAssertEqual(indicator.frame.minY, originalIndicator.minY, accuracy: 1)
-        }
-        for _ in 0..<3 {
-            selectModeAction("nowPlayingRepeatModeAction")
-            XCTAssertEqual(playbackMode.frame.minY, originalPlaybackMode.minY, accuracy: 1)
-            XCTAssertEqual(artwork.frame.minY, originalArtwork.minY, accuracy: 1)
-        }
         func assertControlLayout(_ context: String) {
             XCTAssertEqual(playbackMode.frame.minY, originalPlaybackMode.minY, accuracy: 1, context)
             XCTAssertEqual(queue.frame.minX, originalQueue.minX, accuracy: 1, context)
@@ -1170,6 +1173,16 @@ final class CodaIOSUITests: XCTestCase {
             XCTAssertEqual(artwork.frame.midY, originalArtwork.midY, accuracy: 1, context)
             XCTAssertEqual(artwork.frame.midX, originalArtwork.midX, accuracy: 1, context)
             XCTAssertEqual(indicator.frame.minY, originalIndicator.minY, accuracy: 1, context)
+        }
+        for _ in 0..<4 {
+            if playbackMode.value as? String == "循环播放" { break }
+            playbackMode.tap()
+        }
+        XCTAssertEqual(playbackMode.value as? String, "循环播放")
+        for expectedMode in ["随机播放", "只播放当前音乐", "循环播放"] {
+            playbackMode.tap()
+            XCTAssertEqual(playbackMode.value as? String, expectedMode)
+            assertControlLayout("Playback mode cycling must keep the controls anchored")
         }
         let playPause = app.buttons["iPadPlayPauseButton"]
         let originalPlayLabel = playPause.label

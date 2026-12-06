@@ -30,6 +30,11 @@ struct LXMCTrackReference: Equatable, Sendable {
     }
 }
 
+struct LXMCPlaylistContents: Equatable, Sendable {
+    let name: String?
+    let tracks: [LXMCTrackReference]
+}
+
 enum LXMCPlaylistArchiveError: LocalizedError {
     case invalidFile
     case unsupportedFormat(String)
@@ -56,14 +61,22 @@ enum LXMCPlaylistArchive {
     private static let maximumTrackCount = 5_000
 
     static func decode(fileAt url: URL) throws -> [LXMCTrackReference] {
+        try decodeContents(fileAt: url).tracks
+    }
+
+    static func decodeContents(fileAt url: URL) throws -> LXMCPlaylistContents {
         let fileSize = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize
         if let fileSize, fileSize > maximumArchiveSize {
             throw LXMCPlaylistArchiveError.fileTooLarge
         }
-        return try decode(Data(contentsOf: url, options: .mappedIfSafe))
+        return try decodeContents(Data(contentsOf: url, options: .mappedIfSafe))
     }
 
     static func decode(_ fileData: Data) throws -> [LXMCTrackReference] {
+        try decodeContents(fileData).tracks
+    }
+
+    static func decodeContents(_ fileData: Data) throws -> LXMCPlaylistContents {
         guard !fileData.isEmpty, fileData.count <= maximumArchiveSize else {
             throw fileData.isEmpty ? LXMCPlaylistArchiveError.invalidFile : .fileTooLarge
         }
@@ -90,7 +103,12 @@ enum LXMCPlaylistArchive {
         }
 
         var tracks: [LXMCTrackReference] = []
+        var playlistName: String?
         for playlist in playlists {
+            if playlistName == nil, let name = playlist["name"] as? String {
+                let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmedName.isEmpty { playlistName = trimmedName }
+            }
             guard let entries = playlist["list"] as? [[String: Any]] else {
                 throw LXMCPlaylistArchiveError.invalidFile
             }
@@ -104,7 +122,7 @@ enum LXMCPlaylistArchive {
             })
         }
         guard !tracks.isEmpty else { throw LXMCPlaylistArchiveError.emptyPlaylist }
-        return tracks
+        return LXMCPlaylistContents(name: playlistName, tracks: tracks)
     }
 
     static func encode(playlistID: Int, name: String, tracks: [Track]) throws -> Data {
