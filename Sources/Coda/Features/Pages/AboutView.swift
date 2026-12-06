@@ -215,6 +215,13 @@ struct OpenSourceLicensesView: View {
                 }
             }
             .pageFormRows()
+            #if os(iOS)
+            Section {
+                PlayerClearanceSpacer()
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            #endif
         }
         .pageFormStyle()
         .nativeTabBarScrolling()

@@ -13,6 +13,7 @@ struct NowPlayingPortraitArtwork: View {
     let animatedArtworkRevision: Int
     let isArtworkPage: Bool
     let isPlaying: Bool
+    var showsStillImage = true
 
     @State private var bounceScale: CGFloat = 1
 
@@ -20,13 +21,13 @@ struct NowPlayingPortraitArtwork: View {
         ZStack {
             Rectangle().fill(.white.opacity(0.06))
                 .overlay {
-                    if image == nil {
+                    if image == nil, animatedArtworkURL == nil, showsStillImage {
                         Image(systemName: "music.note")
                             .font(.system(size: 48, weight: .light))
                             .foregroundStyle(.white.opacity(0.3))
                     }
                 }
-            if let image {
+            if showsStillImage, let image {
                 Image(platformImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
@@ -34,7 +35,7 @@ struct NowPlayingPortraitArtwork: View {
             if let animatedArtworkURL {
                 AnimatedArtworkVideo(
                     url: animatedArtworkURL,
-                    isPlaying: isArtworkPage,
+                    isPlaying: isPlaying,
                     reloadID: animatedArtworkRevision,
                     fitsFrame: true
                 )

@@ -97,7 +97,7 @@ struct NowPlayingView: View {
                         url: animatedArtworkURL,
                         isPlaying: portraitShowsArtwork,
                         reloadID: artworkStore.animatedArtworkRevision,
-                        fitsFrame: true,
+                        fitsFrame: artworkStore.animatedArtworkTallURL == nil,
                         preferredPeakBitRate: 30_000_000
                     )
                     .ignoresSafeArea()
@@ -562,6 +562,9 @@ struct NowPlayingView: View {
             registerPortraitControlsActivity()
             if !expanded { portraitPageBehindArtwork = contentPage }
             if expanded {
+                if portraitAnimatedArtworkURL == nil, !artworkStore.isAnimatedArtworkLoading {
+                    artworkStore.refreshAnimatedArtwork(forceRefresh: true)
+                }
                 portraitLyricsExitStartedAt = .now
                 portraitLyricsEntrancePresented = false
                 portraitLyricsEntranceStartedAt = nil
@@ -654,12 +657,19 @@ struct NowPlayingView: View {
             let frame = expanded ? portraitArtworkPageFrame : CGRect(x: headerLeading, y: 0, width: 72, height: 72)
             let pausedInset = expanded && !player.isPlaying ? frame.width * (1 - 0.74) / 2 : 0
             let displayedFrame = frame.insetBy(dx: pausedInset, dy: pausedInset)
+            let sharedAnimatedArtworkURL = expanded
+                ? portraitAnimatedArtworkURL
+                : artworkStore.animatedArtworkURL ?? artworkStore.animatedArtworkTallURL
+            let waitingForAnimatedArtwork = settings.animatedArtworkEnabled
+                && !reducePlayerMotion
+                && artworkStore.isAnimatedArtworkLoading
             NowPlayingPortraitArtwork(
                 image: artworkImage,
-                animatedArtworkURL: expanded && showsAnimatedArtwork ? artworkStore.animatedArtworkURL : nil,
+                animatedArtworkURL: showsAnimatedArtwork ? sharedAnimatedArtworkURL : nil,
                 animatedArtworkRevision: artworkStore.animatedArtworkRevision,
                 isArtworkPage: expanded,
-                isPlaying: player.isPlaying
+                isPlaying: player.isPlaying,
+                showsStillImage: !waitingForAnimatedArtwork && (sharedAnimatedArtworkURL == nil || reducePlayerMotion)
             )
                 .frame(width: displayedFrame.width, height: displayedFrame.height)
                 .position(x: displayedFrame.midX, y: displayedFrame.midY)
@@ -679,16 +689,23 @@ struct NowPlayingView: View {
     @ViewBuilder
     private func portraitArtworkLink(size: CGFloat, expanded: Bool) -> some View {
         if player.currentTrack != nil {
-            Button {
-                toggleSingleColumnLyrics()
-            } label: {
+            NowPlayingArtworkGesture(
+                cardWidth: size,
+                allowsTrackSwipes: expanded,
+                canGoPrevious: canGoToPreviousTrack,
+                onOpen: toggleSingleColumnLyrics,
+                onDismiss: close,
+                onPrevious: { player.previous() },
+                onNext: { player.next() }
+            ) {
                 Color.clear
                     .frame(width: size, height: size)
                     .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .buttonStyle(.plain)
-            .noFocusRing()
             .accessibilityLabel("切换封面与歌词")
+            .accessibilityHint(expanded
+                ? "点击显示歌词；左滑下一首，右滑上一首；下滑关闭播放页"
+                : "点击显示封面；下滑关闭播放页")
             .accessibilityIdentifier(expanded ? "portraitLargeArtwork" : "portraitSmallArtwork")
         } else {
             Color.clear.frame(width: size, height: size)
@@ -944,7 +961,7 @@ struct NowPlayingView: View {
         let coverSize = max(0, min(layout.playerWidth, contentHeight - rowHeight))
         let content = HStack(spacing: 0) {
             VStack(spacing: 0) {
-                artworkView(size: coverSize, swipesTracks: true)
+                artworkView(size: coverSize, handlesArtworkGestures: true)
                     .accessibilityIdentifier("landscapePlayerArtwork")
                 Spacer(minLength: metadataSpacing)
                 NowPlayingTrackInfoRow(onOpenDestination: openTrackDestination,
@@ -1256,7 +1273,7 @@ struct NowPlayingView: View {
         let trackHeight = 7 * min(1.1, plan.scale)
         return VStack(spacing: 0) {
             Color.clear.frame(height: plan.topPadding)
-            artworkView(size: plan.coverSize, swipesTracks: true)
+            artworkView(size: plan.coverSize, handlesArtworkGestures: true)
                 .accessibilityIdentifier("splitPlayerArtwork")
                 .padding(.bottom, plan.artworkGap)
             VStack(spacing: 0) {
@@ -1322,11 +1339,11 @@ struct NowPlayingView: View {
     // MARK: - Views
 
     private func artworkView(size: CGFloat, cornerRadius: CGFloat? = nil,
-                             swipesTracks: Bool = false) -> some View {
+                             handlesArtworkGestures: Bool = false) -> some View {
         Group {
             #if os(iOS)
-            if swipesTracks, player.currentTrack != nil {
-                swipeableArtwork(size: size, cornerRadius: cornerRadius)
+            if handlesArtworkGestures, player.currentTrack != nil {
+                gestureArtwork(size: size, cornerRadius: cornerRadius)
             } else {
                 tappableArtwork(size: size, cornerRadius: cornerRadius)
             }
@@ -1337,22 +1354,29 @@ struct NowPlayingView: View {
     }
 
     #if os(iOS)
-    /// Landscape artwork: swipe left/right to skip and tap to toggle lyrics.
-    private func swipeableArtwork(size: CGFloat, cornerRadius: CGFloat?) -> some View {
-        let canGoPrevious = PlaybackAdvancePlan.previousIndex(
-            queueCount: player.activeQueue.count, currentIndex: player.currentIndex,
-            isFM: player.isFMMode, repeatMode: player.repeatMode) != nil
-        return NowPlayingArtworkSwipe(
+    private func gestureArtwork(size: CGFloat, cornerRadius: CGFloat?) -> some View {
+        return NowPlayingArtworkGesture(
             cardWidth: size,
-            canGoPrevious: canGoPrevious,
-            onOpen: { toggleSingleColumnLyrics() },
+            allowsTrackSwipes: true,
+            canGoPrevious: canGoToPreviousTrack,
+            onOpen: toggleSingleColumnLyrics,
+            onDismiss: close,
             onPrevious: { player.previous() },
             onNext: { player.next() }
         ) {
             artworkSurface(size: size, cornerRadius: cornerRadius)
         }
         .accessibilityLabel("切换封面与歌词")
-        .accessibilityHint("点击切换歌词或封面；左右滑动切换上一首或下一首")
+        .accessibilityHint("点击显示歌词；左滑下一首，右滑上一首；下滑关闭播放页")
+    }
+
+    private var canGoToPreviousTrack: Bool {
+        PlaybackAdvancePlan.previousIndex(
+            queueCount: player.activeQueue.count,
+            currentIndex: player.currentIndex,
+            isFM: player.isFMMode,
+            repeatMode: player.repeatMode
+        ) != nil
     }
     #endif
 

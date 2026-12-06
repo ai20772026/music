@@ -161,6 +161,13 @@ struct SettingsView: View {
                 }
             }
             .pageFormRows()
+            #if os(iOS)
+            Section {
+                PlayerClearanceSpacer()
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            #endif
         }
         .pageFormStyle()
         .nativeTabBarScrolling()
@@ -195,6 +202,13 @@ struct SettingsView: View {
         Form {
             AboutSections(licensesRoute: licensesRoute, showsDisclaimer: $showsDisclaimer)
                 .pageFormRows()
+            #if os(iOS)
+            Section {
+                PlayerClearanceSpacer()
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            #endif
         }
         .pageFormStyle()
         .nativeTabBarScrolling()
@@ -210,6 +224,13 @@ struct SettingsView: View {
                 openDestination(.downloaded)
             }
             .pageFormRows()
+            #if os(iOS)
+            Section {
+                PlayerClearanceSpacer()
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            #endif
         }
         .pageFormStyle()
         .nativeTabBarScrolling()
@@ -271,6 +292,11 @@ struct SettingsView: View {
                 }
             }
             .pageFormRows()
+            Section {
+                PlayerClearanceSpacer()
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
         }
         .pageFormStyle()
         .nativeTabBarScrolling()
