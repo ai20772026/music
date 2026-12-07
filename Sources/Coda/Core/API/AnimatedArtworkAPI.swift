@@ -71,12 +71,82 @@ final class AnimatedArtworkAPI {
     private let session: URLSession
     private let defaults: UserDefaults
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Coda", category: "AnimatedArtwork")
+    private let tidalProvider: TidalMotionArtworkProvider
     private var cache: [SearchKey: CacheEntry] = [:]
 
     init(session: URLSession = .shared, defaults: UserDefaults = .standard) {
         self.session = session
         self.defaults = defaults
+        tidalProvider = TidalMotionArtworkProvider(session: session)
         restoreCache()
+    }
+
+    func searchMotionArtwork(
+        artist: String,
+        title: String,
+        album: String?,
+        forceRefresh: Bool = false
+    ) async throws -> AnimatedArtworkResult? {
+        let requestedAlbum = album?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let appleAlbum = requestedAlbum.isEmpty ? title : requestedAlbum
+        let key = SearchKey(artist: artist, album: requestedAlbum, title: title, lookupType: "motion")
+        if !forceRefresh, let entry = cache[key], entry.expiresAt > Date() {
+            return entry.result
+        }
+
+        var result: AnimatedArtworkResult?
+        var lookupFailed = false
+        do {
+            result = try await searchBySong(artist: artist, title: title, forceRefresh: forceRefresh)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            lookupFailed = true
+            logger.error("Apple song motion-art lookup failed: \(error.localizedDescription, privacy: .public)")
+        }
+
+        if result?.preferredURL == nil {
+            do {
+                result = try await search(
+                    artist: artist,
+                    album: appleAlbum,
+                    title: title,
+                    forceRefresh: forceRefresh
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                lookupFailed = true
+                logger.error("Apple album motion-art lookup failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+
+        if result?.preferredURL == nil {
+            do {
+                result = try await tidalProvider.search(
+                    artist: artist,
+                    title: title,
+                    album: requestedAlbum.isEmpty ? nil : requestedAlbum
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                lookupFailed = true
+                logger.error("Tidal motion-art lookup failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+
+        if result?.preferredURL != nil || !lookupFailed {
+            cache[key] = CacheEntry(
+                expiresAt: Date().addingTimeInterval(result?.preferredURL == nil ? 30 * 60 : 12 * 60 * 60),
+                result: result
+            )
+            persistCache()
+        }
+        return result
     }
 
     func search(

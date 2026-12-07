@@ -323,13 +323,13 @@ struct MiscellaneousSettingsPage: View {
                 }
                 Toggle(isOn: $settings.animatedArtworkEnabled) {
                     VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                        Text("Apple Music 动态封面")
-                        Text("歌名、歌手和专辑名用于查询；未匹配时歌名和歌手还会发送至 Apple 搜索")
+                        Text("动态封面")
+                        Text("播放页查询 Apple Music、artwork.m8tec.top 和 Tidal；歌名、歌手及专辑名会发送给这些服务匹配动态封面")
                             .font(Theme.Typography.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
-                .accessibilityLabel("Apple Music 动态封面")
+                .accessibilityLabel("动态封面")
                 Toggle(isOn: $settings.keepNowPlayingAwake) {
                     VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                         Text("播放页常亮")

@@ -195,25 +195,17 @@ final class NowPlayingArtworkStore: ObservableObject {
               !artist.isEmpty else { return }
         let album = request.album?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let title = request.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let lookupAlbum = album.isEmpty ? title : album
-        guard !lookupAlbum.isEmpty else { return }
+        guard !album.isEmpty || !title.isEmpty else { return }
 
         isAnimatedArtworkLoading = true
         animatedArtworkTask = Task { [weak self] in
             do {
-                var result = try await AnimatedArtworkAPI.shared.searchBySong(
+                let result = try await AnimatedArtworkAPI.shared.searchMotionArtwork(
                     artist: artist,
                     title: title,
+                    album: album.isEmpty ? nil : album,
                     forceRefresh: forceRefresh
                 )
-                if result?.preferredURL == nil {
-                    result = try await AnimatedArtworkAPI.shared.search(
-                        artist: artist,
-                        album: lookupAlbum,
-                        title: title,
-                        forceRefresh: forceRefresh
-                    )
-                }
                 guard !Task.isCancelled, let self, self.request == request else { return }
                 if result?.preferredURL != nil {
                     let squareURL = result?.squareURL
