@@ -436,6 +436,11 @@ enum LXMCPlaylistArchive {
                     metadata["hash"] = hash
                     if let albumAudioID = song.kugouAlbumAudioId { metadata["albumAudioId"] = albumAudioID }
                 }
+            case .migu:
+                source = "mg"
+                songID = song.migu?.songID ?? String(song.id)
+                metadata["songmid"] = song.migu?.songID
+                metadata["copyrightId"] = song.migu?.copyrightID
             case .qishui, .bodian, .bilibili:
                 source = song.source.rawValue
                 songID = String(song.id)

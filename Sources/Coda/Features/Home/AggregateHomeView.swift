@@ -176,6 +176,8 @@ private struct AggregateProviderFeatureCard: View {
                         .open(.aggregate(.discovery(provider, .treasurePlaylists))))
         case .qishui:
             break
+        case .migu:
+            break
         }
         if [.netease, .qq, .kugou].contains(provider) {
             result.append(AggregateFeature(

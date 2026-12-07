@@ -23,8 +23,8 @@ struct CustomSourcePin: Codable, Hashable, Sendable {
         case "wy": return MusicProvider.netease.name
         case "tx": return MusicProvider.qq.name
         case "kg": return MusicProvider.kugou.name
-        case "kw": return String(localized: "酷我音乐")
-        case "mg": return String(localized: "咪咕音乐")
+        case "kw": return MusicProvider.bodian.name
+        case "mg": return MusicProvider.migu.name
         default: return platform
         }
     }

@@ -44,6 +44,7 @@
 
 | 仓库 | 许可证 | 参考内容 | 记录位置 |
 | --- | --- | --- | --- |
+| [LX-Y-Music-IOS](https://github.com/lyswhut/lx-music-mobile) | Apache-2.0 | 咪咕搜索签名、搜索结果字段与播放音质映射；Swift 实现独立编写 | `Core/API/Providers/MiguMusicAPI.swift` |
 | [MakcRe/KuGouMusicApi](https://github.com/MakcRe/KuGouMusicApi) | — | 酷狗歌单、云盘、听歌历史、会员接口与加密参数 | [KugouPlaylistProtocolReferences.md](KugouPlaylistProtocolReferences.md)、`docs/development/kugou-cloud-library.md` |
 | [moli-lihuashi/Mineradio-Vision](https://github.com/moli-lihuashi/Mineradio-Vision) | — | 酷狗云盘客户端身份与设备注册 | [KugouPlaylistProtocolReferences.md](KugouPlaylistProtocolReferences.md) |
 | [1970905901/kgka_Music_hl](https://github.com/1970905901/kgka_Music_hl) | — | 酷狗客户端功能与接口语义 | `docs/development/kugou-cloud-library.md` |

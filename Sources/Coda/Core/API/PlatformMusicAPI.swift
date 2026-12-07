@@ -107,7 +107,8 @@ final class PlatformMusicAPI {
     func register(_ song: ProviderSong) throws -> Track {
         let provider = source(song.source)
         let handles = provider == .qq ? [song.qqMid] : [song.kugouHash?.lowercased(), song.kugouAlbumAudioId]
-        let value = song.bodian?.musicID ?? song.qishui?.trackID ?? handles.compactMap { $0 }.first(where: { !$0.isEmpty }) ?? String(song.id)
+        let value = song.bodian?.musicID ?? song.migu?.copyrightID ?? song.qishui?.trackID
+            ?? handles.compactMap { $0 }.first(where: { !$0.isEmpty }) ?? String(song.id)
         let cloud = song.kugouCloud
         let id = Self.identifier(provider: provider, kind: cloud == nil ? "song" : "cloud", value: cloud.map { "\($0.ownerID):\($0.fileID):\(value)" } ?? value)
         registerKugouReferences(song)
@@ -734,6 +735,13 @@ final class PlatformMusicAPI {
     }
     func search(_ keyword: String, type: NeteaseAPI.SearchType, limit: Int, offset: Int) async throws -> NeteaseAPI.SearchResult {
         let ticket = MusicProviderContext.shared.ticket
+        if provider == .migu {
+            guard type == .songs else { throw MusicProviderError.unsupported }
+            let page = try await MiguMusicAPI.shared.searchSongs(keyword: keyword, limit: limit, offset: offset)
+            try MusicProviderContext.shared.check(ticket)
+            return .init(songs: try tracks(page.songs), albums: nil, artists: nil, playlists: nil,
+                         songCount: page.total, albumCount: nil, artistCount: nil, playlistCount: nil)
+        }
         if provider == .qishui {
             let page = try await QishuiMusicAPI.shared.search(keyword: keyword, type: type, limit: limit, offset: offset)
             try MusicProviderContext.shared.check(ticket)
@@ -871,6 +879,11 @@ final class PlatformMusicAPI {
         let item = try song(id)
         if item.kugouCloud != nil { return [] }
         let ticket = MusicProviderContext.shared.ticket
+        if item.source == .migu {
+            let qualities = MiguMusicAPI.shared.qualityOptions(for: item)
+            try MusicProviderContext.shared.check(ticket)
+            return qualities.map { .init(quality: $0, title: AudioQualityOption.unifiedTitle(quality: $0)) }
+        }
         if item.source == .qishui, let trackID = item.qishui?.trackID {
             let options = try await QishuiMusicAPI.shared.playbackQualityOptions(trackID: trackID)
             try MusicProviderContext.shared.check(ticket)
@@ -901,6 +914,11 @@ final class PlatformMusicAPI {
 
     func songAudioQualities(id: Int) async throws -> [AudioQuality] {
         let item = try song(id)
+        if item.source == .migu {
+            let qualities = MiguMusicAPI.shared.qualityOptions(for: item)
+            try Task.checkCancellation()
+            return qualities
+        }
         guard item.source == .kugou, item.kugouCloud == nil else { return [] }
         let ticket = MusicProviderContext.shared.ticket
         let metadata = await KugouMusicAPI.shared.playbackMetadata(for: item)
@@ -916,6 +934,16 @@ final class PlatformMusicAPI {
         let quality = ProviderAudioQuality(rawValue: level) ?? .hires
         for id in ids {
             let item = try song(id)
+            if provider == .migu {
+                let resource = try await MiguMusicAPI.shared.playback(for: item, quality: AudioQuality(rawValue: level) ?? .hires)
+                try MusicProviderContext.shared.check(ticket)
+                result.append(try Self.decode(SongURLData.self, [
+                    "id": id, "url": resource.url, "time": Int(item.duration * 1000), "code": 200,
+                    "br": resource.bitrate, "size": resource.size, "type": resource.format,
+                    "level": resource.quality.rawValue, "fee": 0,
+                ]))
+                continue
+            }
             if item.source == .bilibili {
                 #if os(iOS)
                 guard let reference = item.bilibili else { throw MusicProviderError.missingTrack }
@@ -1501,7 +1529,7 @@ extension PlatformMusicAPI {
         case .qishui: return try await renameQishuiPlaylist(id: id, name: name)
         case .kugou: return try await renameKugouPlaylist(id: id, name: name)
         case .bodian: return try await renameBodianPlaylist(id: id, name: name)
-        case .netease: throw MusicProviderError.unsupported
+        case .netease, .migu: throw MusicProviderError.unsupported
         }
     }
 

@@ -74,8 +74,10 @@ jobs:
       - name: Derive version
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
+          BUILD_NUMBER="$(git rev-list --count HEAD)"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "BUILD_NUMBER=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "IOS_PACKAGE_NAME=合欢乐.$VERSION-$BUILD_NUMBER.ipa" >> "$GITHUB_ENV"
 
       - name: Extract release notes from CHANGELOG.md
         run: |
@@ -187,13 +189,13 @@ jobs:
           APP="$RUNNER_TEMP/ios-dd/Build/Products/Release-iphoneos/hhy.app"
           mkdir -p "$RUNNER_TEMP/payload/Payload"
           cp -R "$APP" "$RUNNER_TEMP/payload/Payload/"
-          (cd "$RUNNER_TEMP/payload" && zip -qry "$GITHUB_WORKSPACE/dist/$APP_NAME-iOS-$VERSION.ipa" Payload)
+          (cd "$RUNNER_TEMP/payload" && zip -qry "$GITHUB_WORKSPACE/dist/$IOS_PACKAGE_NAME" Payload)
           ls -la dist/
 
       - name: Generate AltStore source
         run: |
           bash Scripts/altstore-source.sh "$VERSION" \
-            "dist/$APP_NAME-iOS-$VERSION.ipa" "$RUNNER_TEMP/notes.md" \
+            "dist/$IOS_PACKAGE_NAME" "$RUNNER_TEMP/notes.md" \
             > dist/altstore.json
           cat dist/altstore.json
 
@@ -201,7 +203,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ASSETS=("dist/$APP_NAME-$VERSION.zip" "dist/$APP_NAME-iOS-$VERSION.ipa" dist/altstore.json)
+          ASSETS=("dist/$APP_NAME-$VERSION.zip" "dist/$IOS_PACKAGE_NAME" dist/altstore.json)
           [ -f dist/appcast.xml ] && ASSETS+=(dist/appcast.xml)
           # Re-tagging a version replaces its earlier release instead of failing.
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then

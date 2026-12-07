@@ -36,7 +36,7 @@ struct PlatformLoginSheet: View {
                 .disabled(isSaving)
                 .onChange(of: qqChannel) { _ in requestNewQR() }
             }
-            Text(provider == .qishui ? "请使用已登录的蒸汽 App 扫码并确认登录" : provider == .bodian ? "请使用颠簸 App 扫码并确认登录" : provider == .qq ? "请使用\(qqChannel.name)扫描二维码并确认登录" : "请使用犬秀扫描二维码并确认登录")
+            Text(provider == .qishui ? "请使用已登录的蒸汽 App 扫码并确认登录" : provider == .bodian ? "请使用渴望 App 扫码并确认登录" : provider == .qq ? "请使用\(qqChannel.name)扫描二维码并确认登录" : "请使用犬秀扫描二维码并确认登录")
                 .font(Theme.Typography.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             LoginQRCodeFrame(image: image) { EmptyView() }
             Text(status).font(Theme.Typography.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -183,6 +183,10 @@ struct PlatformLoginSheet: View {
     }
 
     private func login() async {
+        guard provider.supports(.login) else {
+            status = MusicProviderError.unsupported.localizedDescription
+            return
+        }
         let resume = pending != nil
         if !resume {
             pending = nil
@@ -233,7 +237,7 @@ struct PlatformLoginSheet: View {
             let qr = try await BodianMusicAPI.shared.qrCode()
             try Task.checkCancellation()
             image = Self.qrImage(qr.scanURL.absoluteString)
-            status = "等待使用颠簸扫码"
+            status = "等待使用渴望扫码"
             return .bodian(qr.key)
         }
         let qr = try await KugouMusicAPI.shared.qrKey()
@@ -262,7 +266,7 @@ struct PlatformLoginSheet: View {
             try Task.checkCancellation()
             switch result {
             case .waiting: status = "等待扫码"
-            case .scanned: status = "已扫码，请在\(provider == .qq ? "鹅语" : provider == .bodian ? "颠簸" : "犬秀")中确认"
+            case .scanned: status = "已扫码，请在\(provider == .qq ? "鹅语" : provider == .bodian ? "渴望" : "犬秀")中确认"
             case .expired: pending = nil; status = "二维码已过期，请刷新"; return
             case .error(let message): pending = nil; status = message; return
             case .success(let credentials, let nickname):
@@ -296,7 +300,7 @@ struct PlatformLoginSheet: View {
             case .waiting: return .waiting
             case .scanned: return .scanned
             case .expired: return .expired
-            case .confirmed(let credentials): return .success(credentials, credentials["nickname"] ?? "颠簸用户")
+            case .confirmed(let credentials): return .success(credentials, credentials["nickname"] ?? "渴望用户")
             }
         case .qqMusic:
             return .error("鹅语 App 二维码不支持轮询")
@@ -359,7 +363,7 @@ struct PlatformLoginSheet: View {
             case .qqmusic: app = "鹅语 App"
             }
         case .kugou: app = "犬秀 App"
-        case .bodian: app = "颠簸 App"
+        case .bodian: app = "渴望 App"
         default: return nil
         }
         return "只有一台设备？截图二维码，到\(app)的扫一扫里从相册识别，然后回到这里。尚未确认是否支持相册识别，可能同时需要另一个设备用以登录"

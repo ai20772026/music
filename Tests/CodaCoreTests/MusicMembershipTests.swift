@@ -47,8 +47,8 @@ struct MusicMembershipTests {
         #expect(MusicMembership.qishuiVIP.rawValue == "汽水会员")
         #expect(MusicMembership.qishuiVIP.displayName == "蒸汽会员")
         #expect(MusicMembership.bodianVIP.rawValue == "波点会员")
-        #expect(MusicMembership.bodianVIP.displayName == "颠簸会员")
-        #expect(MusicMembership.bodianBigVIP.displayName == "颠簸大会员")
+        #expect(MusicMembership.bodianVIP.displayName == "渴望会员")
+        #expect(MusicMembership.bodianBigVIP.displayName == "渴望大会员")
     }
 
     @Test func oldSavedAccountsDecodeWithoutMembership() throws {

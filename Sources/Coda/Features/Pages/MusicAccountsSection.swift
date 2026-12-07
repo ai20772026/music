@@ -149,7 +149,8 @@ struct MusicAccountsSection: View {
                     // Scanning adds the account to the list; the enabled ones stay as they are.
                     // The sheet switches platforms itself; start on the first one not signed in yet.
                     let signedIn = Set(manager.accounts.map(\.provider))
-                    presentation.addingProvider = aggregate.order.first { !signedIn.contains($0) } ?? aggregate.order.first ?? .netease
+                    presentation.addingProvider = aggregate.order.first { $0.supports(.login) && !signedIn.contains($0) }
+                        ?? aggregate.order.first(where: { $0.supports(.login) }) ?? .netease
                 } label: {
                     actionLabel("登录账号", systemImage: "person.badge.plus")
                 }
@@ -251,12 +252,17 @@ struct MusicAccountsSection: View {
         return cardButton(.guest(provider), isOn: isOn, entry: entry) { aggregate.toggleGuest(provider) }
             .contextMenu(isReordering ? nil : ContextMenu {
                 Button(isOn ? "关闭平台" : "启用平台", systemImage: isOn ? "minus" : "checkmark") { aggregate.toggleGuest(provider) }
-                Button("登录\(provider.name)", systemImage: "person.badge.plus") { presentation.addingProvider = provider }
+                if provider.supports(.login) {
+                    Button("登录\(provider.name)", systemImage: "person.badge.plus") { presentation.addingProvider = provider }
+                }
                 moveButtons(provider)
             })
             .accessibilityValue(isOn ? "已启用" : "已关闭")
             .accessibilityHint(isReordering ? "使用操作调整顺序" : isOn ? "轻点关闭此平台" : "轻点以游客身份启用此平台")
-            .accessibilityAction(named: "登录\(provider.name)") { presentation.addingProvider = provider }
+            .accessibilityAction(named: provider.supports(.login) ? "登录\(provider.name)" : "启用\(provider.name)") {
+                if provider.supports(.login) { presentation.addingProvider = provider }
+                else { aggregate.toggleGuest(provider) }
+            }
     }
 
     /// While reordering, a tap does nothing and a drag anywhere on the card moves it.
@@ -548,7 +554,7 @@ struct PlatformLoginPanel: View {
 
     private var switcher: some View {
         HStack(spacing: 4) {
-            ForEach(MusicProvider.allCases) { item in
+            ForEach(MusicProvider.allCases.filter { $0.supports(.login) }) { item in
                 let selected = selectedPlatform == .music(item)
                 Button {
                     guard !selected else { return }
@@ -601,7 +607,8 @@ struct PlatformLoginPanel: View {
         case .qq: return "鹅语"
         case .kugou: return "犬秀"
         case .qishui: return "蒸汽"
-        case .bodian: return "颠簸"
+        case .bodian: return "渴望"
+        case .migu: return "蘑菇"
         }
     }
 }

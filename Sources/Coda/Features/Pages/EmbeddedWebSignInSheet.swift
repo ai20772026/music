@@ -295,7 +295,7 @@ struct PlatformWebLoginConfiguration {
             page = "https://music.douyin.com/"
             cookiePage = page
             required = ["sessionid"]
-        case .kugou, .bodian:
+        case .kugou, .bodian, .migu:
             return nil
         }
         guard let url = URL(string: page), let cookiesOf = URL(string: cookiePage) else { return nil }

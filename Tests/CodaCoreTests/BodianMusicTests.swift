@@ -306,7 +306,7 @@ private final class StaleConnectionFixture: URLProtocol, @unchecked Sendable {
 
     @Test func lyricsAutomaticSelectionIncludesBodian() {
         #expect(LyricsSource.providers.contains(.bodian))
-        #expect(LyricsSource.bodian.title == "颠簸")
+        #expect(LyricsSource.bodian.title == "渴望")
     }
 
     @MainActor @Test func recentPlaysReadTheSyncedHistory() async throws {

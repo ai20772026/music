@@ -1083,6 +1083,10 @@ struct TrackListView: View {
     private let player = PlayerService.shared
     var libraryLayout = MusicLibraryTrackLayout()
 
+    static func rowIdentity(for track: Track) -> String {
+        track.identityKey
+    }
+
     private var showsColumnSeparator: Bool {
         libraryLayout.usesPanel && style == .likedMusic && columns == 2 && tracks.count > 1
     }
@@ -1130,7 +1134,7 @@ struct TrackListView: View {
     }
 
     private func rows(in range: Range<Int>) -> some View {
-        ForEach(range.map { (index: $0, id: rowIDs?[$0] ?? String(tracks[$0].id)) }, id: \.id) { index, _ in
+        ForEach(range.map { (index: $0, id: rowIDs?[$0] ?? Self.rowIdentity(for: tracks[$0])) }, id: \.id) { index, _ in
             row(at: index)
         }
     }
