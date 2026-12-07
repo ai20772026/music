@@ -43,13 +43,13 @@
 
 ```sh
 xcodebuild -project ios/CodaIOS.xcodeproj -scheme CodaIOS -configuration Debug -destination "generic/platform=iOS" -derivedDataPath /tmp/coda-device-build -allowProvisioningUpdates DEVELOPMENT_TEAM=$CODA_DEVELOPMENT_TEAM PRODUCT_BUNDLE_IDENTIFIER=wow.caicai.coda.dev2 'INFOPLIST_KEY_CFBundleDisplayName=Coda Dev' build
-python3 Scripts/deploy-ipad-network.py /tmp/coda-device-build/Build/Products/Debug-iphoneos/CodaIOS.app
+python3 Scripts/deploy-ipad-network.py /tmp/coda-device-build/Build/Products/Debug-iphoneos/hhy.app
 ```
 
 同一真机构建产物可覆盖安装到 iPhone；确认构建成功和设备可用后执行：
 
 ```sh
-xcrun devicectl device install app --device "$CODA_IPHONE_UDID" /tmp/coda-device-build/Build/Products/Debug-iphoneos/CodaIOS.app
+xcrun devicectl device install app --device "$CODA_IPHONE_UDID" /tmp/coda-device-build/Build/Products/Debug-iphoneos/hhy.app
 ```
 
 必须在构建成功后才执行安装，并检查安装结果。

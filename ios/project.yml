@@ -12,7 +12,7 @@ packages:
   Coda:
     path: ..
 targets:
-  CodaIOS:
+  hhy:
     type: application
     platform: iOS
     sources:
@@ -69,12 +69,12 @@ targets:
       Debug: "../Sources/iOS&iPadOS/Config/Tests.xcconfig"
       Release: "../Sources/iOS&iPadOS/Config/Tests.xcconfig"
     dependencies:
-      - target: CodaIOS
+      - target: hhy
 schemes:
   CodaIOS:
     build:
       targets:
-        CodaIOS: all
+        hhy: all
     run:
       config: Debug
     test:

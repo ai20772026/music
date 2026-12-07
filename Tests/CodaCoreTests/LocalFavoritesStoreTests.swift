@@ -49,4 +49,21 @@ struct LocalFavoritesStoreTests {
         #expect(store.loadError == nil)
         #expect(store.tracks.count == 1)
     }
+
+    @Test func batchAddPreservesImportOrderAndDeduplicatesByIdentity() throws {
+        let storageURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("coda-local-favorites-batch-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: storageURL) }
+        let store = LocalFavoritesStore(storageURL: storageURL)
+        let first = Track(localID: "kw:one", name: "first", artists: [], album: AlbumRef(id: 0, name: "", picUrl: nil),
+                          durationMS: 0)
+        let second = Track(localID: "kw:two", name: "second", artists: [], album: AlbumRef(id: 0, name: "", picUrl: nil),
+                           durationMS: 0)
+
+        try store.add(contentsOf: [first, second, first])
+
+        #expect(store.tracks.map(\.localID) == ["kw:one", "kw:two"])
+        #expect(LocalFavoritesStore(storageURL: storageURL).tracks.map(\.identityKey)
+            == ["lxmc-local-kw:one", "lxmc-local-kw:two"])
+    }
 }

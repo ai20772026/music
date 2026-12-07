@@ -35,6 +35,8 @@ struct LXMCPlaylistArchiveTests {
         #expect(references.first?.meta.id == "77")
         #expect(references.first?.meta.songID == "77")
         #expect(references.first?.meta.strMediaMid == "fixture-mid")
+        #expect(references.first?.meta.albumName == "Fixture Album")
+        #expect(references.first?.durationMS == 123_000)
     }
 
     @Test func readsFullAndLegacyPlaylistJSON() throws {
@@ -99,5 +101,79 @@ struct LXMCPlaylistArchiveTests {
         #expect(contents.tracks[1].source == "kw")
         #expect(contents.tracks[1].meta.picURL == "https://example.com/cover.jpg")
         #expect(LXMCPlaylistArchive.neteaseTrackID(for: contents.tracks[2]) == 2737538354)
+    }
+
+    @Test func preservesCompleteUnmatchedTrackMetadataAsLocalOnly() throws {
+        let data = Data(
+            #"{"type":"playlist","data":{"name":"Import","list":[{"name":"Unmatched Song","singer":"Artist A / Artist B","source":"kw","id":"kw-123","interval":"03:21","meta":{"albumName":"Album A","picUrl":"https://example.com/cover.jpg"}}]}}"#.utf8
+        )
+        let reference = try LXMCPlaylistArchive.decode(data)[0]
+        let track = try #require(reference.localFavoriteTrack)
+
+        #expect(track.isLocalOnly)
+        #expect(track.name == "Unmatched Song")
+        #expect(track.artistNames == "Artist A / Artist B")
+        #expect(track.album.name == "Album A")
+        #expect(track.album.picUrl == "https://example.com/cover.jpg")
+        #expect(track.durationMS == 201_000)
+        #expect(track.identityKey == reference.localFavoriteTrack?.identityKey)
+    }
+
+    @Test func keepsRecognizedProviderIDsAndSkipsIncompleteRows() throws {
+        let sourceBacked = LXMCTrackReference(
+            name: "Netease Song",
+            singer: "Artist",
+            id: "12345",
+            source: "wy",
+            meta: LXMCTrackMetadata(songID: "12345")
+        )
+        let incomplete = LXMCTrackReference(name: "Title only", singer: "")
+
+        let track = try #require(sourceBacked.localFavoriteTrack)
+        #expect(!track.isLocalOnly)
+        #expect(track.platformSong?.source == .netease)
+        #expect(track.id == 12345)
+        #expect(incomplete.localFavoriteTrack == nil)
+    }
+
+    @Test func preservesQQIdentifiersForDirectPlayback() throws {
+        let reference = LXMCTrackReference(
+            name: "QQ Song",
+            singer: "Artist",
+            id: "77",
+            source: "tx",
+            meta: LXMCTrackMetadata(strMediaMid: "song-mid")
+        )
+
+        let track = try #require(reference.localFavoriteTrack)
+
+        #expect(!track.isLocalOnly)
+        #expect(track.platformSong?.source == .qq)
+        #expect(track.platformSong?.qqMid == "song-mid")
+    }
+}
+
+@Suite("LXMC local favorites import")
+@MainActor
+struct LXMCFavoritesImportTests {
+    @Test func importsAllCompleteRowsAndReportsIncompleteRows() throws {
+        let storageURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("coda-lxmc-import-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: storageURL) }
+        let store = LocalFavoritesStore(storageURL: storageURL)
+        let references = [
+            LXMCTrackReference(name: "Unmatched", singer: "Artist", source: "kw"),
+            LXMCTrackReference(name: "Recognized", singer: "Artist", id: "100", source: "wy"),
+            LXMCTrackReference(name: "Incomplete", singer: ""),
+        ]
+
+        let summary = try LXMCPlaylistImporter.addToLocalFavorites(references, store: store) { _, _ in }
+
+        #expect(summary.imported == 2)
+        #expect(summary.localOnly == 1)
+        #expect(summary.skippedIncomplete == 1)
+        #expect(store.tracks.count == 2)
+        #expect(store.tracks.contains(where: \.isLocalOnly))
+        #expect(store.tracks.contains(where: { $0.id == 100 }))
     }
 }

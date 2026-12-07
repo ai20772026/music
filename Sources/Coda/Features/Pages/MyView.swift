@@ -20,7 +20,6 @@ struct MyView: View {
     @ObservedObject private var aggregate = AggregateMode.shared
     @ObservedObject private var localTracks = LocalFavoritesStore.shared
     @ObservedObject private var localAlbums = LocalAlbumFavoritesStore.shared
-    @EnvironmentObject private var account: AccountStore
     #if os(iOS)
     @ObservedObject private var bilibiliAccount = BilibiliAccountPresentation.shared
     #endif
@@ -243,7 +242,7 @@ struct MyView: View {
             actionRow("最近播放", icon: "clock", destination: .recents)
             Divider().padding(.leading, 48)
             Button(action: beginLXMCImport) {
-                Label("导入洛雪歌单", systemImage: "square.and.arrow.down")
+                Label("导入洛雪歌单到本地收藏", systemImage: "square.and.arrow.down")
                     .font(Theme.Typography.body)
                     .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                     .contentShape(Rectangle())
@@ -281,15 +280,6 @@ struct MyView: View {
 
     private func beginLXMCImport() {
         guard !isImportingLXMC else { return }
-        let provider = account.provider
-        guard AccountStore.hasSession(provider) else {
-            ToastCenter.shared.show("导入洛雪歌单前请先登录音乐平台账号")
-            return
-        }
-        guard provider.supports(.playlistCreation), provider.supports(.playlistTrackAddition) else {
-            ToastCenter.shared.show("当前音乐平台不支持创建歌单或添加歌曲")
-            return
-        }
         lxmcFilePicker.present([.lxmc, .json, .data], asCopy: true) { result in
             switch result {
             case .success(let urls):
@@ -315,47 +305,21 @@ struct MyView: View {
 
         do {
             let contents = try LXMCPlaylistArchive.decodeContents(fileAt: url)
-            let provider = account.provider
-            guard provider.supports(.playlistCreation), provider.supports(.playlistTrackAddition) else {
-                ToastCenter.shared.show("当前音乐平台不支持创建歌单或添加歌曲")
-                return
-            }
-            let name = importedPlaylistName(contents.name, from: url)
-            let createdPlaylistID = try await MusicProviderContext.scope(provider) {
-                try await NeteaseAPI.createPlaylist(name: name, isPrivate: false)
-            }
-            guard let playlistID = createdPlaylistID else {
-                throw MyViewLXMCImportError.playlistCreationFailed
-            }
-
-            await account.refreshLibrary(force: true)
-            ToastCenter.shared.show("歌单已创建，开始匹配 \(contents.tracks.count) 首歌曲")
-            let summary = try await LXMCPlaylistImporter.add(
+            ToastCenter.shared.show("正在导入 \(contents.tracks.count) 首歌曲到本地收藏")
+            let summary = try LXMCPlaylistImporter.addToLocalFavorites(
                 contents.tracks,
-                playlistID: playlistID,
-                provider: provider,
-                existingTrackIDs: []
+                store: localTracks
             ) { completed, total in
                 if completed == total || completed.isMultiple(of: 10) {
-                    ToastCenter.shared.show("正在匹配歌曲：\(completed)/\(total)")
+                    ToastCenter.shared.show("正在导入歌曲：\(completed)/\(total)")
                 }
             }
             ToastCenter.shared.show(
-                "导入完成：匹配 \(summary.matched) 首，新增 \(summary.added) 首，未匹配 \(summary.unmatched) 首（搜索失败 \(summary.searchFailures) 首）"
+                "导入完成：\(summary.imported) 首已加入本地收藏，\(summary.localOnly) 首未匹配音源但已保留信息，\(summary.skippedIncomplete) 首信息不完整已跳过"
             )
         } catch {
             ToastCenter.shared.show("导入失败：\(error.localizedDescription)")
         }
-    }
-
-    private func importedPlaylistName(_ name: String?, from url: URL) -> String {
-        if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-            return name
-        }
-        let stem = url.deletingPathExtension().lastPathComponent
-        let prefix = "lx_list_part_"
-        let fallback = stem.hasPrefix(prefix) ? String(stem.dropFirst(prefix.count)) : stem
-        return fallback.isEmpty ? "导入的洛雪歌单" : fallback
     }
 
     private var favoritesExportText: String {
@@ -373,16 +337,6 @@ struct MyView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-}
-
-private enum MyViewLXMCImportError: LocalizedError {
-    case playlistCreationFailed
-
-    var errorDescription: String? {
-        switch self {
-        case .playlistCreationFailed: return "平台未返回新歌单编号"
-        }
     }
 }
 

@@ -181,9 +181,10 @@ struct TrackRow: View {
     private var isHovering: Bool { hoveredTrackID == track.id }
     private var isReducingRecommendation: Bool { reducingRecommendationIDs.contains(track.id) }
     private var isOffline: Bool { downloadState.isOffline }
-    private var isPlayable: Bool { playability == .playable || isOffline }
+    private var isPlayable: Bool { !track.isLocalOnly && (playability == .playable || isOffline) }
     private var needsNetwork: Bool { downloadState.needsNetwork }
     private var canChangeFavorite: Bool {
+        guard !track.isLocalOnly else { return false }
         #if os(iOS)
         if track.externalPlugin?.kind == .myGo { return true }
         if track.platformSong?.source == .bilibili {
@@ -198,6 +199,7 @@ struct TrackRow: View {
         #endif
     }
     private var canAddToCurrentProviderPlaylist: Bool {
+        guard !track.isLocalOnly else { return false }
         #if os(iOS)
         guard track.externalPlugin == nil, track.platformSong?.source != .bilibili else { return false }
         let trackProvider = track.platformSong.flatMap { MusicProvider(rawValue: $0.source.rawValue) } ?? .netease
@@ -363,7 +365,8 @@ struct TrackRow: View {
     #endif
 
     private func playSelectedTrack() {
-        if needsNetwork { ToastCenter.shared.show(String(localized: "此歌曲需要联网播放")) }
+        if track.isLocalOnly { ToastCenter.shared.show("歌曲未匹配到可播放音源，已保存在本地收藏") }
+        else if needsNetwork { ToastCenter.shared.show(String(localized: "此歌曲需要联网播放")) }
         else if isPlayable {
             guard supportsProviderSourcePolicy,
                   let fixedProvider = sourcePolicies.fixedProvider(for: track) else {
@@ -386,7 +389,7 @@ struct TrackRow: View {
     }
 
     private var supportsProviderSourcePolicy: Bool {
-        track.externalPlugin == nil && track.platformSong?.source != .bilibili
+        !track.isLocalOnly && track.externalPlugin == nil && track.platformSong?.source != .bilibili
     }
 
     private func toggleLocalFavorite() {
@@ -523,14 +526,14 @@ struct TrackRow: View {
         HStack(spacing: 8) {
             #if os(macOS)
             // A saved track already keeps the button visible through its own state.
-            if track.externalPlugin == nil, track.platformSong?.source != .bilibili {
+            if !track.isLocalOnly, track.externalPlugin == nil, track.platformSong?.source != .bilibili {
                 TrackDownloadButton(track: track, isVisible: isHovering)
                     // Keep download confirmation and in-flight button state bound
                     // to their original song without replacing the whole row.
                     .id(track.id)
             }
             #else
-            if track.externalPlugin == nil, track.platformSong?.source != .bilibili {
+            if !track.isLocalOnly, track.externalPlugin == nil, track.platformSong?.source != .bilibili {
                 TrackDownloadButton(track: track, isVisible: false)
             }
             #endif
@@ -636,7 +639,7 @@ struct TrackRow: View {
     @ViewBuilder
     private var contextMenuItems: some View {
         Button("播放") { playSelectedTrack() }
-        if track.externalPlugin == nil, track.platformSong?.source != .bilibili {
+        if !track.isLocalOnly, track.externalPlugin == nil, track.platformSong?.source != .bilibili {
             TrackDownloadActions(track: track)
         }
         #if os(iOS)
@@ -647,6 +650,10 @@ struct TrackRow: View {
         }
         #endif
         Button("下一首播放") {
+            guard !track.isLocalOnly else {
+                ToastCenter.shared.show("歌曲未匹配到可播放音源，已保存在本地收藏")
+                return
+            }
             guard supportsProviderSourcePolicy,
                   sourcePolicies.fixedProvider(for: track) != nil else {
                 player.addToPlayNext(track)

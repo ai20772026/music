@@ -42,6 +42,7 @@ struct Track: Codable, Hashable, Identifiable {
     let name: String
     let platformSong: ProviderSong?
     let externalPlugin: ExternalPluginTrackReference?
+    let localID: String?
     let artists: [ArtistRef]
     let album: AlbumRef
     let durationMS: Int
@@ -59,15 +60,17 @@ struct Track: Codable, Hashable, Identifiable {
 
     /// The platform this song comes from.
     var provider: MusicProvider { platformSong.flatMap { MusicProvider(rawValue: $0.source.rawValue) } ?? .netease }
+    var isLocalOnly: Bool { localID != nil }
     var artistNames: String { artists.map(\.name).joined(separator: " / ") }
     var duration: TimeInterval { TimeInterval(durationMS) / 1000 }
     var subtitle: String? { transNames.first ?? alias.first }
     var identityKey: String {
-        externalPlugin?.identityKey ?? platformSong?.identityKey ?? "netease-\(id)"
+        if let localID { return "lxmc-local-\(localID)" }
+        return externalPlugin?.identityKey ?? platformSong?.identityKey ?? "netease-\(id)"
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, platformSong, externalPlugin
+        case id, name, platformSong, externalPlugin, localID
         case ar, artists
         case al, album
         case dt, duration
@@ -80,6 +83,7 @@ struct Track: Codable, Hashable, Identifiable {
         name = song.name
         platformSong = song
         externalPlugin = nil
+        localID = nil
         self.artists = artists
         self.album = album
         durationMS = Int(song.duration * 1000)
@@ -101,10 +105,31 @@ struct Track: Codable, Hashable, Identifiable {
         self.name = name
         platformSong = nil
         self.externalPlugin = externalPlugin
+        localID = nil
         self.artists = artists
         self.album = album
         self.durationMS = max(0, durationMS)
         self.alias = alias
+        transNames = []
+        fee = 0
+        mvID = 0
+        trackNo = 0
+        disc = nil
+        noCopyright = false
+        isCloud = false
+        embeddedPrivilege = nil
+    }
+
+    init(localID: String, name: String, artists: [ArtistRef], album: AlbumRef, durationMS: Int) {
+        id = ExternalPluginTrackReference.localTrackID(pluginID: "lxmc-local", remoteID: localID)
+        self.name = name
+        platformSong = nil
+        externalPlugin = nil
+        self.localID = localID
+        self.artists = artists
+        self.album = album
+        self.durationMS = max(0, durationMS)
+        alias = []
         transNames = []
         fee = 0
         mvID = 0
@@ -121,6 +146,7 @@ struct Track: Codable, Hashable, Identifiable {
         name = (try? c.decode(String.self, forKey: .name)) ?? ""
         platformSong = try c.decodeIfPresent(ProviderSong.self, forKey: .platformSong)
         externalPlugin = try c.decodeIfPresent(ExternalPluginTrackReference.self, forKey: .externalPlugin)
+        localID = try c.decodeIfPresent(String.self, forKey: .localID)
         let kugouRefs = platformSong.flatMap { $0.source == .kugou ? PlatformMusicAPI.kugouReferences($0) : nil }
         artists = kugouRefs?.0 ?? (try? c.decode([ArtistRef].self, forKey: .ar))
             ?? (try? c.decode([ArtistRef].self, forKey: .artists)) ?? []
@@ -148,6 +174,7 @@ struct Track: Codable, Hashable, Identifiable {
         try c.encode(name, forKey: .name)
         try c.encodeIfPresent(platformSong, forKey: .platformSong)
         try c.encodeIfPresent(externalPlugin, forKey: .externalPlugin)
+        try c.encodeIfPresent(localID, forKey: .localID)
         try c.encode(artists, forKey: .ar)
         try c.encode(album, forKey: .al)
         try c.encode(durationMS, forKey: .dt)

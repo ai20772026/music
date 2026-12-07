@@ -8,6 +8,7 @@ struct LXMCTrackReference: Equatable, Sendable {
     let singer: String
     let id: String?
     let source: String?
+    let durationMS: Int?
     let meta: LXMCTrackMetadata
 
     init(
@@ -15,12 +16,14 @@ struct LXMCTrackReference: Equatable, Sendable {
         singer: String,
         id: String? = nil,
         source: String? = nil,
+        durationMS: Int? = nil,
         meta: LXMCTrackMetadata = LXMCTrackMetadata()
     ) {
         self.name = name
         self.singer = singer
         self.id = id
         self.source = source
+        self.durationMS = durationMS
         self.meta = meta
     }
 
@@ -41,9 +44,99 @@ struct LXMCTrackReference: Equatable, Sendable {
         }
     }
 
+    var localFavoriteTrack: Track? {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, hasCompleteInformation else { return nil }
+        let artists = singer
+            .components(separatedBy: CharacterSet(charactersIn: "/、,，;；&|"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .map { ArtistRef(id: 0, name: $0) }
+        let album = AlbumRef(id: 0, name: meta.albumName ?? "", picUrl: meta.picURL)
+        if let song = providerSong(title: title) {
+            return Track(
+                id: song.id,
+                song: song,
+                artists: artists,
+                album: album
+            )
+        }
+        return Track(
+            localID: localIdentity,
+            name: title,
+            artists: artists,
+            album: album,
+            durationMS: durationMS ?? 0
+        )
+    }
+
+    private var hasCompleteInformation: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (!singer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || sourceIdentifier != nil)
+    }
+
+    private var sourceIdentifier: String? {
+        [id, meta.songID, meta.id, meta.hash, meta.strMediaMid]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty && $0.lowercased() != "local:" }
+    }
+
+    private var localIdentity: String {
+        let source = source?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "unknown"
+        let sourceID = sourceIdentifier
+        if source == "local", let sourceID {
+            let localID = sourceID.lowercased().hasPrefix("local:")
+                ? String(sourceID.dropFirst("local:".count))
+                : sourceID
+            if !localID.isEmpty { return localID }
+        }
+        if let sourceID { return "\(source):\(sourceID)" }
+        return "\(source):\(name):\(singer):\(meta.albumName ?? "")"
+    }
+
     private static func normalized(_ value: String) -> String {
         value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .filter { $0.isLetter || $0.isNumber }
+    }
+
+    private func providerSong(title: String) -> ProviderSong? {
+        let source = source?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let url = meta.picURL.flatMap { URL(string: $0) }
+        let numericID = [id, meta.id, meta.songID]
+            .compactMap { value in value.flatMap { Int($0) } }
+            .first(where: { $0 > 0 })
+            ?? ExternalPluginTrackReference.localTrackID(pluginID: "lxmc-local", remoteID: localIdentity)
+        let artistNames = singer
+            .components(separatedBy: CharacterSet(charactersIn: "/、,，;；&|"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " / ")
+        let albumName = meta.albumName ?? ""
+        let duration = TimeInterval(durationMS ?? 0) / 1000
+
+        switch source {
+        case "wy", "netease":
+            guard let trackID = LXMCPlaylistArchive.neteaseTrackID(for: self) else { return nil }
+            return ProviderSong(id: trackID, name: title, artists: artistNames, album: albumName,
+                                coverURL: url, duration: duration, source: .netease)
+        case "tx", "qq":
+            let mid = [meta.strMediaMid, id, meta.songID, meta.id]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty && !$0.lowercased().hasPrefix("local:") }
+            guard let mid else { return nil }
+            return ProviderSong(id: numericID, name: title, artists: artistNames, album: albumName,
+                                coverURL: url, duration: duration, source: .qq, qqMid: mid)
+        case "kg", "kugou":
+            let hash = [meta.hash, id, meta.songID]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty && !$0.lowercased().hasPrefix("local:") }
+            guard let hash else { return nil }
+            return ProviderSong(id: numericID, name: title, artists: artistNames, album: albumName,
+                                coverURL: url, duration: duration, source: .kugou, kugouHash: hash)
+        default:
+            return nil
+        }
     }
 }
 
@@ -53,19 +146,22 @@ struct LXMCTrackMetadata: Equatable, Sendable {
     let hash: String?
     let strMediaMid: String?
     let picURL: String?
+    let albumName: String?
 
     init(
         id: String? = nil,
         songID: String? = nil,
         hash: String? = nil,
         strMediaMid: String? = nil,
-        picURL: String? = nil
+        picURL: String? = nil,
+        albumName: String? = nil
     ) {
         self.id = id
         self.songID = songID
         self.hash = hash
         self.strMediaMid = strMediaMid
         self.picURL = picURL
+        self.albumName = albumName
     }
 }
 
@@ -163,17 +259,26 @@ enum LXMCPlaylistArchive {
                 guard let name = entry["name"] as? String,
                       !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
                 let metadata = entry["meta"] as? [String: Any] ?? [:]
+                let album = entry["album"] as? [String: Any]
+                let artists = (entry["artists"] as? [[String: Any]])?
+                    .compactMap { stringValue($0["name"]) }
+                    .joined(separator: " / ")
+                let singer = stringValue(entry["singer"]) ?? stringValue(entry["artist"]) ?? artists ?? ""
                 return LXMCTrackReference(
                     name: name,
-                    singer: entry["singer"] as? String ?? "",
+                    singer: singer,
                     id: stringValue(entry["id"]),
                     source: entry["source"] as? String,
+                    durationMS: durationMilliseconds(entry["interval"]) ?? durationMilliseconds(entry["duration"]),
                     meta: LXMCTrackMetadata(
                         id: stringValue(metadata["id"]),
                         songID: stringValue(metadata["songId"]),
                         hash: stringValue(metadata["hash"]),
                         strMediaMid: stringValue(metadata["strMediaMid"]),
-                        picURL: stringValue(metadata["picUrl"])
+                        picURL: stringValue(metadata["picUrl"]) ?? stringValue(entry["picUrl"])
+                            ?? stringValue(album?["picUrl"]),
+                        albumName: stringValue(metadata["albumName"]) ?? stringValue(album?["name"])
+                            ?? stringValue(entry["album"])
                     )
                 )
             })
@@ -255,6 +360,31 @@ enum LXMCPlaylistArchive {
         return nil
     }
 
+    private static func durationMilliseconds(_ value: Any?) -> Int? {
+        if let number = value as? NSNumber {
+            let value = number.doubleValue
+            let milliseconds = value > 10_000 ? value : value * 1_000
+            guard milliseconds.isFinite, milliseconds >= 0, milliseconds < Double(Int.max) else { return nil }
+            return Int(milliseconds.rounded())
+        }
+        guard let raw = value as? String else { return nil }
+        let parts = raw.split(separator: ":", omittingEmptySubsequences: false)
+        if (2...3).contains(parts.count),
+           let last = Double(String(parts.last ?? "")),
+           last >= 0 {
+            let leading = parts.dropLast().compactMap { Int($0) }
+            guard leading.count == parts.count - 1, leading.allSatisfy({ $0 >= 0 }) else { return nil }
+            let seconds = leading.reduce(0.0) { $0 * 60 + Double($1) } * 60 + last
+            let milliseconds = seconds * 1_000
+            guard milliseconds.isFinite, milliseconds < Double(Int.max) else { return nil }
+            return Int(milliseconds.rounded())
+        }
+        guard let number = Double(raw), number.isFinite, number >= 0 else { return nil }
+        let milliseconds = number > 10_000 ? number : number * 1_000
+        guard milliseconds < Double(Int.max) else { return nil }
+        return Int(milliseconds.rounded())
+    }
+
     private static func unpack(_ data: Data) throws -> Data {
         guard data.count >= 2, data[data.startIndex] == 0x1f, data[data.startIndex + 1] == 0x8b else {
             guard data.count <= maximumJSONSize else { throw LXMCPlaylistArchiveError.fileTooLarge }
@@ -297,6 +427,11 @@ enum LXMCPlaylistArchive {
             "qualitys": [String](),
             "_qualitys": [String: Any](),
         ]
+        if let localID = track.localID {
+            source = "local"
+            songID = "local:\(localID)"
+            metadata["id"] = songID
+        }
         if let coverURL = track.platformSong?.coverURL {
             metadata["picUrl"] = coverURL.absoluteString
         } else if let coverURL = track.album.picUrl {
@@ -324,7 +459,8 @@ enum LXMCPlaylistArchive {
                     if let albumAudioID = song.kugouAlbumAudioId { metadata["albumAudioId"] = albumAudioID }
                 }
             case .qishui, .bodian, .bilibili:
-                break
+                source = song.source.rawValue
+                songID = String(song.id)
             }
         }
         metadata["songId"] = songID
@@ -341,121 +477,41 @@ enum LXMCPlaylistArchive {
 }
 
 struct LXMCImportSummary: Sendable {
-    let matched: Int
-    let added: Int
-    let unmatched: Int
-    let searchFailures: Int
+    let imported: Int
+    let localOnly: Int
+    let skippedIncomplete: Int
 }
 
 enum LXMCPlaylistImportError: LocalizedError {
-    case unsupportedProvider
-    case addFailed(added: Int, message: String)
+    case noCompleteTracks
 
     var errorDescription: String? {
         switch self {
-        case .unsupportedProvider:
-            return "当前音乐平台不支持向此歌单添加歌曲"
-        case .addFailed(let added, let message):
-            return "添加歌曲时中断，已成功加入 \(added) 首：\(message)"
+        case .noCompleteTracks:
+            return "清单中没有可识别的完整歌曲信息"
         }
     }
 }
 
 enum LXMCPlaylistImporter {
-    private struct MatchResult: Sendable {
-        let index: Int
-        let trackID: Int?
-        let searchFailed: Bool
-    }
-
     @MainActor
-    static func add(
+    static func addToLocalFavorites(
         _ tracks: [LXMCTrackReference],
-        playlistID: Int,
-        provider: MusicProvider,
-        existingTrackIDs: Set<Int>,
+        store: LocalFavoritesStore,
         progress: @escaping @MainActor (Int, Int) -> Void
-    ) async throws -> LXMCImportSummary {
-        guard provider.supports(.playlistTrackAddition) else {
-            throw LXMCPlaylistImportError.unsupportedProvider
+    ) throws -> LXMCImportSummary {
+        var localTracks: [Track] = []
+        for (index, reference) in tracks.enumerated() {
+            if let track = reference.localFavoriteTrack { localTracks.append(track) }
+            progress(index + 1, tracks.count)
         }
-
-        let results = try await MusicProviderContext.scope(provider) {
-            try await resolve(tracks, progress: progress)
-        }
-        let ordered = results.sorted { $0.index < $1.index }
-        let matchedIDs = ordered.compactMap(\.trackID)
-        var seen = existingTrackIDs
-        let idsToAdd = matchedIDs.filter { seen.insert($0).inserted }
-
-        var added = 0
-        for start in stride(from: 0, to: idsToAdd.count, by: 50) {
-            let batch = Array(idsToAdd.dropFirst(start).prefix(50))
-            do {
-                try await MusicProviderContext.scope(provider) {
-                    try await NeteaseAPI.playlistTracks(op: "add", playlistID: playlistID, trackIDs: batch)
-                }
-                added += batch.count
-            } catch {
-                throw LXMCPlaylistImportError.addFailed(added: added, message: error.localizedDescription)
-            }
-        }
-
+        guard !localTracks.isEmpty else { throw LXMCPlaylistImportError.noCompleteTracks }
+        try store.add(contentsOf: localTracks)
         return LXMCImportSummary(
-            matched: matchedIDs.count,
-            added: added,
-            unmatched: ordered.filter { $0.trackID == nil }.count,
-            searchFailures: ordered.filter(\.searchFailed).count
+            imported: localTracks.count,
+            localOnly: localTracks.filter(\.isLocalOnly).count,
+            skippedIncomplete: tracks.count - localTracks.count
         )
-    }
-
-    private static func resolve(
-        _ tracks: [LXMCTrackReference],
-        progress: @escaping @MainActor (Int, Int) -> Void
-    ) async throws -> [MatchResult] {
-        try await withThrowingTaskGroup(of: MatchResult.self) { group in
-            var nextIndex = 0
-            let initialCount = min(4, tracks.count)
-            while nextIndex < initialCount {
-                let index = nextIndex
-                let reference = tracks[index]
-                group.addTask { try await resolve(reference, index: index) }
-                nextIndex += 1
-            }
-
-            var results: [MatchResult] = []
-            while let result = try await group.next() {
-                results.append(result)
-                await progress(results.count, tracks.count)
-                if nextIndex < tracks.count {
-                    let index = nextIndex
-                    let reference = tracks[index]
-                    group.addTask { try await resolve(reference, index: index) }
-                    nextIndex += 1
-                }
-            }
-            return results
-        }
-    }
-
-    private static func resolve(_ reference: LXMCTrackReference, index: Int) async throws -> MatchResult {
-        try Task.checkCancellation()
-        if LXMCPlaylistArchive.isLocalTrack(reference) {
-            return MatchResult(index: index, trackID: nil, searchFailed: false)
-        }
-        if let trackID = LXMCPlaylistArchive.neteaseTrackID(for: reference) {
-            return MatchResult(index: index, trackID: trackID, searchFailed: false)
-        }
-        let keyword = reference.singer.isEmpty ? reference.name : "\(reference.name) \(reference.singer)"
-        do {
-            let response = try await NeteaseAPI.search(keyword, type: .songs, limit: 10, offset: 0)
-            let match = response.songs?.first(where: reference.matches)
-            return MatchResult(index: index, trackID: match?.id, searchFailed: false)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            return MatchResult(index: index, trackID: nil, searchFailed: true)
-        }
     }
 }
 

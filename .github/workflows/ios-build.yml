@@ -1,4 +1,4 @@
-name: Build unsigned iOS IPA
+name: Build unsigned iOS ZIP
 
 on:
   push:
@@ -45,17 +45,17 @@ jobs:
           xcodebuild archive -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/ios-derived-data" \
-            -archivePath "$RUNNER_TEMP/CodaIOS.xcarchive" \
+            -archivePath "$RUNNER_TEMP/hhy.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
             DEVELOPMENT_TEAM= \
             IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
-      - name: Package and verify IPA
+      - name: Package and verify ZIP
         run: |
-          ARCHIVE="$RUNNER_TEMP/CodaIOS.xcarchive"
-          APP="$ARCHIVE/Products/Applications/CodaIOS.app"
-          IPA="$GITHUB_WORKSPACE/coda.ipa"
+          ARCHIVE="$RUNNER_TEMP/hhy.xcarchive"
+          APP="$ARCHIVE/Products/Applications/hhy.app"
+          PACKAGE="$GITHUB_WORKSPACE/合欢乐-$VERSION-$BUILD_NUMBER.zip"
           test -d "$ARCHIVE"
           test -d "$APP"
           test -f "$APP/Info.plist"
@@ -65,14 +65,14 @@ jobs:
           test ! -e "$APP/embedded.mobileprovision"
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$IPA" Payload)
-          /usr/bin/unzip -tq "$IPA"
-          /usr/bin/unzip -Z1 "$IPA" | grep -Fxq 'Payload/CodaIOS.app/Info.plist'
+          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$PACKAGE" Payload)
+          /usr/bin/unzip -tq "$PACKAGE"
+          /usr/bin/unzip -Z1 "$PACKAGE" | grep -Fxq 'Payload/hhy.app/Info.plist'
 
-      - name: Upload unsigned IPA
+      - name: Upload unsigned iOS package
         uses: actions/upload-artifact@v4
         with:
-          name: CodaIOS-unsigned-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.build_number }}
-          path: coda.ipa
+          name: 合欢乐-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.build_number }}
+          path: 合欢乐-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.build_number }}.zip
           if-no-files-found: error
           retention-days: 14

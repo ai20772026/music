@@ -378,12 +378,10 @@ struct PlaylistDetailView: View {
                 Button("删除歌单", role: .destructive) { confirmDelete = true }
                     .disabled(isDeleting)
             }
-            if isOwnPlaylist, !isLikedPlaylist, provider.supports(.playlistTrackAddition) {
-                Button { beginLXMCImport() } label: {
-                    Label("导入洛雪歌单", systemImage: "square.and.arrow.down")
-                }
-                .disabled(isImportingLXMC || isDeleting)
+            Button { beginLXMCImport() } label: {
+                Label("导入洛雪歌单到本地收藏", systemImage: "square.and.arrow.down")
             }
+            .disabled(isImportingLXMC)
             if model.canDownloadAll {
                 Button { exportLXMC(detail) } label: {
                     Label("导出洛雪歌单", systemImage: "square.and.arrow.up")
@@ -433,6 +431,7 @@ struct PlaylistDetailView: View {
         }
     }
 
+    @MainActor
     private func importLXMC(from url: URL) async {
         guard !isImportingLXMC else { return }
         isImportingLXMC = true
@@ -443,21 +442,17 @@ struct PlaylistDetailView: View {
                 if hasSecurityScope { url.stopAccessingSecurityScopedResource() }
             }
             let references = try LXMCPlaylistArchive.decode(fileAt: url)
-            ToastCenter.shared.show("已读取 \(references.count) 首，开始搜索匹配")
-            let existingIDs = Set(model.tracks.filter { $0.provider == provider }.map(\.id))
-            let summary = try await LXMCPlaylistImporter.add(
+            ToastCenter.shared.show("正在导入 \(references.count) 首歌曲到本地收藏")
+            let summary = try LXMCPlaylistImporter.addToLocalFavorites(
                 references,
-                playlistID: playlistID,
-                provider: provider,
-                existingTrackIDs: existingIDs
+                store: LocalFavoritesStore.shared
             ) { completed, total in
                 if completed == total || completed.isMultiple(of: 10) {
-                    ToastCenter.shared.show("正在匹配歌曲：\(completed)/\(total)")
+                    ToastCenter.shared.show("正在导入歌曲：\(completed)/\(total)")
                 }
             }
-            await loadPlaylist(force: true)
             ToastCenter.shared.show(
-                "导入完成：匹配 \(summary.matched) 首，新增 \(summary.added) 首，未匹配 \(summary.unmatched) 首（搜索失败 \(summary.searchFailures) 首）"
+                "导入完成：\(summary.imported) 首已加入本地收藏，\(summary.localOnly) 首未匹配音源但已保留信息，\(summary.skippedIncomplete) 首信息不完整已跳过"
             )
         } catch {
             ToastCenter.shared.show("导入失败：\(error.localizedDescription)")

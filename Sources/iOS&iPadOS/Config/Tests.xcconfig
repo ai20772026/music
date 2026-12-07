@@ -7,8 +7,9 @@
 // ==========================================
 // Test Target Settings (Customizable by scaffold tool)
 // ==========================================
+PRODUCT_NAME = CodaIOSUITests
 PRODUCT_BUNDLE_IDENTIFIER = $(CODA_BUNDLE_IDENTIFIER).uitests
-TEST_TARGET_NAME = CodaIOS
+TEST_TARGET_NAME = hhy
 
 // Fix duplicate module name issue
-PRODUCT_MODULE_NAME = $(PRODUCT_NAME)UITests
+PRODUCT_MODULE_NAME = $(PRODUCT_NAME)

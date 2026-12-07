@@ -45,13 +45,31 @@ final class LocalFavoritesStore: ObservableObject {
     }
 
     func add(_ track: Track) throws {
+        try add(contentsOf: [track])
+    }
+
+    func add(contentsOf additions: [Track]) throws {
+        guard !additions.isEmpty else { return }
         var updated = tracks
-        if let index = updated.firstIndex(where: { Self.identityKey(for: $0) == Self.identityKey(for: track) }) {
-            updated[index] = track
-        } else {
-            updated.insert(track, at: 0)
+        var existingIndices: [String: Int] = [:]
+        for (index, track) in updated.enumerated() where existingIndices[Self.identityKey(for: track)] == nil {
+            existingIndices[Self.identityKey(for: track)] = index
         }
-        try save(updated)
+
+        var imported: [Track] = []
+        var importedIndices: [String: Int] = [:]
+        for track in additions {
+            let key = Self.identityKey(for: track)
+            if let index = existingIndices[key] {
+                updated[index] = track
+            } else if let index = importedIndices[key] {
+                imported[index] = track
+            } else {
+                importedIndices[key] = imported.count
+                imported.append(track)
+            }
+        }
+        try save(imported + updated)
     }
 
     func remove(_ track: Track) throws {

@@ -25,7 +25,7 @@
 			containerPortal = 7A4D419366FFBB9BCA87E059 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 96483245763A5282848511CE;
-			remoteInfo = CodaIOS;
+			remoteInfo = hhy;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -33,7 +33,7 @@
 		4F4C6821CD0A5450563AE1EF /* CodaIOSCoreTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CodaIOSCoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5AAAA9C1D5EBB7F61ACFB5B0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5D3392DE1AE24C9863DD9E48 /* CarPlayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayTests.swift; sourceTree = "<group>"; };
-		71BE902DF48C9652E0BC1163 /* CodaIOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CodaIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		71BE902DF48C9652E0BC1163 /* hhy.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = hhy.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		779EB0DAAFDB96CBE879E3D4 /* CodaIOSUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CodaIOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9373E05B26972465C6776B13 /* Coda */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Coda; path = ..; sourceTree = SOURCE_ROOT; };
 		9612D317EF476475C29BFEED /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -134,7 +134,7 @@
 		A23FA285C6D4761E4FE84773 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				71BE902DF48C9652E0BC1163 /* CodaIOS.app */,
+				71BE902DF48C9652E0BC1163 /* hhy.app */,
 				4F4C6821CD0A5450563AE1EF /* CodaIOSCoreTests.xctest */,
 				779EB0DAAFDB96CBE879E3D4 /* CodaIOSUITests.xctest */,
 			);
@@ -207,9 +207,9 @@
 			productReference = 4F4C6821CD0A5450563AE1EF /* CodaIOSCoreTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		96483245763A5282848511CE /* CodaIOS */ = {
+		96483245763A5282848511CE /* hhy */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 0475223A0C9E72379FCD46E2 /* Build configuration list for PBXNativeTarget "CodaIOS" */;
+			buildConfigurationList = 0475223A0C9E72379FCD46E2 /* Build configuration list for PBXNativeTarget "hhy" */;
 			buildPhases = (
 				91EC136582BF779CFE626C2C /* Sources */,
 				FBBC62CA24B748C5B6839C08 /* Resources */,
@@ -219,12 +219,12 @@
 			);
 			dependencies = (
 			);
-			name = CodaIOS;
+			name = hhy;
 			packageProductDependencies = (
 				B4D0112AD2834F6706463FCF /* CodaCore */,
 			);
-			productName = CodaIOS;
-			productReference = 71BE902DF48C9652E0BC1163 /* CodaIOS.app */;
+			productName = hhy;
+			productReference = 71BE902DF48C9652E0BC1163 /* hhy.app */;
 			productType = "com.apple.product-type.application";
 		};
 		D5EFED5B949AEA5FA3DBAF7D /* CodaIOSUITests */ = {
@@ -284,7 +284,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				96483245763A5282848511CE /* CodaIOS */,
+				96483245763A5282848511CE /* hhy */,
 				7C6D7277A32475D977434568 /* CodaIOSCoreTests */,
 				D5EFED5B949AEA5FA3DBAF7D /* CodaIOSUITests */,
 			);
@@ -336,7 +336,7 @@
 /* Begin PBXTargetDependency section */
 		F7373D108A5BF0AD815F8F97 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 96483245763A5282848511CE /* CodaIOS */;
+			target = 96483245763A5282848511CE /* hhy */;
 			targetProxy = 1BC3B8BD3E5F425E6ADFBF9D /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -556,7 +556,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		0475223A0C9E72379FCD46E2 /* Build configuration list for PBXNativeTarget "CodaIOS" */ = {
+		0475223A0C9E72379FCD46E2 /* Build configuration list for PBXNativeTarget "hhy" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				3663F4B4A8F4F6445C2C7538 /* Debug */,
