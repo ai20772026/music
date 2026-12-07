@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 <p align="center">
   <img src="docs/assets/icon.png" width="128" alt="应用图标">
 </p>
@@ -225,3 +226,6 @@ iPhone 横屏时，音乐库、歌单与专辑变成带倒影的封面流，滑�
   <img src="site/assets/donate-alipay.png" width="30%" alt="合欢乐支付宝收款码">
 </p>
 <p align="center"><sub>微信扫一扫 · 支付宝扫一扫</sub></p>
+=======
+# music
+>>>>>>> 5654126bf83f6b655cab2edf138b0bc5dbbe09c6

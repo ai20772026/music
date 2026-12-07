@@ -89,7 +89,7 @@ final class TidalMotionArtworkProvider {
               let tracks = response.tracks?.items else { return nil }
 
         let wantedTitle = normalized(title)
-        let wantedArtists = artistTokens(artist)
+        let wantedArtists = Set(artistTokens(artist))
         guard !wantedTitle.isEmpty, !wantedArtists.isEmpty else { return nil }
 
         for track in tracks {
