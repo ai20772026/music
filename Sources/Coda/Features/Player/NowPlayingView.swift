@@ -735,7 +735,7 @@ struct NowPlayingView: View {
             ], startPoint: .top, endPoint: .bottom)
 
             LinearGradient(
-                colors: [.cyan.opacity(0.16), .clear, .magenta.opacity(0.18)],
+                colors: [.cyan.opacity(0.16), .clear, Color(red: 0.9, green: 0.12, blue: 0.68).opacity(0.18)],
                 startPoint: .leading,
                 endPoint: .trailing
             )
