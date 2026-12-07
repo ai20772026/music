@@ -1011,14 +1011,6 @@ public struct IOSMainWindow: View {
             }
         } else {
             tabInterface
-                .backgroundPreferenceValue(AppPageBackgroundKey.self) { color in
-                    GeometryReader { geometry in
-                        appPageBackground(
-                            baseColor: color ?? Theme.LikedMusic.background(resolvedColorScheme),
-                            size: geometry.size
-                        )
-                    }
-                }
                 .overlay {
                     let path = binding(for: selectedTab)
                     Group {
@@ -1374,6 +1366,16 @@ public struct IOSMainWindow: View {
     ) -> some View {
         NavigationStack(path: binding(for: tab)) {
             content()
+                .backgroundPreferenceValue(AppPageBackgroundKey.self) { color in
+                    GeometryReader { geometry in
+                        if pageBackgroundEnabled && tab == selectedTab {
+                            appPageBackground(
+                                baseColor: color ?? Theme.LikedMusic.background(resolvedColorScheme),
+                                size: geometry.size
+                            )
+                        }
+                    }
+                }
                 .appDestinations()
         }
         // The title bar goes too; `landscapeBackButton` stands in for its back button.

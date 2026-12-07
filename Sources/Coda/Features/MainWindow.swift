@@ -163,16 +163,6 @@ struct MainWindow: View {
             }
         }
         #endif
-        #if os(iOS)
-        .backgroundPreferenceValue(AppPageBackgroundKey.self) { color in
-            GeometryReader { geometry in
-                appPageBackground(
-                    baseColor: color ?? Theme.LikedMusic.background(colorScheme),
-                    size: geometry.size
-                )
-            }
-        }
-        #endif
         #if os(macOS)
         .background {
             GeometryReader { geometry in
@@ -564,6 +554,18 @@ struct MainWindow: View {
                     SidebarDestinationView(item: selection, searchFocusRequested: $sidebarSearchFocusRequested, onPlaylistDeleted: { selection = .home })
                 }
             }
+                #if os(iOS)
+                .backgroundPreferenceValue(AppPageBackgroundKey.self) { color in
+                    GeometryReader { geometry in
+                        if pageBackgroundEnabled {
+                            appPageBackground(
+                                baseColor: color ?? Theme.LikedMusic.background(colorScheme),
+                                size: geometry.size
+                            )
+                        }
+                    }
+                }
+                #endif
                 .desktopContentClearance()
                 .legacyIPadContentClearance(geometry: mainColumnGeometry)
                 #if os(iOS)

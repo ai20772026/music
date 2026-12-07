@@ -14,7 +14,7 @@
 
 | 仓库 | 版本 | 许可证 | 在 Coda 中的位置 | 说明文件 |
 | --- | --- | --- | --- | --- |
-| 用户提供的 BitChord 源码树 | — | GPL-3.0 | `TidalMotionArtworkProvider.swift`（Tidal 动态封面查询） | [BitChord.md](BitChord.md) |
+| 用户提供的 BitChord 源码树 | — | GPL-3.0 | Tidal 动态封面查询、播放页网格氛围背景及动态视频回退呈现 | [BitChord.md](BitChord.md) |
 | [dimitris-c/AudioStreaming](https://github.com/dimitris-c/AudioStreaming) | 1.2.8 `4d9bb98` | MIT | `Sources/Coda/Core/Player/Streaming`（iOS 播放） | [AudioStreaming.md](AudioStreaming.md) |
 | [youshen2/MeloX](https://github.com/youshen2/MeloX) | `a41ea0e`、`09713ed` | GPL-3.0-only | `Core/Player/Lyrics`、`LyricsCursor`、`DesktopLyricScrollTransition`、歌词排版与网易云歌词请求 | [MeloX.md](MeloX.md) |
 | [XIaodou0416/Beans-Music](https://github.com/XIaodou0416/Beans-Music) | `f988131` | MIT | QQ 音乐 / 酷狗 API 与登录（`Core/API/Providers`） | [Beans-Music.md](Beans-Music.md) |

@@ -9,14 +9,6 @@ struct SettingsView: View {
     @AppStorage(Theme.pageBackgroundColorHexKey) private var pageBackgroundColorHex = "EC4949"
     @AppStorage(Theme.customForegroundEnabledKey) private var customForegroundEnabled = false
     @AppStorage(Theme.customForegroundColorHexKey) private var customForegroundColorHex = "EC4949"
-    #if os(iOS)
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeEnabledKey) private var artworkBottomFadeEnabled = true
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeIntensityKey) private var artworkBottomFadeIntensity = 0.22
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeBlurKey) private var artworkBottomFadeBlur = 32.0
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeLengthKey) private var artworkBottomFadeLength = 0.45
-    @AppStorage(Theme.nowPlayingArtworkDispersionEnabledKey) private var artworkDispersionEnabled = false
-    @AppStorage(Theme.nowPlayingArtworkDispersionIntensityKey) private var artworkDispersionIntensity = 1.0
-    #endif
     @StateObject private var customSourcesPresentation = CustomSourcesPresentation()
     @StateObject private var fileImporter = FilePicker()
     @State private var customSourcesExpanded = false
@@ -64,65 +56,6 @@ struct SettingsView: View {
                     }
                     .accessibilityLabel("播放时自动优选")
                     .accessibilityHint("自定义音源提供更高音质时自动切换")
-                }
-
-                Section("播放页") {
-                    Toggle(isOn: $settings.nowPlayingArtworkBackdropEnabled) {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                            Text("播放页封面氛围背景")
-                            Text("使用封面取色与流动背景衬托清晰封面；关闭可降低老设备负载")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityLabel("播放页封面氛围背景")
-                    .accessibilityHint("关闭后使用轻量渐变背景")
-
-                    #if os(iOS)
-                    Toggle("封面底部柔光渐变", isOn: $artworkBottomFadeEnabled)
-                    if artworkBottomFadeEnabled {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                            HStack {
-                                Text("渐变强度")
-                                Spacer()
-                                Text("\(Int((artworkBottomFadeIntensity * 100).rounded()))%")
-                                    .foregroundStyle(.secondary)
-                            }
-                            Slider(value: $artworkBottomFadeIntensity, in: 0.03...0.55)
-
-                            HStack {
-                                Text("模糊程度")
-                                Spacer()
-                                Text("\(Int(artworkBottomFadeBlur.rounded())) pt")
-                                    .foregroundStyle(.secondary)
-                            }
-                            Slider(value: $artworkBottomFadeBlur, in: 0...48, step: 1)
-
-                            HStack {
-                                Text("过渡范围")
-                                Spacer()
-                                Text("\(Int((artworkBottomFadeLength * 100).rounded()))%")
-                                    .foregroundStyle(.secondary)
-                            }
-                            Slider(value: $artworkBottomFadeLength, in: 0.12...0.65)
-                        }
-                        .font(Theme.Typography.secondary)
-                        .padding(.vertical, Theme.Spacing.tight)
-
-                        Toggle("折射与色散效果", isOn: $artworkDispersionEnabled)
-                        if artworkDispersionEnabled {
-                            HStack {
-                                Text("色散强度")
-                                    .font(Theme.Typography.secondary)
-                                Spacer()
-                                Text("\(Int((artworkDispersionIntensity * 100).rounded()))%")
-                                    .font(Theme.Typography.secondary)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Slider(value: $artworkDispersionIntensity, in: 0...1.5)
-                        }
-                    }
-                    #endif
                 }
 
                 Section("个性化") {
@@ -229,6 +162,8 @@ struct SettingsView: View {
             #endif
         }
         .pageFormStyle()
+        .scrollContentBackground(pageBackgroundEnabled ? .hidden : .automatic)
+        .listRowBackground(pageBackgroundEnabled ? Color.clear : nil)
         .nativeTabBarScrolling()
         .filePickerHost(fileImporter)
         #if os(iOS)

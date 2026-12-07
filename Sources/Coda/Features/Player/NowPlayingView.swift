@@ -239,8 +239,17 @@ struct NowPlayingView: View {
     private var backdrop: some View {
         Group {
             if settings.nowPlayingArtworkBackdropEnabled {
+                #if os(iOS)
+                NowPlayingBitChordBackdrop(
+                    artwork: artworkImage,
+                    colors: colors,
+                    playing: player.isPlaying,
+                    animatedArtworkColor: portraitArtworkBottomColor
+                )
+                #else
                 NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
                                           colors: colors, playing: player.isPlaying)
+                #endif
             } else {
                 LinearGradient(
                     colors: [colors.primary.opacity(0.58), colors.secondary.opacity(0.72), .black],
@@ -260,6 +269,10 @@ struct NowPlayingView: View {
 
     private var portraitAnimatedArtworkURL: URL? {
         artworkStore.animatedArtworkTallURL ?? artworkStore.animatedArtworkURL
+    }
+
+    private var portraitAnimatedArtworkFallbackURL: URL? {
+        artworkStore.animatedArtworkTallURL == nil ? nil : artworkStore.animatedArtworkURL
     }
 
     private func loadArtwork() async {
@@ -699,6 +712,7 @@ struct NowPlayingView: View {
             NowPlayingPortraitArtwork(
                 image: artworkImage,
                 animatedArtworkURL: sharedAnimatedArtworkURL,
+                animatedArtworkFallbackURL: portraitAnimatedArtworkFallbackURL,
                 animatedArtworkRevision: artworkStore.animatedArtworkRevision,
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying,
@@ -1543,6 +1557,7 @@ struct NowPlayingView: View {
             if let animatedArtworkURL = artworkStore.animatedArtworkURL {
                 AnimatedArtworkVideo(
                     url: animatedArtworkURL,
+                    fallbackURL: artworkStore.animatedArtworkTallURL,
                     isPlaying: player.isPlaying,
                     reloadID: artworkStore.animatedArtworkRevision,
                     fitsFrame: true

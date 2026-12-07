@@ -10,6 +10,7 @@ struct NowPlayingPortraitArtwork: View {
 
     let image: PlatformImage?
     let animatedArtworkURL: URL?
+    let animatedArtworkFallbackURL: URL?
     let animatedArtworkRevision: Int
     let isArtworkPage: Bool
     let isPlaying: Bool
@@ -37,6 +38,7 @@ struct NowPlayingPortraitArtwork: View {
             if let animatedArtworkURL {
                 AnimatedArtworkVideo(
                     url: animatedArtworkURL,
+                    fallbackURL: animatedArtworkFallbackURL,
                     isPlaying: isPlaying,
                     reloadID: animatedArtworkRevision,
                     fitsFrame: !isFullBleed,

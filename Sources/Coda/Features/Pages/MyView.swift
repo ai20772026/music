@@ -51,31 +51,25 @@ struct MyView: View {
             let contentTop = geometry.frame(in: .global).minY
             let artworkTopInset = pageArtworkTopInset ?? max(0, contentTop)
             let artworkHeight = pageArtwork.map { geometry.size.width / $0.aspectRatio } ?? 0
-            ZStack(alignment: .top) {
-                if let pageArtwork {
-                    localPageArtworkHeader(
-                        image: pageArtwork.image,
-                        height: artworkHeight + artworkTopInset
-                    )
-                    .offset(y: -contentTop)
-                }
-                ScenePreservingScrollView {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                        if pageArtwork != nil {
-                            Color.clear
-                                .frame(height: artworkHeight)
-                                .accessibilityHidden(true)
-                        }
-                        profileCard
-                        accountCard
-                        libraryActions
-                        PlayerClearanceSpacer()
+            ScenePreservingScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                    if let pageArtwork {
+                        localPageArtworkHeader(
+                            image: pageArtwork.image,
+                            height: artworkHeight + artworkTopInset
+                        )
+                        .padding(.horizontal, -phoneLayout.contentInset)
+                        .offset(y: -artworkTopInset)
+                        .padding(.bottom, -artworkTopInset)
                     }
-                    .padding(.horizontal, phoneLayout.contentInset)
-                    .pageHeaderTopPadding(0)
+                    profileCard
+                    accountCard
+                    libraryActions
+                    PlayerClearanceSpacer()
                 }
+                .padding(.horizontal, phoneLayout.contentInset)
+                .pageHeaderTopPadding(0)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onAppear {
                 pageArtworkTopInset = max(0, geometry.frame(in: .global).minY)
                 migratePageArtworkTheme()
@@ -147,13 +141,21 @@ struct MyView: View {
                 .scaledToFill()
                 .frame(width: geometry.size.width, height: height)
                 .clipped()
-                .mask {
-                    LinearGradient(stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: 0.58),
-                        .init(color: .black.opacity(0.35), location: 0.80),
-                        .init(color: .clear, location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
+                .mask(alignment: .bottom) {
+                    VStack(spacing: 0) {
+                        Color.black
+                            .frame(height: height * 0.58)
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0),
+                                .init(color: .black.opacity(0.35), location: 0.52),
+                                .init(color: .clear, location: 1)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: height * 0.42)
+                    }
                 }
         }
         .frame(height: height)

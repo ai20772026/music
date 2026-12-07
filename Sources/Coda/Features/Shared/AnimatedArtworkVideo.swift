@@ -12,6 +12,7 @@ struct AnimatedArtworkVideo: View {
     @State private var applicationIsActive = true
 
     let url: URL
+    var fallbackURL: URL? = nil
     var isPlaying = true
     var reloadID = 0
     var fitsFrame = false
@@ -35,28 +36,35 @@ struct AnimatedArtworkVideo: View {
         .onAppear {
             let isActive = UIApplication.shared.applicationState == .active
             applicationIsActive = isActive
-            playback.configure(url: url, shouldPlay: isPlaying && !reduceMotion && isActive,
+            playback.configure(url: url, fallbackURL: fallbackURL, shouldPlay: isPlaying && !reduceMotion && isActive,
                                preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: url) { value in
-            playback.configure(url: value, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+            playback.configure(url: value, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
+                               preferredPeakBitRate: preferredPeakBitRate)
+        }
+        .onChange(of: fallbackURL) { value in
+            playback.updateFallbackURL(value)
         }
         .onChange(of: reloadID) { _ in
-            playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+            playback.restart(url: url, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
+                             preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: playback.sampledBottomColor) { color in
             if let color { onBottomColorChange?(color) }
         }
         .onChange(of: isPlaying) { _ in
             if isPlaying && shouldPlay {
-                playback.resume(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
+                playback.resume(url: url, fallbackURL: fallbackURL, shouldPlay: true,
+                                preferredPeakBitRate: preferredPeakBitRate)
             } else {
                 playback.setPlaying(false)
             }
         }
         .onChange(of: reduceMotion) { _ in
             if shouldPlay {
-                playback.resume(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
+                playback.resume(url: url, fallbackURL: fallbackURL, shouldPlay: true,
+                                preferredPeakBitRate: preferredPeakBitRate)
             } else {
                 playback.setPlaying(shouldPlay)
             }
@@ -85,9 +93,11 @@ struct AnimatedArtworkVideo: View {
         applicationIsActive = true
         let shouldPlay = isPlaying && !reduceMotion
         if restartOnForeground && !wasActive {
-            playback.restart(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+            playback.restart(url: url, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
+                             preferredPeakBitRate: preferredPeakBitRate)
         } else {
-            playback.resume(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+            playback.resume(url: url, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
+                            preferredPeakBitRate: preferredPeakBitRate)
         }
     }
 
@@ -106,6 +116,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private var currentURL: URL?
     private var endObserver: NSObjectProtocol?
     private var itemObservation: NSKeyValueObservation?
+    private var fallbackURL: URL?
     private var videoOutput: AVPlayerItemVideoOutput?
     private var colorSamplingTask: Task<Void, Never>?
     private var resumeVerificationTask: Task<Void, Never>?
@@ -114,10 +125,11 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private var sampledVideoFrameCount = 0
     private var shouldPlay = false
 
-    func configure(url: URL, shouldPlay: Bool, preferredPeakBitRate: Double) {
+    func configure(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
         if currentURL != url {
             stop()
             currentURL = url
+            self.fallbackURL = fallbackURL
             let item = AVPlayerItem(url: url)
             if preferredPeakBitRate > 0 {
                 item.preferredPeakBitRate = preferredPeakBitRate
@@ -137,6 +149,17 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                     guard let self, self.player?.currentItem === item else { return }
                     let isReady = item.status == .readyToPlay
                     self.isReady = isReady
+                    if item.status == .failed,
+                       let fallbackURL = self.fallbackURL,
+                       fallbackURL != self.currentURL {
+                        self.restart(
+                            url: fallbackURL,
+                            fallbackURL: nil,
+                            shouldPlay: self.shouldPlay,
+                            preferredPeakBitRate: preferredPeakBitRate
+                        )
+                        return
+                    }
                     guard isReady, self.shouldPlay,
                           let player = self.player else { return }
                     player.playImmediately(atRate: 1)
@@ -153,6 +176,8 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                     self.seekToStartAndPlay(player)
                 }
             }
+        } else {
+            self.fallbackURL = fallbackURL
         }
         setPlaying(shouldPlay)
     }
@@ -178,18 +203,26 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         }
     }
 
-    func resume(url: URL, shouldPlay: Bool, preferredPeakBitRate: Double) {
+    func updateFallbackURL(_ url: URL?) {
+        fallbackURL = url
+    }
+
+    func resume(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
         guard shouldPlay else {
             setPlaying(shouldPlay)
             return
         }
 
+        let activeURL = currentURL ?? url
+        let activeFallbackURL = activeURL == url ? fallbackURL : nil
         guard let player, let item = player.currentItem else {
-            restart(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
+            restart(url: activeURL, fallbackURL: activeFallbackURL, shouldPlay: true,
+                    preferredPeakBitRate: preferredPeakBitRate)
             return
         }
         guard item.status != .failed else {
-            restart(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
+            restart(url: activeURL, fallbackURL: activeFallbackURL, shouldPlay: true,
+                    preferredPeakBitRate: preferredPeakBitRate)
             return
         }
 
@@ -205,7 +238,12 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         } else {
             player.playImmediately(atRate: 1)
             if let videoOutput { startColorSampling(videoOutput) }
-            verifyResumeAdvances(url: url, player: player, preferredPeakBitRate: preferredPeakBitRate)
+            verifyResumeAdvances(
+                url: activeURL,
+                fallbackURL: activeFallbackURL,
+                player: player,
+                preferredPeakBitRate: preferredPeakBitRate
+            )
         }
     }
 
@@ -220,12 +258,18 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         return CMTimeCompare(currentTime, duration) >= 0
     }
 
-    func restart(url: URL, shouldPlay: Bool, preferredPeakBitRate: Double) {
+    func restart(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
         stop()
-        configure(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+        configure(url: url, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
+                  preferredPeakBitRate: preferredPeakBitRate)
     }
 
-    private func verifyResumeAdvances(url: URL, player: AVPlayer, preferredPeakBitRate: Double) {
+    private func verifyResumeAdvances(
+        url: URL,
+        fallbackURL: URL?,
+        player: AVPlayer,
+        preferredPeakBitRate: Double
+    ) {
         resumeVerificationTask?.cancel()
         retriedStalledResume = false
         let startingFrameCount = sampledVideoFrameCount
@@ -238,7 +282,12 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             guard self.sampledVideoFrameCount == startingFrameCount,
                   !self.retriedStalledResume else { return }
             self.retriedStalledResume = true
-            self.restart(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
+            self.restart(
+                url: url,
+                fallbackURL: fallbackURL,
+                shouldPlay: true,
+                preferredPeakBitRate: preferredPeakBitRate
+            )
         }
     }
 
@@ -324,6 +373,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             self.endObserver = nil
         }
         currentURL = nil
+        fallbackURL = nil
         shouldPlay = false
     }
 }
