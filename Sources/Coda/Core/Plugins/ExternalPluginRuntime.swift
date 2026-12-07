@@ -1535,7 +1535,7 @@ final class ExternalPluginRuntime: NSObject, URLSessionTaskDelegate, @unchecked 
         __coda_sign_in_prompt(JSON.stringify(prompt || {}));
       };
       globalThis.__coda_host.webSignIn = function() {
-        return Promise.reject(new Error("此合欢乐版本尚不支持 MyGo 内嵌网页登录"));
+        return Promise.reject(new Error("此 hhy 版本尚不支持 MyGo 内嵌网页登录"));
       };
       globalThis.setTimeout = function(callback, delay) {
         return __coda_set_timeout(callback, delay || 0);

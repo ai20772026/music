@@ -173,7 +173,27 @@ struct TrackRow: View {
         _downloadState = ObservedObject(wrappedValue: DownloadManager.shared.trackState(for: track.id))
     }
 
-    private var versions: [AggregateSearch.Hit<Track>] { trackVersions[track.id] ?? [] }
+    private var versions: [AggregateSearch.Hit<Track>] {
+        let savedSongs = track.localSourceMatches
+            ?? track.platformSong.map { [$0] }
+            ?? []
+        let savedVersions = savedSongs.compactMap { song -> AggregateSearch.Hit<Track>? in
+            guard let provider = MusicProvider(rawValue: song.source.rawValue) else { return nil }
+            let artists = track.artists.isEmpty
+                ? song.artists.components(separatedBy: " / ").map { ArtistRef(id: 0, name: $0) }
+                : track.artists
+            let album = track.album.name.isEmpty
+                ? AlbumRef(id: 0, name: song.album, picUrl: song.coverURL?.absoluteString)
+                : track.album
+            let version = Track(id: song.id, song: song, artists: artists, album: album,
+                                localID: track.localID, localSourceMatches: track.localSourceMatches)
+            return AggregateSearch.Hit(provider: provider, item: version)
+        }
+        var seen = Set<MusicProvider>()
+        return (savedVersions + (trackVersions[track.id] ?? [])).filter {
+            seen.insert($0.provider).inserted
+        }
+    }
     private var isCurrent: Bool {
         guard let playing = playback.snapshot.trackID else { return false }
         return playing == track.id || versions.contains { $0.item.id == playing }
@@ -184,7 +204,7 @@ struct TrackRow: View {
     private var isPlayable: Bool { !track.isLocalOnly && (playability == .playable || isOffline) }
     private var needsNetwork: Bool { downloadState.needsNetwork }
     private var canChangeFavorite: Bool {
-        guard !track.isLocalOnly else { return false }
+        guard track.localID == nil else { return false }
         #if os(iOS)
         if track.externalPlugin?.kind == .myGo { return true }
         if track.platformSong?.source == .bilibili {
@@ -199,7 +219,7 @@ struct TrackRow: View {
         #endif
     }
     private var canAddToCurrentProviderPlaylist: Bool {
-        guard !track.isLocalOnly else { return false }
+        guard track.localID == nil else { return false }
         #if os(iOS)
         guard track.externalPlugin == nil, track.platformSong?.source != .bilibili else { return false }
         let trackProvider = track.platformSong.flatMap { MusicProvider(rawValue: $0.source.rawValue) } ?? .netease

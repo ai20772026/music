@@ -3,11 +3,11 @@
   <img src="docs/assets/icon.png" width="128" alt="应用图标">
 </p>
 
-<h1 align="center">合欢乐</h1>
+<h1 align="center">hhy</h1>
 
 <h3 align="center">好的音乐，没有“围墙”</h3>
 
-<p align="center">合欢乐是一款面向 Mac、iPhone 与 iPad 的原生 SwiftUI 音乐客户端，聚合多个音乐平台的曲库、歌单、歌词与播放体验。</p>
+<p align="center">hhy 是一款面向 Mac、iPhone 与 iPad 的原生 SwiftUI 音乐客户端，聚合多个音乐平台的曲库、歌单、歌词与播放体验。</p>
 
 <p align="center">
   macOS 15+ · iOS / iPadOS 16+ · 开源免费
@@ -188,10 +188,10 @@ iPhone 横屏时，音乐库、歌单与专辑变成带倒影的封面流，滑�
 
 ## 站在开源的肩膀上
 
-以下开源仓库让合欢乐成为可能；方式为「参考」的仓库仅作为接口协议或视觉参考，未复制源码：
+以下开源仓库让 hhy 成为可能；方式为「参考」的仓库仅作为接口协议或视觉参考，未复制源码：
 
 
-| 仓库                                                                                                                                                                                                                                                        | 在合欢乐中的作用                        | 方式 |
+| 仓库                                                                                                                                                                                                                                                        | 在 hhy 中的作用                        | 方式 |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------ |
 | [missuo/kumone](https://github.com/missuo/kumone)                                                                                                                                                                                                           | 上游项目                                | 使用 |
 | [youshen2/MeloX](https://github.com/youshen2/MeloX)                                                                                                                                                                                                         | 逐字歌词解析、同步与滚动动效            | 使用 |
@@ -215,15 +215,15 @@ iPhone 横屏时，音乐库、歌单与专辑变成带倒影的封面流，滑�
 | [lyswhut/lx-music-mobile](https://github.com/lyswhut/lx-music-mobile)                                                                                                                                                                                       | 自定义音源脚本协议                       | 参考 |
 | [jiajia2222/Moumusic](https://github.com/jiajia2222/Moumusic)                                                                                                                                                                                               | 自定义音源导入与 JavaScriptCore 承载      | 参考 |
 
-合欢乐以 [AGPL-3.0-or-later](LICENSE) 发布；部分改编文件保留原许可证，并在文件头以 `SPDX-License-Identifier` 标明。
+hhy 以 [AGPL-3.0-or-later](LICENSE) 发布；部分改编文件保留原许可证，并在文件头以 `SPDX-License-Identifier` 标明。
 
-## 支持合欢乐
+## 支持 hhy
 
-合欢乐开源免费。如果它对你有帮助，欢迎自愿捐赠，支持后续开发。
+hhy 开源免费。如果它对你有帮助，欢迎自愿捐赠，支持后续开发。
 
 <p align="center">
-  <img src="site/assets/donate-wechat.png" width="30%" alt="合欢乐微信支付收款码">
-  <img src="site/assets/donate-alipay.png" width="30%" alt="合欢乐支付宝收款码">
+  <img src="site/assets/donate-wechat.png" width="30%" alt="hhy 微信支付收款码">
+  <img src="site/assets/donate-alipay.png" width="30%" alt="hhy 支付宝收款码">
 </p>
 <p align="center"><sub>微信扫一扫 · 支付宝扫一扫</sub></p>
 =======

@@ -99,7 +99,7 @@ swift test
 bash Scripts/deploy-mac-dev.sh debug
 ```
 
-iOS 使用 Xcode 打开 `ios/CodaIOS.xcworkspace`，选择 `CodaIOS`。iPad 的明确无线安装入口是 `Scripts/deploy-ipad-network.py`；设备构建与安装参数见 [iOS 说明](../../ios/README.md)。
+iOS 使用 Xcode 打开 `ios/CodaIOS.xcworkspace`，选择 `hhy`。iPad 的明确无线安装入口是 `Scripts/deploy-ipad-network.py`；设备构建与安装参数见 [iOS 说明](../../ios/README.md)。
 
 `Tests` 或 `ios/CodaIOSUITests` 目录存在并不代表应自动运行真机测试；执行前遵守 [AGENTS.md](../../AGENTS.md)。
 

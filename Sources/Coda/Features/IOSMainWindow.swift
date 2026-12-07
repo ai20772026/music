@@ -845,6 +845,15 @@ public struct IOSMainWindow: View {
 
     public var body: some View {
         presentationRoot
+            .background {
+                GeometryReader { geometry in
+                    appPageBackground(
+                        baseColor: Theme.LikedMusic.background(resolvedColorScheme),
+                        size: geometry.size
+                    )
+                }
+                .ignoresSafeArea(.container)
+            }
             .environment(\.nowPlayingTransitionNamespace, nowPlayingTransition)
             .modifier(OfflinePlaybackAlert(player: player, onDownloads: { openDestination(.downloaded) }, enabled: !player.showNowPlaying))
             .modifier(MeteredDownloadAlert(enabled: !player.showNowPlaying))
@@ -866,7 +875,7 @@ public struct IOSMainWindow: View {
             ))
             .preferredColorScheme(settings.appearance.colorScheme)
             .onOpenURL { url in
-                guard url.scheme?.lowercased() == "coda",
+                guard ["hhy", "coda"].contains(url.scheme?.lowercased() ?? ""),
                       url.host?.lowercased() == "now-playing" else { return }
                 player.showNowPlaying = true
             }
@@ -878,10 +887,6 @@ public struct IOSMainWindow: View {
             .environment(\.openDestination, openDestination)
             .modifier(PlaybackLifecycle())
             .modifier(ScreenAwake(enabled: settings.keepNowPlayingAwake && player.showNowPlaying))
-            .task {
-                // Prepare independently of authentication/download setup and page transitions.
-                _ = await ArtworkFlowRenderer.prepared()
-            }
             .task {
                 await DownloadManager.shared.start()
                 await account.bootstrap()
@@ -1063,12 +1068,14 @@ public struct IOSMainWindow: View {
                     paletteKey: "profile-\(pageBackgroundColorHex)",
                     variant: 0,
                     size: size,
-                    showsBaseGradient: false
+                    showsGradient: false
                 )
             }
         }
         .frame(width: size.width, height: size.height)
         .ignoresSafeArea(.container)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func nowPlayingPresentation(
@@ -1147,6 +1154,7 @@ public struct IOSMainWindow: View {
         .onChange(of: selectedTab) { tab in
             if nativeTab != tab { nativeTab = tab }
         }
+        .background(Color.clear)
     }
     #endif
 
@@ -1361,18 +1369,10 @@ public struct IOSMainWindow: View {
     ) -> some View {
         NavigationStack(path: binding(for: tab)) {
             content()
-                .backgroundPreferenceValue(AppPageBackgroundKey.self) { color in
-                    GeometryReader { geometry in
-                        if pageBackgroundEnabled && tab == selectedTab {
-                            appPageBackground(
-                                baseColor: color ?? Theme.LikedMusic.background(resolvedColorScheme),
-                                size: geometry.size
-                            )
-                        }
-                    }
-                }
                 .appDestinations()
         }
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .background(Color.clear)
         // The title bar goes too; `landscapeBackButton` stands in for its back button.
         .environment(\.phoneLandscapeChrome, isPhoneLandscape)
     }

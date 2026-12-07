@@ -55,8 +55,8 @@ struct AboutSections<LicensesRoute: Hashable>: View {
             .buttonStyle(.plain)
         } footer: {
             VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                Text("合欢乐以 GNU AGPL v3.0 开源，使用并参考了多个开源项目。")
-                Text("合欢乐是非官方的第三方客户端，与各音乐平台无关。音乐内容与数据均来自当前选择的音乐平台，版权归原权利人所有。")
+                Text("hhy 以 GNU AGPL v3.0 开源，使用并参考了多个开源项目。")
+                Text("hhy 是非官方的第三方客户端，与各音乐平台无关。音乐内容与数据均来自当前选择的音乐平台，版权归原权利人所有。")
             }
         }
     }
@@ -187,7 +187,7 @@ struct OpenSourceLicensesView: View {
         Form {
             Group {
                 Section {
-                    documentRow(.license, title: "合欢乐", license: "GNU AGPL v3.0")
+                    documentRow(.license, title: "hhy", license: "GNU AGPL v3.0")
                     documentRow(.copying, title: "GNU GPL v3.0", license: "LGPL 引用的通用条款")
                     documentRow(.thirdPartyNotices, title: "第三方声明", license: "完整的引用说明与修改记录")
                 } header: {

@@ -1,19 +1,19 @@
-# Coda iOS / iPadOS
+# hhy iOS / iPadOS
 
-支持 iOS/iPadOS 16+；使用 Xcode 打开 `CodaIOS.xcworkspace`，选择 `CodaIOS` Scheme。应用 target 和 `.app` 产品名为 `hhy`；CI 无签名构建产物为 `合欢乐-<版本>-<构建号>.ipa`。
+支持 iOS/iPadOS 16+；使用 Xcode 打开 `CodaIOS.xcworkspace`，选择 `hhy` Scheme。应用 target 和 `.app` 产品名为 `hhy`；旧 `CodaIOS` Scheme 保留兼容；CI 无签名构建产物为 `合欢乐-<版本>-<构建号>.ipa`。
 
 iPhone 和 iPad 共用 `Sources/iOS&iPadOS/CodaIOSApp.swift` 作为 App 入口，同目录的 `Config/` 存放两端的构建设置、权限和 `Info.plist`。应用直接依赖根 Swift 包提供的 `CodaCore`，主要功能位于 `Sources/Coda`，移动端资源位于 `ios/CodaIOS/Assets.xcassets`。正在播放时会显示 ActivityKit Live Activity；点按锁屏活动或灵动岛活动区域可打开应用内播放页。跨平台产品身份由根目录的 `Config/AppIdentity.xcconfig` 定义。`project.yml` 定义 XcodeGen 工程，生成的工程也纳入版本管理。修改工程定义后运行 `make project`。
 
-CarPlay 单元测试源码位于根目录的 `Tests/CodaIOSCoreTests`，使用 `CodaIOSCoreTests` Scheme。界面测试源码位于 `CodaIOSUITests`，使用 `CodaIOS` Scheme。两个模拟器测试入口分别是 `make ios-test` 和 `make ios-uitest`，可以通过 `IOS_DESTINATION` 指定目标。
+CarPlay 单元测试源码位于根目录的 `Tests/CodaIOSCoreTests`，使用 `CodaIOSCoreTests` Scheme。界面测试源码位于 `CodaIOSUITests`，使用 `hhy` Scheme。两个模拟器测试入口分别是 `make ios-test` 和 `make ios-uitest`，可以通过 `IOS_DESTINATION` 指定目标。
 
-正式版标识为 `com.hhlz.hhy`。开发安装通过构建参数覆盖为 `wow.caicai.coda.dev`，显示 Coda Dev，不修改项目默认团队配置。
+正式版标识为 `com.hhlz.hhy`。开发安装通过构建参数覆盖为 `wow.caicai.coda.dev`，显示 hhy Dev，不修改项目默认团队配置。
 
 ```sh
-xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS -configuration Debug \
+xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme hhy -configuration Debug \
   -destination 'generic/platform=iOS' -derivedDataPath /tmp/coda-device-build \
   -allowProvisioningUpdates DEVELOPMENT_TEAM="$CODA_DEVELOPMENT_TEAM" \
   PRODUCT_BUNDLE_IDENTIFIER=wow.caicai.coda.dev \
-  INFOPLIST_KEY_CFBundleDisplayName='Coda Dev' build
+  INFOPLIST_KEY_CFBundleDisplayName='hhy Dev' build
 ```
 
 命令在仓库根目录执行。签名团队需匹配有效证书和设备描述文件；安装说明与设备约定见 [AGENTS.md](../AGENTS.md)。iPad 必须显式选择 Network 连接，无线不可用时停止该设备部署并报告。安装后不启动 App、测试 Runner 或辅助功能检查；不卸载 Kumone。

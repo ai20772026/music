@@ -113,6 +113,8 @@ actor DetailArtworkProvider {
 struct DetailArtworkBackground: ViewModifier {
     let artworkURL: String?
     var enabled = true
+    @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
+    @AppStorage(Theme.pageBackgroundColorHexKey) private var pageBackgroundColorHex = "EC4949"
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var assets: DetailArtworkAssets?
@@ -123,15 +125,26 @@ struct DetailArtworkBackground: ViewModifier {
         assets ?? .fallback(dark: systemScheme == .dark)
     }
 
+    private var pageBackgroundColor: Color {
+        Theme.color(fromHex: pageBackgroundColorHex) ?? Theme.accent
+    }
+
+    private var pageBackgroundPreference: Color? {
+        if pageBackgroundEnabled { return pageBackgroundColor }
+        return usesArtworkBackground ? palette.background : nil
+    }
+
     var phoneLayout = PhonePageLayout()
     private var usesArtworkBackground: Bool {
-        enabled && phoneLayout.isEnabled
+        enabled && phoneLayout.isEnabled && !pageBackgroundEnabled
     }
 
     func body(content: Content) -> some View {
         content
             .background {
-                if usesArtworkBackground {
+                if pageBackgroundEnabled {
+                    Color.clear
+                } else if usesArtworkBackground {
                     GeometryReader { geometry in
                         ZStack {
                             // Keep the base opaque while complete background layers dissolve.
@@ -154,7 +167,7 @@ struct DetailArtworkBackground: ViewModifier {
                 }
             }
             .preference(key: AppPageBackgroundKey.self,
-                        value: usesArtworkBackground ? palette.background : nil)
+                        value: pageBackgroundPreference)
             .environment(\.colorScheme, usesArtworkBackground ? (foregroundScheme ?? systemScheme) : systemScheme)
             #if os(iOS)
             .toolbarColorScheme(usesArtworkBackground ? (foregroundScheme ?? systemScheme) : systemScheme, for: .navigationBar, .tabBar)

@@ -63,7 +63,7 @@ private struct DockedPlayerBar: View {
                         .frame(height: 18)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(player.currentTrack?.artistNames ?? "合欢乐")
+                    Text(player.currentTrack?.artistNames ?? "hhy")
                         .font(Theme.Typography.secondary)
                         .frame(height: 16)
                         .foregroundStyle(.secondary)

@@ -91,7 +91,7 @@ struct MyView: View {
         }
         .filePickerHost(lxmcFilePicker)
         .fileExporter(isPresented: $isExporting, document: exportDocument, contentType: .plainText,
-                      defaultFilename: "合欢乐-本地收藏") { result in
+                      defaultFilename: "hhy-本地收藏") { result in
             switch result {
             case .success:
                 ToastCenter.shared.show("本地收藏已导出")
@@ -289,8 +289,8 @@ struct MyView: View {
 
         do {
             let contents = try LXMCPlaylistArchive.decodeContents(fileAt: url)
-            ToastCenter.shared.show("正在导入 \(contents.tracks.count) 首歌曲到本地收藏")
-            let summary = try LXMCPlaylistImporter.addToLocalFavorites(
+            ToastCenter.shared.show("正在匹配音源并导入 \(contents.tracks.count) 首歌曲")
+            let summary = try await LXMCPlaylistImporter.addToLocalFavorites(
                 contents.tracks,
                 store: localTracks
             ) { completed, total in
@@ -299,8 +299,11 @@ struct MyView: View {
                 }
             }
             ToastCenter.shared.show(
-                "导入完成：\(summary.imported) 首已加入本地收藏，\(summary.localOnly) 首未匹配音源但已保留信息，\(summary.skippedIncomplete) 首信息不完整已跳过"
+                "导入完成：\(summary.imported - summary.localOnly) 首已匹配音源，\(summary.localOnly) 首未匹配但已保留信息，\(summary.skippedIncomplete) 首信息不完整已跳过"
             )
+            if !summary.failedProviders.isEmpty {
+                ToastCenter.shared.show("部分音源搜索失败：\(summary.failedProviders.map(\.name).joined(separator: "、"))")
+            }
         } catch {
             ToastCenter.shared.show("导入失败：\(error.localizedDescription)")
         }

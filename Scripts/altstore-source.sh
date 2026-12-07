@@ -82,16 +82,16 @@ NOTES_JSON="$(
 
 cat <<JSON
 {
-  "name": "合欢乐",
+  "name": "hhy",
   "subtitle": "多平台原生音乐客户端 · Native music client",
-  "description": "合欢乐是一款独立维护的原生音乐客户端，支持网易云音乐、QQ 音乐、酷狗音乐、汽水音乐与波点音乐，各平台能力不同。iOS IPA 未签名，需通过适用的侧载签名工具安装。\n\nHe Huan Le (合欢乐) is an independently maintained native music client for NetEase Cloud Music, QQ Music, KuGou, Qishui and Bodian. Service capabilities vary. The iOS IPA requires signing before installation.",
+  "description": "hhy 是一款独立维护的原生音乐客户端，支持网易云音乐、QQ 音乐、酷狗音乐、汽水音乐与波点音乐，各平台能力不同。iOS IPA 未签名，需通过适用的侧载签名工具安装。\n\nhhy is an independently maintained native music client for NetEase Cloud Music, QQ Music, KuGou, Qishui and Bodian. Service capabilities vary. The iOS IPA requires signing before installation.",
   "iconURL": "$ICON_URL",
   "website": "https://github.com/$REPO",
   "tintColor": "$TINT",
   "featuredApps": ["$BUNDLE_ID"],
   "apps": [
     {
-      "name": "合欢乐",
+      "name": "hhy",
       "bundleIdentifier": "$BUNDLE_ID",
       "developerName": "$DEVELOPER_NAME",
       "subtitle": "多平台原生音乐客户端 · Native music client",

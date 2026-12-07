@@ -60,6 +60,7 @@ struct LocalFavoritesView: View {
                           columns: trackLayout.columns,
                           context: .recents,
                           layout: layout)
+                .environment(\.trackSourceControlsEnabled, true)
         } footer: {
             PlayerClearanceSpacer()
         }

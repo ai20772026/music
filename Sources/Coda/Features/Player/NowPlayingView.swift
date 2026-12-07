@@ -1,3 +1,4 @@
+import CoreGraphics
 import SwiftUI
 
 #if os(iOS)
@@ -5,6 +6,8 @@ import SwiftUI
 // Motion adapted from youshen2/MeloX at 09713edb847a0f0a3515a34f779cc630d4fe5985:
 // NowPlayingMotionSpec.swift and the shared overlay in NowPlayingView.swift.
 // See ThirdPartyNotices/MeloX.md for iOS 16 and renderer adaptations.
+// The iOS portrait player chrome also adapts BitChord's NowPlayingScreen.kt layout;
+// see ThirdPartyNotices/BitChord.md.
 private enum PortraitPageMotion {
     static func artwork(reduced: Bool) -> Animation? {
         guard !reduced else { return nil }
@@ -51,6 +54,8 @@ struct NowPlayingView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reducePlayerMotion
     @ScaledMetric(relativeTo: .title3) private var iPadMetadataHeight: CGFloat = 56
+    @State private var portraitArtworkVideoFrameImage: CGImage?
+    @State private var portraitArtworkFrameRevision = 0
     #if os(iOS)
     @AppStorage(Theme.nowPlayingArtworkBottomFadeEnabledKey) private var artworkBottomFadeEnabled = true
     @AppStorage(Theme.nowPlayingArtworkBottomFadeIntensityKey) private var artworkBottomFadeIntensity = 0.22
@@ -97,7 +102,12 @@ struct NowPlayingView: View {
                 NowPlayingTouchShield()
                     .ignoresSafeArea()
                 #endif
-                backdrop
+                #if os(iOS)
+                backdrop(seamY: usesPortraitLayout(size: geo.size)
+                    ? geo.safeAreaInsets.top + portraitArtworkPageFrame.maxY : 0)
+                #else
+                backdrop(seamY: 0)
+                #endif
 
                 #if os(iOS)
                 if usesPortraitLayout(size: geo.size) {
@@ -168,6 +178,15 @@ struct NowPlayingView: View {
         }
         #endif
         #if os(iOS)
+        .onChange(of: currentArtworkURL) { _ in
+            portraitArtworkVideoFrameImage = nil
+            portraitArtworkFrameRevision += 1
+        }
+        .onChange(of: portraitAnimatedArtworkURL) { _ in
+            portraitArtworkVideoFrameImage = nil
+            portraitArtworkFrameRevision += 1
+            portraitArtworkBottomColor = nil
+        }
         .task(id: currentArtworkURL) {
             await loadArtwork()
         }
@@ -177,6 +196,8 @@ struct NowPlayingView: View {
         #endif
         .onChange(of: player.currentTrack?.id) { _ in
             portraitArtworkBottomColor = nil
+            portraitArtworkVideoFrameImage = nil
+            portraitArtworkFrameRevision += 1
             if playlistTrack != nil { playlistTrack = player.currentTrack }
             iPadComments = iPadPanel == .comments
                 ? player.currentTrack.map { SongCommentsStore(trackID: $0.id) } : nil
@@ -237,20 +258,16 @@ struct NowPlayingView: View {
         #endif
     }
 
-    private var backdrop: some View {
+    private func backdrop(seamY: CGFloat) -> some View {
         Group {
             if settings.nowPlayingArtworkBackdropEnabled {
-                #if os(iOS)
-                NowPlayingBitChordBackdrop(
+                NowPlayingArtworkMeshBackdrop(
                     artwork: artworkImage,
-                    colors: colors,
-                    playing: player.isPlaying,
-                    animatedArtworkColor: portraitArtworkBottomColor
+                    artworkKey: player.currentTrack?.album.picUrl,
+                    videoFrame: portraitArtworkVideoFrameImage,
+                    frameRevision: portraitArtworkFrameRevision,
+                    seamY: seamY
                 )
-                #else
-                NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
-                                          colors: colors, playing: player.isPlaying)
-                #endif
             } else {
                 LinearGradient(
                     colors: [colors.primary.opacity(0.58), colors.secondary.opacity(0.72), .black],
@@ -319,7 +336,8 @@ struct NowPlayingView: View {
     }
 
     private func playbackControls(width: CGFloat, animated: Bool = false,
-                                  metrics: ControlMetrics? = nil) -> some View {
+                                  metrics: ControlMetrics? = nil,
+                                  includesSideActions: Bool = true) -> some View {
         let metrics = metrics ?? ControlMetrics(width: width)
         return VStack(spacing: 0) {
             controlLayer(animated: animated, offset: 180, showDelay: 0.025, hideDelay: 0.075) {
@@ -328,7 +346,8 @@ struct NowPlayingView: View {
             }
             Color.clear.frame(height: metrics.progressGap)
             controlLayer(animated: animated, offset: 165, showDelay: 0.05, hideDelay: 0.05) {
-                nowPlayingTransportControls(width: width, height: metrics.transportHeight)
+                nowPlayingTransportControls(width: width, height: metrics.transportHeight,
+                                            includesSideActions: includesSideActions)
             }
         }
         .frame(width: width)
@@ -529,13 +548,17 @@ struct NowPlayingView: View {
             // One controls tree remains in place for both content presentations.
             Group {
                 if showsFullControls {
-                    portraitPlaybackControls(width: width)
+                    VStack(spacing: Theme.Spacing.tight) {
+                        portraitPlaybackControls(width: width)
+                        portraitUtilityBar()
+                    }
                 } else {
                     portraitUtilityBar()
                         .frame(width: portraitControlsWidth(availableWidth: width),
                                height: ControlMetrics(width: portraitControlsWidth(availableWidth: width)).utilityHeight)
                 }
             }
+            .frame(width: portraitControlsWidth(availableWidth: width))
             .background {
                 GeometryReader { controls in
                     Color.clear.preference(key: PortraitControlsHeightKey.self, value: controls.size.height)
@@ -640,7 +663,7 @@ struct NowPlayingView: View {
         GeometryReader { available in
             let controlsWidth = portraitControlsWidth(availableWidth: width)
             let metrics = ControlMetrics(width: controlsWidth)
-            let controlsHeight = metrics.totalHeight
+            let controlsHeight = metrics.totalHeight + 52
             let coverSize = max(0, min(width,
                 available.size.height - controlsHeight - iPadMetadataHeight - 32))
             VStack(spacing: 0) {
@@ -726,8 +749,11 @@ struct NowPlayingView: View {
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying,
                 isFullBleed: isFullBleed,
-                showsStillImage: !usesAnimatedArtwork,
-                onBottomColorChange: { color in portraitArtworkBottomColor = color }
+                onBottomColorChange: { color in portraitArtworkBottomColor = color },
+                onFrameCapture: { frame in
+                    portraitArtworkVideoFrameImage = frame
+                    portraitArtworkFrameRevision += 1
+                }
             )
                 .frame(width: displayedFrame.width, height: displayedFrame.height)
                 .position(x: displayedFrame.midX, y: displayedFrame.midY)
@@ -885,7 +911,8 @@ struct NowPlayingView: View {
     private func portraitPlaybackControls(width: CGFloat,
                                           metrics: ControlMetrics? = nil) -> some View {
         let controlsWidth = portraitControlsWidth(availableWidth: width)
-        return playbackControls(width: controlsWidth, animated: true, metrics: metrics)
+        return playbackControls(width: controlsWidth, animated: true, metrics: metrics,
+                                includesSideActions: false)
         .background {
             Color.clear.contentShape(Rectangle()).onTapGesture {}
         }
@@ -961,12 +988,33 @@ struct NowPlayingView: View {
     }
 
     private func portraitUtilityBar() -> some View {
-        HStack {
-            playbackPanelButtons()
+        HStack(spacing: Theme.Spacing.small) {
+            iPadPanelButton("quote.bubble", label: "歌词",
+                            selected: iPadPanel == .lyrics && playlistTrack == nil && showsSingleColumnLyrics) {
+                toggleSingleColumnLyrics()
+            }
+            .accessibilityIdentifier("nowPlayingLyricsToggle")
+
             Spacer(minLength: Theme.Spacing.small)
+
+            Group {
+                if iPadPanel == .queue && playlistTrack == nil {
+                    playbackModeControl
+                } else {
+                    CurrentPlaybackDeviceButton(showsName: false)
+                }
+            }
+            .frame(width: 52, height: 44)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay {
+                Capsule().stroke(.white.opacity(0.12), lineWidth: 1)
+            }
+
+            Spacer(minLength: Theme.Spacing.small)
+
             queuePanelButton
         }
-        .frame(height: 44)
+        .frame(height: 48)
     }
 
     private func toggleSingleColumnLyrics() {
@@ -1182,7 +1230,11 @@ struct NowPlayingView: View {
             // Playlist, comments and queue panels keep only the bottom bar, as in portrait.
             Group {
                 if showsFullControls {
-                    portraitPlaybackControls(width: controlsWidth, metrics: metrics)
+                    VStack(spacing: Theme.Spacing.tight) {
+                        portraitPlaybackControls(width: controlsWidth, metrics: metrics)
+                        portraitUtilityBar()
+                            .frame(width: portraitControlsWidth(availableWidth: controlsWidth))
+                    }
                 } else {
                     portraitUtilityBar()
                         .frame(width: portraitControlsWidth(availableWidth: controlsWidth),
@@ -1269,14 +1321,17 @@ struct NowPlayingView: View {
     }
 
     private func nowPlayingTransportControls(width: CGFloat, height: CGFloat = 82,
-                                             maxGlyphScale: CGFloat = 1) -> some View {
-        let sideWidth = min(44, width / 5)
+                                             maxGlyphScale: CGFloat = 1,
+                                             includesSideActions: Bool = true) -> some View {
+        let sideWidth = includesSideActions ? min(44, width / 5) : 0
         let seekWidth = max(0, (width - 2 * sideWidth) / 4)
         let playWidth = max(0, width - 2 * sideWidth - 2 * seekWidth)
         let glyphScale = min(maxGlyphScale, width / 280)
         return HStack(spacing: 0) {
-            playbackModeControl
-                .frame(width: sideWidth, height: height)
+            if includesSideActions {
+                playbackModeControl
+                    .frame(width: sideWidth, height: height)
+            }
             PlayerTransportButton(icon: "backward.fill", label: "上一首", size: 28 * glyphScale,
                                   width: seekWidth, height: height,
                                   disabled: player.isFMMode, action: player.previous)
@@ -1288,21 +1343,15 @@ struct NowPlayingView: View {
             PlayerTransportButton(icon: "forward.fill", label: "下一首", size: 28 * glyphScale,
                                   width: seekWidth, height: height, action: player.next)
                 .accessibilityIdentifier("nowPlayingNextButton")
-            PlayerTransportButton(icon: "list.bullet", label: "待播放", size: 17,
-                                  width: sideWidth, height: height,
-                                  active: iPadPanel == .queue && playlistTrack == nil,
-                                  disabled: player.isFMMode, action: toggleQueuePanel)
-                .accessibilityIdentifier("nowPlayingQueueButton")
+            if includesSideActions {
+                PlayerTransportButton(icon: "list.bullet", label: "待播放", size: 17,
+                                      width: sideWidth, height: height,
+                                      active: iPadPanel == .queue && playlistTrack == nil,
+                                      disabled: player.isFMMode, action: toggleQueuePanel)
+                    .accessibilityIdentifier("nowPlayingQueueButton")
+            }
         }
         .frame(width: width, height: height)
-    }
-
-    private func playbackPanelButtons() -> some View {
-        HStack(spacing: Theme.Spacing.tight) {
-            playbackModeControl
-                .frame(width: 44, height: 44)
-        }
-        .frame(height: 44)
     }
 
     private var queuePanelButton: some View {
@@ -1575,7 +1624,11 @@ struct NowPlayingView: View {
                     fallbackURL: artworkStore.animatedArtworkTallURL,
                     isPlaying: player.isPlaying,
                     reloadID: artworkStore.animatedArtworkRevision,
-                    fitsFrame: true
+                    fitsFrame: true,
+                    onFrameCapture: { frame in
+                        portraitArtworkVideoFrameImage = frame
+                        portraitArtworkFrameRevision += 1
+                    }
                 )
             }
             #endif

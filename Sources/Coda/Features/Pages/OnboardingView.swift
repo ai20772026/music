@@ -80,7 +80,7 @@ struct OnboardingView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                     .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
                     .accessibilityHidden(true)
-                Text("欢迎使用合欢乐")
+                Text("欢迎使用 hhy")
                     .font(.system(size: 26, weight: .bold))
                     .padding(.top, 14)
                 Text("登录音乐平台账号，同步歌单、每日推荐和会员音质。之后可在设置中添加更多账号并随时切换。")

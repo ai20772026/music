@@ -93,6 +93,18 @@ targets:
     dependencies:
       - target: hhy
 schemes:
+  hhy:
+    build:
+      targets:
+        hhy: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - CodaIOSUITests
+    archive:
+      config: Release
   CodaIOS:
     build:
       targets:

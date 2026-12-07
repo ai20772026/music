@@ -1,4 +1,4 @@
-# Coda — developer entry points.
+# hhy — developer entry points.
 #
 # `make configure` selects which capabilities the iOS build ships with. CarPlay is
 # opt-in because its entitlement needs per-app approval from Apple, so the default
@@ -12,7 +12,7 @@
 .PHONY: help configure configure-carplay project build test app ios-test ios-uitest clean
 
 help: ## Show this help
-	@echo "Coda make targets:"
+	@echo "hhy make targets:"
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
 		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
@@ -45,7 +45,7 @@ ios-test: ## Run the iOS unit tests on a simulator (override with IOS_DESTINATIO
 ios-uitest: ## Run the iOS UI tests on a simulator
 	@xcodebuild test \
 		-workspace ios/CodaIOS.xcworkspace \
-		-scheme CodaIOS \
+		-scheme hhy \
 		-destination '$(IOS_DESTINATION)'
 
 clean: ## Remove build artifacts and generated CarPlay overlays

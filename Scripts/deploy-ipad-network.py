@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install Coda Dev over an explicitly selected Network transport; never launch it.
+"""Install hhy Dev over an explicitly selected Network transport; never launch it.
 
 Requires the locally installed pymobiledevice3 package. No USB fallback or pairing changes.
 """
@@ -22,7 +22,7 @@ async def deploy(app: Path, udid: str) -> None:
     # Real devices use .dev2: the free team can no longer register .dev (expired App ID).
     expected = identity + '.dev2'
     if info.get('CFBundleIdentifier') != expected:
-        raise RuntimeError('Expected a signed Coda Dev app bundle')
+        raise RuntimeError('Expected a signed hhy Dev app bundle')
     device = await usbmux.select_device(udid, connection_type='Network')
     if device is None:
         raise RuntimeError('iPad Network connection unavailable; USB fallback is disabled')

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import SwiftUI
 
 #if os(iOS)
@@ -123,10 +124,11 @@ struct IOSNowPlayingPresentation<Content: View>: View {
 
     private var indicator: some View {
         Capsule()
-            .fill(.clear)
+            .fill(.white.opacity(0.68))
             .frame(width: UIDevice.current.userInterfaceIdiom == .pad ? 44 : NowPlayingPresentationMetrics.indicatorWidth,
                    height: NowPlayingPresentationMetrics.indicatorHeight)
             .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 1 : NowPlayingPresentationMetrics.indicatorTopSpacing)
+            .shadow(color: .black.opacity(0.28), radius: 2, y: 1)
             .accessibilityIdentifier("nowPlayingDismissIndicator")
     }
 

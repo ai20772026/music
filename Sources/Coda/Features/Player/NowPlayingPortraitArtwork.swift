@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from youshen2/MeloX NowPlayingPortraitArtwork.swift at
 // 09713edb847a0f0a3515a34f779cc630d4fe5985. See ThirdPartyNotices/MeloX.md.
+// The optional motion-cover frame handoff feeds BitChord's artwork mesh backdrop.
+import CoreGraphics
 import SwiftUI
 
 #if os(iOS)
@@ -15,8 +17,8 @@ struct NowPlayingPortraitArtwork: View {
     let isArtworkPage: Bool
     let isPlaying: Bool
     var isFullBleed = false
-    var showsStillImage = true
     var onBottomColorChange: ((Color) -> Void)?
+    var onFrameCapture: ((CGImage) -> Void)?
 
     @State private var bounceScale: CGFloat = 1
 
@@ -24,13 +26,13 @@ struct NowPlayingPortraitArtwork: View {
         ZStack {
             Rectangle().fill(.white.opacity(0.06))
                 .overlay {
-                    if image == nil, animatedArtworkURL == nil, showsStillImage {
+                    if image == nil {
                         Image(systemName: "music.note")
                             .font(.system(size: 48, weight: .light))
                             .foregroundStyle(.white.opacity(0.3))
                     }
                 }
-            if showsStillImage, let image {
+            if let image {
                 Image(platformImage: image)
                     .resizable()
                     .aspectRatio(contentMode: isFullBleed ? .fill : .fit)
@@ -43,7 +45,8 @@ struct NowPlayingPortraitArtwork: View {
                     reloadID: animatedArtworkRevision,
                     fitsFrame: !isFullBleed,
                     restartOnForeground: true,
-                    onBottomColorChange: onBottomColorChange
+                    onBottomColorChange: onBottomColorChange,
+                    onFrameCapture: onFrameCapture
                 )
             }
         }
