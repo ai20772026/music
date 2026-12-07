@@ -48,8 +48,8 @@ struct AnimatedArtworkVideo: View {
             if let color { onBottomColorChange?(color) }
         }
         .onChange(of: isPlaying) { _ in
-            if isPlaying {
-                playback.resume(url: url, shouldPlay: shouldPlay, preferredPeakBitRate: preferredPeakBitRate)
+            if isPlaying && shouldPlay {
+                playback.restart(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
             } else {
                 playback.setPlaying(false)
             }

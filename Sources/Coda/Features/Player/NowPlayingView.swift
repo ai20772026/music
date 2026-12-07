@@ -716,17 +716,77 @@ struct NowPlayingView: View {
             ? portraitArtworkVideoFrame
             : portraitArtworkPageFrame
         let topPadding: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
-        let gradientStart = min(size.height, max(0, topPadding + artworkFrame.maxY))
+        let bottomBleed = min(iPadMetadataHeight, 48)
+        let topBleed = topPadding + safeAreaInsets.top
+        let fullBleedHeight = artworkFrame.height + topBleed + bottomBleed
+        let maskedArtworkBottom = topPadding + artworkFrame.maxY + bottomBleed
+        let gradientStart = min(size.height, max(0, maskedArtworkBottom - fullBleedHeight * 0.2))
         let gradientHeight = max(0, size.height + safeAreaInsets.bottom - gradientStart)
         let edgeColor = portraitArtworkBottomColor ?? colors.secondary
+        let dispersionHeight = min(190, max(48, gradientHeight * 0.32))
 
-        return LinearGradient(stops: [
-            .init(color: edgeColor.opacity(0.34), location: 0),
-            .init(color: edgeColor.opacity(0.24), location: 0.28),
-            .init(color: edgeColor.opacity(0.14), location: 0.68),
-            .init(color: edgeColor.opacity(0.04), location: 1)
-        ], startPoint: .top, endPoint: .bottom)
+        return ZStack(alignment: .top) {
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: edgeColor.opacity(0.14), location: 0.16),
+                .init(color: edgeColor.opacity(0.30), location: 0.38),
+                .init(color: edgeColor.opacity(0.18), location: 0.72),
+                .init(color: .clear, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+
+            LinearGradient(
+                colors: [.cyan.opacity(0.16), .clear, .magenta.opacity(0.18)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: dispersionHeight)
+            .blur(radius: 18)
+            .offset(x: -3, y: dispersionHeight * 0.08)
+            .blendMode(.screen)
+            .mask(alignment: .top) {
+                LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black.opacity(0.55), location: 0.42),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+
+            LinearGradient(
+                colors: [.orange.opacity(0.12), .clear, .blue.opacity(0.15)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: dispersionHeight)
+            .blur(radius: 24)
+            .offset(x: 3, y: dispersionHeight * 0.18)
+            .blendMode(.screen)
+            .mask(alignment: .top) {
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.7), location: 0),
+                    .init(color: .black.opacity(0.4), location: 0.38),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+
+            LinearGradient(
+                colors: [.white.opacity(0.12), .clear, .white.opacity(0.04)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: max(3, dispersionHeight * 0.045))
+            .blur(radius: 12)
+            .offset(y: dispersionHeight * 0.12)
+            .blendMode(.screen)
+        }
         .frame(height: gradientHeight)
+        .mask {
+            LinearGradient(stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black, location: 0.56),
+                .init(color: .black.opacity(0.48), location: 0.82),
+                .init(color: .clear, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+        }
         .frame(maxHeight: .infinity, alignment: .bottom)
         .offset(y: safeAreaInsets.bottom)
         .animation(.easeInOut(duration: 0.8), value: portraitArtworkBottomColor)

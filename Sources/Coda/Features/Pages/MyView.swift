@@ -21,7 +21,6 @@ struct MyView: View {
     @ObservedObject private var localTracks = LocalFavoritesStore.shared
     @ObservedObject private var localAlbums = LocalAlbumFavoritesStore.shared
     @EnvironmentObject private var account: AccountStore
-    @Environment(\.colorScheme) private var colorScheme
     #if os(iOS)
     @ObservedObject private var bilibiliAccount = BilibiliAccountPresentation.shared
     #endif
@@ -47,15 +46,34 @@ struct MyView: View {
 
     var body: some View {
         let pageArtwork = isLocalPageArtworkEnabled ? localPageArtwork : nil
-        ScenePreservingScrollView {
-            VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                profileArtworkAndCard(pageArtwork: pageArtwork)
-                accountCard
-                libraryActions
-                PlayerClearanceSpacer()
+        GeometryReader { geometry in
+            let contentTop = max(0, geometry.frame(in: .global).minY)
+            let artworkHeight = pageArtwork.map { geometry.size.width / $0.aspectRatio } ?? 0
+            ScenePreservingScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                    if pageArtwork != nil {
+                        Color.clear
+                            .frame(height: artworkHeight)
+                            .accessibilityHidden(true)
+                    }
+                    profileCard
+                    accountCard
+                    libraryActions
+                    PlayerClearanceSpacer()
+                }
+                .padding(.horizontal, phoneLayout.contentInset)
+                .pageHeaderTopPadding(0)
             }
-            .padding(.horizontal, phoneLayout.contentInset)
-            .pageHeaderTopPadding(0)
+            .background(alignment: .top) {
+                if let pageArtwork {
+                    localPageArtworkHeader(
+                        image: pageArtwork.image,
+                        height: artworkHeight + contentTop
+                    )
+                    .offset(y: -contentTop)
+                }
+            }
+            .onAppear(perform: migratePageArtworkTheme)
         }
         .sheet(isPresented: $showsProfileEditor) {
             LocalProfileEditor(
@@ -84,50 +102,6 @@ struct MyView: View {
         #endif
     }
 
-    @ViewBuilder
-    private func profileArtworkAndCard(
-        pageArtwork: (image: Image, aspectRatio: CGFloat)?
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let pageArtwork {
-                Color.clear
-                    .aspectRatio(pageArtwork.aspectRatio, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityHidden(true)
-            }
-            profileCard
-        }
-        .background {
-            if let pageArtwork {
-                GeometryReader { geometry in
-                    let heroHeight = geometry.size.width / pageArtwork.aspectRatio
-                    let fadeHeight = min(180, max(64, heroHeight * 0.28))
-                    pageArtwork.image
-                        .resizable()
-                        .scaledToFill()
-                        .frame(
-                            width: geometry.size.width + phoneLayout.contentInset * 2,
-                            height: geometry.size.height,
-                            alignment: .top
-                        )
-                        .clipped()
-                        .overlay(alignment: .top) {
-                            LinearGradient(
-                                colors: [.clear, Theme.LikedMusic.surface(colorScheme)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .frame(height: fadeHeight)
-                            .offset(y: max(0, heroHeight - fadeHeight))
-                        }
-                        .offset(x: -phoneLayout.contentInset)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-        }
-    }
-
     private var profileCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.small) {
             Button { showsProfileEditor = true } label: {
@@ -154,12 +128,44 @@ struct MyView: View {
 
         }
         .padding(Theme.Spacing.component)
-        .background(
-            isLocalPageArtworkEnabled && !localPageArtworkData.isEmpty
-                ? AnyShapeStyle(Theme.LikedMusic.surface(colorScheme))
-                : AnyShapeStyle(.thinMaterial),
-            in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
-        )
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
+    }
+
+    private func localPageArtworkHeader(image: Image, height: CGFloat) -> some View {
+        GeometryReader { geometry in
+            image
+                .resizable()
+                .scaledToFill()
+                .frame(width: geometry.size.width, height: height)
+                .clipped()
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.58),
+                        .init(color: .black.opacity(0.35), location: 0.80),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+        }
+        .frame(height: height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @MainActor
+    private func migratePageArtworkTheme() {
+        guard !localPageArtworkData.isEmpty,
+              UserDefaults.standard.persistentDomain(
+                forName: Bundle.main.bundleIdentifier ?? ""
+              )?[Theme.pageBackgroundEnabledKey] == nil else { return }
+        if let image = PlatformImage(data: localPageArtworkData) {
+            let accentHex = localPageArtworkAccentHex.isEmpty
+                ? ArtworkPalette.extract(from: image, cacheKey: "local-profile-page-migration").accentHex
+                : localPageArtworkAccentHex
+            localPageArtworkAccentHex = accentHex
+            pageBackgroundColorHex = accentHex
+        }
+        pageBackgroundEnabled = true
     }
 
     private var localPageArtwork: (image: Image, aspectRatio: CGFloat)? {
@@ -509,6 +515,7 @@ private struct LocalProfileEditor: View {
             pageArtworkAccentHex = palette.accentHex
             pageBackgroundColorHex = palette.accentHex
             pageArtworkEnabled = true
+            pageBackgroundEnabled = true
             selectedPageArtwork = nil
         } catch {
             ToastCenter.shared.show("导入页面照片失败：\(error.localizedDescription)")
