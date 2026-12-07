@@ -61,6 +61,7 @@ struct NowPlayingView: View {
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitArtworkVideoFrame: CGRect = .zero
+    @State private var portraitArtworkBottomColor: Color?
     @State private var portraitArtworkTransitionReady = false
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
@@ -164,6 +165,7 @@ struct NowPlayingView: View {
         }
         #endif
         .onChange(of: player.currentTrack?.id) { _ in
+            portraitArtworkBottomColor = nil
             if playlistTrack != nil { playlistTrack = player.currentTrack }
             iPadComments = iPadPanel == .comments
                 ? player.currentTrack.map { SongCommentsStore(trackID: $0.id) } : nil
@@ -691,7 +693,8 @@ struct NowPlayingView: View {
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying,
                 isFullBleed: expanded,
-                showsStillImage: !waitingForAnimatedArtwork && (sharedAnimatedArtworkURL == nil || reducePlayerMotion)
+                showsStillImage: !waitingForAnimatedArtwork && (sharedAnimatedArtworkURL == nil || reducePlayerMotion),
+                onBottomColorChange: { color in portraitArtworkBottomColor = color }
             )
                 .frame(width: displayedFrame.width, height: displayedFrame.height)
                 .position(x: displayedFrame.midX, y: displayedFrame.midY)
@@ -715,17 +718,18 @@ struct NowPlayingView: View {
         let topPadding: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
         let gradientStart = min(size.height, max(0, topPadding + artworkFrame.maxY))
         let gradientHeight = max(0, size.height + safeAreaInsets.bottom - gradientStart)
+        let edgeColor = portraitArtworkBottomColor ?? colors.secondary
 
         return LinearGradient(stops: [
-            .init(color: .clear, location: 0),
-            .init(color: colors.secondary.opacity(0.18), location: 0.20),
-            .init(color: colors.primary.opacity(0.34), location: 0.52),
-            .init(color: .black.opacity(0.72), location: 0.82),
-            .init(color: .black, location: 1)
+            .init(color: edgeColor.opacity(0.34), location: 0),
+            .init(color: edgeColor.opacity(0.24), location: 0.28),
+            .init(color: edgeColor.opacity(0.14), location: 0.68),
+            .init(color: edgeColor.opacity(0.04), location: 1)
         ], startPoint: .top, endPoint: .bottom)
         .frame(height: gradientHeight)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .offset(y: safeAreaInsets.bottom)
+        .animation(.easeInOut(duration: 0.8), value: portraitArtworkBottomColor)
         .allowsHitTesting(false)
     }
 

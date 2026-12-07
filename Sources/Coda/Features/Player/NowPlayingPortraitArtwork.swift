@@ -15,6 +15,7 @@ struct NowPlayingPortraitArtwork: View {
     let isPlaying: Bool
     var isFullBleed = false
     var showsStillImage = true
+    var onBottomColorChange: ((Color) -> Void)?
 
     @State private var bounceScale: CGFloat = 1
 
@@ -39,7 +40,8 @@ struct NowPlayingPortraitArtwork: View {
                     isPlaying: isPlaying,
                     reloadID: animatedArtworkRevision,
                     fitsFrame: !isFullBleed,
-                    restartOnForeground: true
+                    restartOnForeground: true,
+                    onBottomColorChange: onBottomColorChange
                 )
             }
         }

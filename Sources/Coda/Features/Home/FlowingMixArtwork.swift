@@ -13,13 +13,28 @@ struct FlowingMixArtwork: View {
     let variant: Int
     /// Smaller cards keep the featured card's proportions.
     var size = CGSize(width: FeaturedCard.width, height: FeaturedCard.height)
+
+    var body: some View {
+        FlowingPaletteArtwork(
+            palette: provider.palette,
+            paletteKey: "provider-\(provider.rawValue)",
+            variant: variant,
+            size: size
+        )
+    }
+}
+
+struct FlowingPaletteArtwork: View {
+    let palette: [Color]
+    let paletteKey: String
+    let variant: Int
+    var size = CGSize(width: FeaturedCard.width, height: FeaturedCard.height)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let palette = provider.palette
         ZStack {
             LinearGradient(colors: [palette[1], palette[3]], startPoint: .top, endPoint: .bottom)
-            MixClouds(provider: provider, variant: variant % 2, reduceMotion: reduceMotion)
+            MixClouds(palette: palette, paletteKey: paletteKey, variant: variant % 2, reduceMotion: reduceMotion)
             LinearGradient(stops: [.init(color: palette[0].opacity(0), location: 0.5), .init(color: palette[2].opacity(0.55), location: 1)],
                            startPoint: .top, endPoint: .bottom)
         }
@@ -29,7 +44,8 @@ struct FlowingMixArtwork: View {
 }
 
 private struct MixClouds: PlatformViewRepresentable {
-    let provider: MusicProvider
+    let palette: [Color]
+    let paletteKey: String
     let variant: Int
     let reduceMotion: Bool
 
@@ -42,7 +58,7 @@ private struct MixClouds: PlatformViewRepresentable {
     #endif
 
     private func update(_ view: MixCloudsView) {
-        view.update(provider: provider, variant: variant, reduceMotion: reduceMotion)
+        view.update(palette: palette, paletteKey: paletteKey, variant: variant, reduceMotion: reduceMotion)
     }
 }
 
@@ -84,13 +100,13 @@ private struct MixCloud {
         CGRect(x: 0, y: 0, width: size.width + blur * 6, height: size.height + blur * 6)
     }
 
-    @MainActor private static var images: [MusicProvider: [CGImage?]] = [:]
+    @MainActor private static var images: [String: [CGImage?]] = [:]
 
     /// A quarter pixel per point is plenty for edges this soft.
     @MainActor
-    static func images(of provider: MusicProvider) -> [CGImage?] {
-        if let images = images[provider] { return images }
-        let palette = provider.palette
+    static func images(for key: String, palette: [Color]) -> [CGImage?] {
+        if let images = images[key] { return images }
+        if images.count >= 32 { images.removeAll() }
         let rendered = all.map { cloud in
             let renderer = ImageRenderer(
                 content: Ellipse().fill(palette[cloud.color].opacity(cloud.opacity))
@@ -100,7 +116,7 @@ private struct MixCloud {
             renderer.scale = 0.25
             return renderer.cgImage
         }
-        images[provider] = rendered
+        images[key] = rendered
         return rendered
     }
 }
@@ -108,7 +124,7 @@ private struct MixCloud {
 private final class MixCloudsView: PlatformView {
     private let canvas = CALayer()
     private var clouds: [CALayer] = []
-    private var provider: MusicProvider?
+    private var paletteKey: String?
     private var variant = 0
     private var reduceMotion = false
     private var flowing = false
@@ -147,14 +163,14 @@ private final class MixCloudsView: PlatformView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func update(provider: MusicProvider, variant: Int, reduceMotion: Bool) {
-        let artworkChanged = provider != self.provider || variant != self.variant
+    func update(palette: [Color], paletteKey: String, variant: Int, reduceMotion: Bool) {
+        let artworkChanged = paletteKey != self.paletteKey || variant != self.variant
         guard artworkChanged || reduceMotion != self.reduceMotion else { return }
         self.reduceMotion = reduceMotion
         if artworkChanged {
-            self.provider = provider
+            self.paletteKey = paletteKey
             self.variant = variant
-            let images = MixCloud.images(of: provider)
+            let images = MixCloud.images(for: paletteKey, palette: palette)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             for (layer, image) in zip(clouds, images) { layer.contents = image }
@@ -202,7 +218,7 @@ private final class MixCloudsView: PlatformView {
     // MARK: - Flow
 
     private func updateFlow() {
-        guard provider != nil, window != nil, !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled else {
+        guard paletteKey != nil, window != nil, !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled else {
             stopFlow()
             return
         }
@@ -225,7 +241,8 @@ private final class MixCloudsView: PlatformView {
         flowing = true
         // Phases follow the clock: a card scrolled away and back carries on.
         // Each card has its own, so neighbours do not move in step.
-        let seed = Double((provider.flatMap { MusicProvider.allCases.firstIndex(of: $0) } ?? 0) * 2 + variant) * 3.7
+        let stableKey = paletteKey?.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 10_000 } ?? 0
+        let seed = Double(stableKey + variant) * 3.7
         let now = CACurrentMediaTime() + seed
         for (index, (cloud, layer)) in zip(MixCloud.all, clouds).enumerated() {
             let shift = Double(index) * 2.3

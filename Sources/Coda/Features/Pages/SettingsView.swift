@@ -4,6 +4,11 @@ struct SettingsView: View {
     @EnvironmentObject private var settings: SettingsManager
     @EnvironmentObject private var account: AccountStore
     @Environment(\.openDestination) private var openDestination
+    @AppStorage("localProfile.pageArtworkData") private var pageArtworkData = Data()
+    @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
+    @AppStorage(Theme.pageBackgroundColorHexKey) private var pageBackgroundColorHex = "EC4949"
+    @AppStorage(Theme.customForegroundEnabledKey) private var customForegroundEnabled = false
+    @AppStorage(Theme.customForegroundColorHexKey) private var customForegroundColorHex = "EC4949"
     @StateObject private var storageModel = StorageSpaceModel()
     @State private var pendingStorageDeletion: StorageItem?
     @State private var automaticCacheLimitMB: Int?
@@ -68,6 +73,27 @@ struct SettingsView: View {
                     }
                     .accessibilityLabel("播放页封面氛围背景")
                     .accessibilityHint("关闭后使用轻量渐变背景")
+                }
+
+                Section("个性化") {
+                    Toggle("图片流体页面背景", isOn: $pageBackgroundEnabled)
+                        .disabled(pageArtworkData.isEmpty)
+                        .accessibilityHint("使用本地账户页面照片的主色生成流体页面背景")
+                    if pageArtworkData.isEmpty {
+                        Text("请先在“我的”页的本地账号编辑中选择页面照片")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                    } else if pageBackgroundEnabled {
+                        ColorPicker("应用页面颜色", selection: pageBackgroundColor, supportsOpacity: false)
+                        Text("以此颜色为基调生成平台账户卡片风格的流体背景")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Toggle("自定义文字和图标颜色", isOn: $customForegroundEnabled)
+                    if customForegroundEnabled {
+                        ColorPicker("文字和图标颜色", selection: customForegroundColor, supportsOpacity: false)
+                    }
                 }
 
                 Section {
@@ -167,6 +193,20 @@ struct SettingsView: View {
         #endif
         // Leaving settings ends any reordering; the edit mode above resets with the page.
         .onDisappear { SettingsReordering.shared.target = nil }
+    }
+
+    private var pageBackgroundColor: Binding<Color> {
+        Binding(
+            get: { Theme.color(fromHex: pageBackgroundColorHex) ?? Theme.accent },
+            set: { pageBackgroundColorHex = Theme.hex(from: $0) }
+        )
+    }
+
+    private var customForegroundColor: Binding<Color> {
+        Binding(
+            get: { Theme.color(fromHex: customForegroundColorHex) ?? Theme.accent },
+            set: { customForegroundColorHex = Theme.hex(from: $0) }
+        )
     }
 
     private var aboutSettingsPage: some View {

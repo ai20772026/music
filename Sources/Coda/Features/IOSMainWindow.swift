@@ -783,8 +783,8 @@ private struct CoverRotationBackdrop: UIViewControllerRepresentable {
 
 public struct IOSMainWindow: View {
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("localProfile.pageArtworkEnabled") private var pageArtworkThemeEnabled = false
-    @AppStorage("localProfile.pageArtworkAccentHex") private var pageArtworkAccentHex = ""
+    @AppStorage(Theme.customForegroundEnabledKey) private var customForegroundEnabled = false
+    @AppStorage(Theme.customForegroundColorHexKey) private var customForegroundColorHex = "EC4949"
     @StateObject private var player = PlayerService.shared
     @StateObject private var account = AccountStore.shared
     @StateObject private var settings = SettingsManager.shared
@@ -855,8 +855,12 @@ public struct IOSMainWindow: View {
             .environmentObject(toasts)
             .environmentObject(artworkStore)
             .tint(Theme.resolvedAccent(
-                pageArtworkEnabled: pageArtworkThemeEnabled,
-                pageArtworkAccentHex: pageArtworkAccentHex
+                customForegroundEnabled: customForegroundEnabled,
+                customForegroundColorHex: customForegroundColorHex
+            ))
+            .foregroundStyle(Theme.resolvedTextAndIconColor(
+                customForegroundEnabled: customForegroundEnabled,
+                customForegroundColorHex: customForegroundColorHex
             ))
             .preferredColorScheme(settings.appearance.colorScheme)
             // `.preferredColorScheme(nil)` does not reliably hand a fixed theme
@@ -963,8 +967,12 @@ public struct IOSMainWindow: View {
                         .environmentObject(toasts)
                         .environmentObject(artworkStore)
                         .tint(Theme.resolvedAccent(
-                            pageArtworkEnabled: pageArtworkThemeEnabled,
-                            pageArtworkAccentHex: pageArtworkAccentHex
+                            customForegroundEnabled: customForegroundEnabled,
+                            customForegroundColorHex: customForegroundColorHex
+                        ))
+                        .foregroundStyle(Theme.resolvedTextAndIconColor(
+                            customForegroundEnabled: customForegroundEnabled,
+                            customForegroundColorHex: customForegroundColorHex
                         ))
                         .preferredColorScheme(settings.appearance.colorScheme)
                         .environment(\.openLogin, { showLogin = true })

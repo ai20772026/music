@@ -19,6 +19,43 @@ struct ArtworkColors: Equatable {
 enum ArtworkPalette {
     private static var cache: [String: ArtworkColors] = [:]
 
+    static func flowingColors(fromHex hex: String) -> [Color] {
+        let value = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard value.count == 6, let rgb = UInt32(value, radix: 16) else {
+            return flowingColors(fromHex: ArtworkColors.fallback.accentHex)
+        }
+
+        let red = CGFloat((rgb >> 16) & 0xFF) / 255
+        let green = CGFloat((rgb >> 8) & 0xFF) / 255
+        let blue = CGFloat(rgb & 0xFF) / 255
+        let maximum = max(red, max(green, blue))
+        let minimum = min(red, min(green, blue))
+        let delta = maximum - minimum
+        var hue: CGFloat = 0
+        if delta > 0 {
+            if red == maximum {
+                hue = (green - blue) / delta
+            } else if green == maximum {
+                hue = 2 + (blue - red) / delta
+            } else {
+                hue = 4 + (red - green) / delta
+            }
+            hue = (hue / 6).truncatingRemainder(dividingBy: 1)
+            if hue < 0 { hue += 1 }
+        }
+        let saturation = min(max(delta == 0 ? 0.3 : delta / maximum, 0.3), 0.78)
+        let brightness = min(max(maximum, 0.38), 0.78)
+        return [
+            Color(hue: hue, saturation: saturation * 0.82, brightness: min(0.82, brightness + 0.12)),
+            Color(hue: (hue + 0.035).truncatingRemainder(dividingBy: 1),
+                  saturation: saturation * 0.72, brightness: brightness * 0.72),
+            Color(hue: (hue + 0.075).truncatingRemainder(dividingBy: 1),
+                  saturation: min(0.9, saturation * 1.12), brightness: brightness * 0.42),
+            Color(hue: (hue + 0.12).truncatingRemainder(dividingBy: 1),
+                  saturation: saturation * 0.76, brightness: min(0.78, brightness + 0.04)),
+        ]
+    }
+
     @MainActor
     static func extract(from image: PlatformImage, cacheKey: String) -> ArtworkColors {
         if let cached = cache[cacheKey] {

@@ -10,6 +10,16 @@ import Testing
 
 @Suite("Artwork palette")
 struct ArtworkPaletteTests {
+    @Test func flowingPaletteFollowsTheSelectedColor() {
+        let red = ArtworkPalette.flowingColors(fromHex: "FF0000")
+        let blue = ArtworkPalette.flowingColors(fromHex: "#0000FF")
+
+        #expect(red.count == 4)
+        #expect(red != blue)
+        #expect(ArtworkPalette.flowingColors(fromHex: "invalid")
+                == ArtworkPalette.flowingColors(fromHex: ArtworkColors.fallback.accentHex))
+    }
+
     @MainActor
     @Test func accentUsesTheMostCommonArtworkHue() throws {
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue

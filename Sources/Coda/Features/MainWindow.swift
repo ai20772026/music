@@ -2,6 +2,8 @@ import SwiftUI
 
 struct MainWindow: View {
     private let externalPath: Binding<[Destination]>?
+    @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
+    @AppStorage(Theme.pageBackgroundColorHexKey) private var pageBackgroundColorHex = "EC4949"
 #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     @State private var destinationAfterPlayerDismissal: Destination?
@@ -163,8 +165,22 @@ struct MainWindow: View {
         #endif
         #if os(iOS)
         .backgroundPreferenceValue(AppPageBackgroundKey.self) { color in
-            (color ?? Theme.LikedMusic.background(colorScheme))
-                .ignoresSafeArea(.container)
+            GeometryReader { geometry in
+                appPageBackground(
+                    baseColor: color ?? Theme.LikedMusic.background(colorScheme),
+                    size: geometry.size
+                )
+            }
+        }
+        #endif
+        #if os(macOS)
+        .background {
+            GeometryReader { geometry in
+                appPageBackground(
+                    baseColor: Theme.LikedMusic.background(colorScheme),
+                    size: geometry.size
+                )
+            }
         }
         #endif
         .coordinateSpace(name: "mainWindow")
@@ -257,6 +273,23 @@ struct MainWindow: View {
         // iOS shows toasts once, from IOSMainWindow, which embeds this view.
         .modifier(ToastOverlay(enabled: !player.showNowPlaying, topPadding: 12))
         #endif
+    }
+
+    private func appPageBackground(baseColor: Color, size: CGSize) -> some View {
+        ZStack {
+            baseColor
+            if pageBackgroundEnabled {
+                FlowingPaletteArtwork(
+                    palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
+                    paletteKey: "profile-\(pageBackgroundColorHex)",
+                    variant: 0,
+                    size: size
+                )
+                .opacity(0.42)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .ignoresSafeArea(.container)
     }
 
     @ViewBuilder

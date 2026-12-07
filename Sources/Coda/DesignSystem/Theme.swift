@@ -2,29 +2,69 @@ import Foundation
 import QuartzCore
 import SwiftUI
 
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
+
 /// Design tokens: color, radius, spacing, layout metrics.
 enum Theme {
     /// NetEase red, tuned slightly warmer for macOS.
     private static let defaultAccent = Color(red: 0.925, green: 0.286, blue: 0.286) // #EC4949
-    private static let pageArtworkEnabledKey = "localProfile.pageArtworkEnabled"
-    private static let pageArtworkAccentHexKey = "localProfile.pageArtworkAccentHex"
+    static let pageBackgroundEnabledKey = "localProfile.pageBackgroundEnabled"
+    static let pageBackgroundColorHexKey = "localProfile.pageBackgroundColorHex"
+    static let customForegroundEnabledKey = "localProfile.customForegroundEnabled"
+    static let customForegroundColorHexKey = "localProfile.customForegroundColorHex"
+
     static var accent: Color {
         resolvedAccent(
-            pageArtworkEnabled: UserDefaults.standard.bool(forKey: pageArtworkEnabledKey),
-            pageArtworkAccentHex: UserDefaults.standard.string(forKey: pageArtworkAccentHexKey) ?? ""
+            customForegroundEnabled: UserDefaults.standard.bool(forKey: customForegroundEnabledKey),
+            customForegroundColorHex: UserDefaults.standard.string(forKey: customForegroundColorHexKey) ?? ""
         )
     }
 
-    static func resolvedAccent(pageArtworkEnabled: Bool, pageArtworkAccentHex: String) -> Color {
-        guard pageArtworkEnabled else { return defaultAccent }
-        let hex = pageArtworkAccentHex.hasPrefix("#")
-            ? String(pageArtworkAccentHex.dropFirst())
-            : pageArtworkAccentHex
-        guard hex.count == 6, let rgb = UInt32(hex, radix: 16) else { return defaultAccent }
+    static func resolvedAccent(customForegroundEnabled: Bool, customForegroundColorHex: String) -> Color {
+        guard customForegroundEnabled,
+              let color = color(fromHex: customForegroundColorHex) else { return defaultAccent }
+        return color
+    }
+
+    static func resolvedTextAndIconColor(customForegroundEnabled: Bool, customForegroundColorHex: String) -> Color {
+        guard customForegroundEnabled,
+              let color = color(fromHex: customForegroundColorHex) else { return .primary }
+        return color
+    }
+
+    static func color(fromHex value: String) -> Color? {
+        let hex = value.hasPrefix("#") ? String(value.dropFirst()) : value
+        guard hex.count == 6, let rgb = UInt32(hex, radix: 16) else { return nil }
         return Color(
             red: Double((rgb >> 16) & 0xFF) / 255,
             green: Double((rgb >> 8) & 0xFF) / 255,
             blue: Double(rgb & 0xFF) / 255
+        )
+    }
+
+    @MainActor
+    static func hex(from color: Color) -> String {
+        #if os(iOS)
+        let resolved = UIColor(color)
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        guard resolved.getRed(&red, green: &green, blue: &blue, alpha: nil) else { return "EC4949" }
+        #elseif os(macOS)
+        guard let resolved = NSColor(color).usingColorSpace(.deviceRGB) else { return "EC4949" }
+        let red = resolved.red
+        let green = resolved.green
+        let blue = resolved.blue
+        #endif
+        return String(
+            format: "%02X%02X%02X",
+            Int((red * 255).rounded()),
+            Int((green * 255).rounded()),
+            Int((blue * 255).rounded())
         )
     }
 
@@ -58,7 +98,7 @@ enum Theme {
     }
 
     static var accentGradient: LinearGradient {
-        let colors = UserDefaults.standard.bool(forKey: pageArtworkEnabledKey)
+        let colors = UserDefaults.standard.bool(forKey: customForegroundEnabledKey)
             ? [accent, accent.opacity(0.72)]
             : [defaultAccentHighlight, accentDeep]
         return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
