@@ -812,7 +812,7 @@ struct NowPlayingView: View {
                     portraitArtworkTransitionReady
                         ? PortraitPageMotion.artwork(reduced: reducePlayerMotion)
                         : nil,
-                    value: usesAnimatedArtwork
+                    value: portraitUsesAnimatedArtwork
                 )
                 .animation(reducePlayerMotion ? nil : PortraitPageMotion.smooth(duration: 0.48),
                            value: player.isPlaying)

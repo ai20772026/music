@@ -22,6 +22,9 @@ struct NeteaseLoginSheet: View {
     @State private var qrImage: PlatformImage?
     @State private var unikey: String?
     @State private var pollTask: Task<Void, Never>?
+    @State private var showsEmbeddedWebLogin = false
+    @State private var isFinishingWebLogin = false
+    @State private var restartsQRAfterWebLogin = true
     /// Holds the new account's cookies while adding, so the active session is never touched.
     @State private var isolatedClient = NeteaseClient(configuration: .ephemeral, persistsCookies: false)
 
@@ -30,7 +33,16 @@ struct NeteaseLoginSheet: View {
 
     var body: some View {
         qrSection
-        .onChange(of: phase) { isBusy = $0 == .success }
+        .onChange(of: phase) { isBusy = $0 == .success || showsEmbeddedWebLogin }
+        .onChange(of: showsEmbeddedWebLogin) { shown in
+            isBusy = shown || phase == .success
+            if shown {
+                restartsQRAfterWebLogin = true
+            } else if !isFinishingWebLogin && restartsQRAfterWebLogin {
+                startLogin()
+            }
+            if !shown { restartsQRAfterWebLogin = true }
+        }
         // SwiftUI may run onDisappear/onAppear around an app switch: keep the
         // code the user may have just screenshotted instead of issuing a new one.
         .onAppear { resumeIfStopped() }
@@ -108,6 +120,36 @@ struct NeteaseLoginSheet: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, Theme.Layout.contentInset)
             #endif
+
+            Button("使用内嵌网页登录") {
+                pollTask?.cancel()
+                unikey = nil
+                showsEmbeddedWebLogin = true
+            }
+            .buttonStyle(.plain)
+            .font(Theme.Typography.caption)
+            .foregroundStyle(Theme.accent)
+            if case .failed = phase {
+                Button("刷新二维码") { startLogin() }
+                    .buttonStyle(.plain)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.accent)
+            }
+        }
+        .sheet(isPresented: $showsEmbeddedWebLogin) {
+            if let configuration = PlatformWebLoginConfiguration.configuration(for: .netease) {
+                PlatformEmbeddedWebLoginSheet(
+                    configuration: configuration,
+                    onComplete: completeEmbeddedWebLogin,
+                    onCancel: { message in
+                        if let message {
+                            restartsQRAfterWebLogin = false
+                            qrImage = nil
+                            phase = .failed(message)
+                        }
+                    }
+                )
+            }
         }
     }
 
@@ -115,6 +157,45 @@ struct NeteaseLoginSheet: View {
         switch phase {
         case .expired, .scanned: return true
         default: return false
+        }
+    }
+
+    private func completeEmbeddedWebLogin(_ cookieHeader: String) {
+        pollTask?.cancel()
+        isFinishingWebLogin = true
+        restartsQRAfterWebLogin = false
+        Task {
+            defer {
+                isFinishingWebLogin = false
+                isBusy = false
+            }
+            do {
+                let browserCookies = QQMusicAuth.parseCookieHeader(cookieHeader)
+                guard let musicU = browserCookies["MUSIC_U"], !musicU.isEmpty else {
+                    throw NeteaseAPIError.needLogin
+                }
+                let credentials = browserCookies.filter { ["MUSIC_U", "__csrf"].contains($0.key) }
+                if addsAccount {
+                    let item = try await MusicAccountManager.shared.addAccount(
+                        provider: .netease,
+                        credentials: credentials,
+                        nickname: ""
+                    )
+                    phase = .success
+                    ToastCenter.shared.show(MusicAccountManager.shared.addedMessage(for: item))
+                } else {
+                    try NeteaseClient.shared.replaceAuthentication(with: credentials)
+                    phase = .success
+                    try await QRLoginForeground.wait()
+                    AggregateMode.shared.setEnabled(true, provider: .netease)
+                    await account.bootstrap()
+                    ToastCenter.shared.show(String(localized: "欢迎回来，\(account.profile?.nickname ?? "")"))
+                }
+                done()
+            } catch {
+                qrImage = nil
+                phase = .failed(error.localizedDescription)
+            }
         }
     }
 
@@ -202,6 +283,7 @@ struct NeteaseLoginSheet: View {
 
     /// Restarts polling on the current code when the loop is not running.
     private func resumeIfStopped() {
+        guard !showsEmbeddedWebLogin else { return }
         if case .failed = phase { startLogin(reusingKey: true); return }
         if pollTask == nil || pollTask?.isCancelled == true { startLogin(reusingKey: true) }
     }

@@ -5,6 +5,18 @@ import Security
 
 extension Notification.Name {
     static let externalPluginSignInPrompt = Notification.Name("Coda.ExternalPluginSignInPrompt")
+    static let externalPluginWebSignInRequested = Notification.Name("Coda.ExternalPluginWebSignInRequested")
+    static let externalPluginWebSignInCancelled = Notification.Name("Coda.ExternalPluginWebSignInCancelled")
+}
+
+struct EmbeddedWebSignInRequest: Identifiable, Sendable {
+    let id: String
+    let pluginID: String
+    let pluginName: String
+    let url: URL
+    let cookiesOf: URL
+    let until: [String]
+    let userAgent: String?
 }
 
 enum ExternalPluginKind: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
@@ -1069,6 +1081,14 @@ final class ExternalPluginStore: ObservableObject {
         supportsFunction("signOut", pluginID: pluginID)
     }
 
+    func completeWebSignIn(_ request: EmbeddedWebSignInRequest, cookie: String? = nil, error: String? = nil) {
+        runtimes[request.pluginID]?.completeWebSignIn(
+            requestID: request.id,
+            cookie: cookie,
+            error: error
+        )
+    }
+
     private func supportsFunction(_ name: String, pluginID: String) -> Bool {
         guard kind == .myGo, let plugin = plugins.first(where: { $0.id == pluginID }) else { return false }
         let escapedName = NSRegularExpression.escapedPattern(for: name)
@@ -1381,7 +1401,7 @@ final class ExternalPluginStore: ObservableObject {
 
     private func invoke(_ plugin: ExternalPlugin, function: String, arguments: [Any]) async throws -> String {
         try await runtime(for: plugin).invoke(function, arguments: arguments,
-                                              timeout: function == "signIn" ? 300 : 30)
+                                              timeout: function == "signIn" ? 360 : 30)
     }
 
     private func invokeOptional(_ plugin: ExternalPlugin, function: String,

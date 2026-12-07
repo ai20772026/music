@@ -310,6 +310,9 @@ final class AccountStore: ObservableObject {
             return BilibiliAccountPresentation.shared.canUseAccount && bilibiliFavoriteAIDs.contains(reference.aid)
         }
         #endif
+        if !track.isLocalOnly {
+            return AggregateMode.shared.likedIDs(of: track.provider).contains(track.id)
+        }
         return isLiked(track.id)
     }
 
@@ -331,6 +334,10 @@ final class AccountStore: ObservableObject {
             return
         }
         #endif
+        if !track.isLocalOnly, track.provider != provider {
+            await AggregateMode.shared.toggleLike(trackID: track.id, on: track.provider)
+            return
+        }
         await toggleLike(trackID: track.id)
     }
 

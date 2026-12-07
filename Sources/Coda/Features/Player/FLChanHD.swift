@@ -323,7 +323,7 @@ private final class FLChanSpriteScene: SKScene {
         return SKTexture(rect: rect, in: sheet)
     }
 
-    static func load() throws -> FLChanSpriteScene {
+    static func loadScene() throws -> FLChanSpriteScene {
         let directory = "Features/Player/FLChan_HD"
         guard let imageURL = Bundle.module.url(
             forResource: "Dance_Large",
@@ -362,7 +362,7 @@ struct FLChanDanceView: View {
         self.threshold = threshold
         self.isPlaying = isPlaying
         do {
-            let scene = try FLChanSpriteScene.load()
+            let scene = try FLChanSpriteScene.loadScene()
             _scene = State(initialValue: scene)
             _resourceError = State(initialValue: nil)
         } catch {

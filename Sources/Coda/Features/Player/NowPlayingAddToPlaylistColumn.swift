@@ -32,11 +32,12 @@ struct AddToPlaylistContent: View {
 
     /// Songs can only be saved on their own platform.
     private var provider: MusicProvider { account.provider(for: track) }
-    private var canAddToCurrentProviderPlaylist: Bool {
+    private var canAddToPlatformPlaylist: Bool {
         #if os(iOS)
         guard track.externalPlugin == nil, track.platformSong?.source != .bilibili else { return false }
-        let trackProvider = track.platformSong.flatMap { MusicProvider(rawValue: $0.source.rawValue) } ?? .netease
-        return trackProvider == account.provider && account.provider.supports(.playlistTrackAddition)
+        let trackProvider = account.provider(for: track)
+        return trackProvider.supports(.playlistTrackAddition)
+            && (!track.isLocalOnly || trackProvider == account.provider)
         #else
         return true
         #endif
@@ -57,7 +58,7 @@ struct AddToPlaylistContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.component) {
             HStack {
-                Text(canAddToCurrentProviderPlaylist ? "添加到歌单" : "本地收藏")
+                Text(canAddToPlatformPlaylist ? "添加到歌单" : "本地收藏")
                     .font(Theme.Typography.sectionTitle.weight(.bold))
                 Spacer()
                 Button {
@@ -76,7 +77,7 @@ struct AddToPlaylistContent: View {
                 .disabled(isSaving)
             }
 
-            if canAddToCurrentProviderPlaylist {
+            if canAddToPlatformPlaylist {
                 HStack(spacing: Theme.Spacing.control) {
                     Image(systemName: "magnifyingglass")
                     TextField("搜索歌单", text: $query)
@@ -141,7 +142,7 @@ struct AddToPlaylistContent: View {
         .disabled(isSaving)
         .overlay { if isSaving { ProgressView().tint(foreground) } }
         .task(id: account.authenticatedAccountID) {
-            if canAddToCurrentProviderPlaylist { await loadMembership() }
+            if canAddToPlatformPlaylist { await loadMembership() }
         }
         .onDisappear { isNameFocused = false }
     }
@@ -278,11 +279,15 @@ struct AddToPlaylistContent: View {
         let scope = account.offlineScope
         for playlist in account.createdPlaylists(on: provider) {
             guard !Task.isCancelled, account.offlineScope == scope else { return }
-            if let scope, let snapshot = await PlaylistSnapshotStore.shared.load(id: playlist.id, scope: scope),
+            if provider == account.provider,
+               let scope,
+               let snapshot = await PlaylistSnapshotStore.shared.load(id: playlist.id, scope: scope),
                snapshot.detail.trackIds.contains(where: { $0.id == track.id }) {
                 included.insert(playlist.id)
             }
-            if let detail = try? await NeteaseAPI.playlistDetail(id: playlist.id).playlist {
+            if let detail = try? await MusicProviderContext.scope(provider, {
+                try await NeteaseAPI.playlistDetail(id: playlist.id).playlist
+            }) {
                 guard !Task.isCancelled, account.offlineScope == scope else { return }
                 if detail.trackIds.contains(where: { $0.id == track.id }) { included.insert(playlist.id) }
                 else { included.remove(playlist.id) }
@@ -317,7 +322,9 @@ struct AddToPlaylistContent: View {
                     }
                     id = created
                 }
-                try await NeteaseAPI.playlistTracks(op: "add", playlistID: id, trackIDs: [track.id])
+                try await MusicProviderContext.scope(provider) {
+                    try await NeteaseAPI.playlistTracks(op: "add", playlistID: id, trackIDs: [track.id])
+                }
                 ToastCenter.shared.show("已收藏到「\(name)」")
                 onClose()
                 await account.refreshLibrary()

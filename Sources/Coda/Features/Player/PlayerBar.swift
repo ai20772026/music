@@ -272,10 +272,10 @@ private struct PlayerFavoriteButtonBody: View {
             if track.platformSong?.source == .bilibili {
                 return BilibiliAccountPresentation.shared.canUseAccount
             }
-            let trackProvider = track.platformSong.flatMap { MusicProvider(rawValue: $0.source.rawValue) } ?? .netease
+            let trackProvider = account.provider(for: track)
             return track.externalPlugin == nil
-                && trackProvider == account.provider
-                && account.provider.supportsFavoriteChanges
+                && trackProvider.supportsFavoriteChanges
+                && (!track.isLocalOnly || trackProvider == account.provider)
             #else
             return account.provider(for: track).supportsFavoriteChanges
             #endif

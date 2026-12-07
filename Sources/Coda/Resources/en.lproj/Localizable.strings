@@ -1,5 +1,18 @@
 /* hhy — English localization. Keys are the Simplified Chinese source strings. */
 
+/* Embedded web sign-in */
+"使用内嵌网页登录" = "Sign in in embedded browser";
+"该平台暂不支持内嵌网页登录，请使用二维码" = "Embedded web sign-in is not available for this platform. Please use the QR code.";
+"网页登录超时，请重试" = "Web sign-in timed out. Try again.";
+"请在网页中完成登录，检测到登录状态后会自动继续" = "Finish signing in on the page. The sign-in will continue automatically.";
+"登录%@" = "Sign in to %@";
+"登录插件：%@" = "Sign in to plugin: %@";
+"此网页使用独立临时会话。登录后，只会将 %@ 的 Cookie 提供给插件 %@。" = "This page uses a separate temporary session. After sign-in, only cookies for %@ are shared with plugin %@.";
+"登录状态会在本机验证，网页关闭后清除临时会话。" = "The sign-in is verified on this device. The temporary session is cleared when the page closes.";
+"后退" = "Back";
+"前进" = "Forward";
+"网页登录已取消" = "Web sign-in was cancelled";
+
 /* Sidebar & navigation */
 "推荐" = "Home";
 "精选" = "Explore";

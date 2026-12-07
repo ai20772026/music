@@ -39,8 +39,16 @@ final class ExternalPluginRuntime: NSObject, URLSessionTaskDelegate, @unchecked 
     private var nextTimerID = 0
     private var redirectListeners: [String: NWListener] = [:]
     private var redirectTimeouts: [String: DispatchWorkItem] = [:]
+    private var webSignInRequests: [String: EmbeddedWebSignInRequest] = [:]
     private var storage: [String: Any]
     private var closed = false
+
+    private struct WebSignInOptions: Decodable {
+        let url: String
+        let cookiesOf: String
+        let until: [String]
+        let userAgent: String?
+    }
 
     init(plugin: ExternalPlugin) throws {
         guard plugin.isEnabled else { throw RuntimeError.disabled }
@@ -112,8 +120,25 @@ final class ExternalPluginRuntime: NSObject, URLSessionTaskDelegate, @unchecked 
             redirectListeners.removeAll()
             redirectTimeouts.values.forEach { $0.cancel() }
             redirectTimeouts.removeAll()
+            let requests = Array(webSignInRequests.values)
+            webSignInRequests.removeAll()
+            for request in requests {
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(
+                        name: .externalPluginWebSignInCancelled,
+                        object: request
+                    )
+                }
+            }
             for id in Array(calls.keys) { finish(id, .failure(RuntimeError.disabled)) }
             context = nil
+        }
+    }
+
+    func completeWebSignIn(requestID: String, cookie: String?, error: String?) {
+        queue.async { [self] in
+            guard webSignInRequests.removeValue(forKey: requestID) != nil else { return }
+            sendWebSignInResult(requestID: requestID, cookie: cookie, error: error)
         }
     }
 
@@ -229,6 +254,13 @@ final class ExternalPluginRuntime: NSObject, URLSessionTaskDelegate, @unchecked 
             }
         }
         context.setObject(signInPrompt, forKeyedSubscript: "__coda_sign_in_prompt" as NSString)
+        let webSignIn: @convention(block) (String, String) -> Void = { [weak self] id, raw in
+            guard let self else { return }
+            self.queue.async {
+                    self.beginWebSignIn(requestID: id, rawOptions: raw)
+            }
+        }
+        context.setObject(webSignIn, forKeyedSubscript: "__coda_web_sign_in" as NSString)
         let md5: @convention(block) (String) -> String = { text in
             Insecure.MD5.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
         }
@@ -403,6 +435,95 @@ final class ExternalPluginRuntime: NSObject, URLSessionTaskDelegate, @unchecked 
         } catch {
             completeRedirect(id, result: .failure(error))
         }
+    }
+
+    private func beginWebSignIn(requestID: String, rawOptions: String) {
+        guard !closed else {
+            sendWebSignInResult(requestID: requestID, cookie: nil, error: RuntimeError.disabled.localizedDescription)
+            return
+        }
+        guard plugin.manifest != nil else {
+            sendWebSignInResult(
+                requestID: requestID,
+                cookie: nil,
+                error: RuntimeError.unsupported("MusicFree 内嵌网页登录").localizedDescription
+            )
+            return
+        }
+        guard webSignInRequests.isEmpty else {
+            sendWebSignInResult(
+                requestID: requestID,
+                cookie: nil,
+                error: RuntimeError.failed("已有插件网页登录正在进行").localizedDescription
+            )
+            return
+        }
+        guard !requestID.isEmpty, requestID.count <= 64,
+              webSignInRequests[requestID] == nil,
+              let data = rawOptions.data(using: .utf8),
+              let options = try? JSONDecoder().decode(WebSignInOptions.self, from: data),
+              let url = URL(string: options.url),
+              let cookieURL = URL(string: options.cookiesOf),
+              Self.isSecureWebAddress(url),
+              Self.isSecureWebAddress(cookieURL),
+              let cookieHost = cookieURL.host?.lowercased(),
+              permits(host: cookieHost),
+              !options.until.isEmpty, options.until.count <= 32,
+              options.until.allSatisfy(Self.isCookieName),
+              Set(options.until).count == options.until.count,
+              options.userAgent.map({ $0.count <= 512 && !$0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) }) ?? true else {
+            sendWebSignInResult(
+                requestID: requestID,
+                cookie: nil,
+                error: RuntimeError.failed("内嵌网页登录参数无效或超出插件网络权限").localizedDescription
+            )
+            return
+        }
+
+        let request = EmbeddedWebSignInRequest(
+            id: requestID,
+            pluginID: plugin.id,
+            pluginName: plugin.name,
+            url: url,
+            cookiesOf: cookieURL,
+            until: options.until,
+            userAgent: options.userAgent
+        )
+        webSignInRequests[requestID] = request
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(
+                name: .externalPluginWebSignInRequested,
+                object: request
+            )
+        }
+    }
+
+    private func sendWebSignInResult(requestID: String, cookie: String?, error: String?) {
+        guard let context else { return }
+        let result: [String: String]
+        if let error {
+            result = ["error": error]
+        } else if let cookie {
+            result = ["cookie": cookie]
+        } else {
+            result = ["error": RuntimeError.failed("网页登录没有返回 Cookie").localizedDescription]
+        }
+        guard let raw = Self.json(result) else { return }
+        context.objectForKeyedSubscript("__coda_web_sign_in_complete")?
+            .call(withArguments: [requestID, raw])
+        _ = takeException(context)
+    }
+
+    private static func isSecureWebAddress(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https"
+            && url.host != nil
+            && url.user == nil
+            && url.password == nil
+    }
+
+    private static func isCookieName(_ name: String) -> Bool {
+        let allowed = CharacterSet(charactersIn: "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        return !name.isEmpty && name.unicodeScalars.allSatisfy(allowed.contains)
     }
 
     private func receiveRedirectRequest(_ connection: NWConnection, listener: NWListener?,
@@ -1534,8 +1655,23 @@ final class ExternalPluginRuntime: NSObject, URLSessionTaskDelegate, @unchecked 
       globalThis.__coda_host.signInPrompt = function(prompt) {
         __coda_sign_in_prompt(JSON.stringify(prompt || {}));
       };
-      globalThis.__coda_host.webSignIn = function() {
-        return Promise.reject(new Error("此 hhy 版本尚不支持 MyGo 内嵌网页登录"));
+      globalThis.__coda_web_sign_in_complete = function(id, raw) {
+        const callback = takePending(id);
+        if (!callback) return;
+        try {
+          const value = JSON.parse(raw);
+          if (value.error) callback.reject(new Error(value.error));
+          else callback.resolve({ cookie: value.cookie });
+        } catch (error) {
+          callback.reject(error);
+        }
+      };
+      globalThis.__coda_host.webSignIn = function(options) {
+        const id = String(++next);
+        return new Promise(function(resolve, reject) {
+          pending.set(id, { resolve: resolve, reject: reject });
+          __coda_web_sign_in(id, JSON.stringify(options || {}));
+        });
       };
       globalThis.setTimeout = function(callback, delay) {
         return __coda_set_timeout(callback, delay || 0);

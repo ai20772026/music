@@ -20,6 +20,10 @@ struct PlatformLoginSheet: View {
     @StateObject private var qqAuth = QQMusicAuth(persistsSession: false)
     @State private var pending: PendingQR?
     @State private var isWaiting = false
+    @State private var showsEmbeddedWebLogin = false
+    @State private var isUsingWebLogin = false
+    @State private var isFinishingWebLogin = false
+    @State private var restartsQRAfterWebLogin = true
 
     var body: some View {
         VStack(spacing: Theme.Spacing.section) {
@@ -46,9 +50,36 @@ struct PlatformLoginSheet: View {
             Button("刷新二维码") { requestNewQR() }
                 .buttonStyle(.plain).font(Theme.Typography.caption).foregroundStyle(Theme.accent)
                 .disabled(isSaving)
+            if embeddedWebLoginConfiguration != nil {
+                Button("使用内嵌网页登录") { showsEmbeddedWebLogin = true }
+                    .buttonStyle(.plain)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.accent)
+                    .disabled(isSaving)
+            } else {
+                Text("该平台暂不支持内嵌网页登录，请使用二维码")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(.tertiary)
+            }
         }
-        .onChange(of: isSaving) { isBusy = $0 }
-        .task(id: refresh) { await login() }
+        .onChange(of: isSaving) { isBusy = $0 || showsEmbeddedWebLogin }
+        .onChange(of: showsEmbeddedWebLogin) { shown in
+            isBusy = shown || isSaving
+            if shown {
+                isUsingWebLogin = true
+                restartsQRAfterWebLogin = true
+                pending = nil
+                refresh = UUID()
+            } else if isUsingWebLogin {
+                isUsingWebLogin = false
+                if !isFinishingWebLogin && restartsQRAfterWebLogin { requestNewQR() }
+                restartsQRAfterWebLogin = true
+            }
+        }
+        .task(id: refresh) {
+            guard !isUsingWebLogin else { return }
+            await login()
+        }
         .onDisappear {
             if provider == .qishui { qishuiAuth.cancelLogin() }
             if provider == .bodian, case .bodian(let key) = pending { BodianMusicAPI.shared.cancelLogin(key) }
@@ -57,6 +88,71 @@ struct PlatformLoginSheet: View {
         .sheet(isPresented: Binding(get: { qishuiAuth.verificationWebView != nil }, set: { if !$0 { qishuiAuth.cancelVerification() } })) {
             if let web = qishuiAuth.verificationWebView {
                 QishuiSecurityVerificationView(webView: web, onCancel: { qishuiAuth.cancelVerification() })
+            }
+        }
+        .sheet(isPresented: $showsEmbeddedWebLogin) {
+            if let configuration = embeddedWebLoginConfiguration {
+                PlatformEmbeddedWebLoginSheet(
+                    configuration: configuration,
+                    onComplete: completeEmbeddedWebLogin,
+                    onCancel: { message in
+                        if let message {
+                            restartsQRAfterWebLogin = false
+                            image = nil
+                            status = message
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    private var embeddedWebLoginConfiguration: PlatformWebLoginConfiguration? {
+        PlatformWebLoginConfiguration.configuration(for: provider)
+    }
+
+    private func completeEmbeddedWebLogin(_ cookieHeader: String) {
+        isFinishingWebLogin = true
+        restartsQRAfterWebLogin = false
+        Task {
+            defer {
+                isFinishingWebLogin = false
+                isUsingWebLogin = false
+            }
+            do {
+                let values = QQMusicAuth.parseCookieHeader(cookieHeader)
+                let credentials: [String: String]
+                let nickname: String
+                switch provider {
+                case .qq:
+                    if let message = QQMusicAuth.loginValidationMessage(values) {
+                        throw ProviderRequestError.unknown(message)
+                    }
+                    let candidate = QQMusicAuth(persistsSession: false)
+                    candidate.importCookies(values, nickname: nil)
+                    credentials = candidate.exportedCredentials
+                    nickname = candidate.nickname.isEmpty ? "鹅语用户" : candidate.nickname
+                case .qishui:
+                    guard let sessionID = values["sessionid"] ?? values["sessionid_ss"],
+                          QishuiMusicAPI.validSessionID(sessionID) else {
+                        throw QishuiError.expiredLogin
+                    }
+                    let profile = try await qishuiAuth.profile(sessionID: sessionID, cookie: cookieHeader)
+                    credentials = QishuiMusicAPI.loginCredentials(
+                        sessionID: sessionID,
+                        profile: profile,
+                        cookie: cookieHeader
+                    )
+                    nickname = credentials["nickname"] ?? "蒸汽用户"
+                default:
+                    throw MusicProviderError.unsupported
+                }
+                if !(await finish(credentials: credentials, nickname: nickname)) {
+                    image = nil
+                }
+            } catch {
+                image = nil
+                status = error.localizedDescription
             }
         }
     }
@@ -301,7 +397,8 @@ struct PlatformLoginSheet: View {
             }
         }
     }
-    private func finish(credentials: [String: String], nickname: String) async {
+    @discardableResult
+    private func finish(credentials: [String: String], nickname: String) async -> Bool {
         isSaving = true
         defer { isSaving = false }
         do {
@@ -316,8 +413,11 @@ struct PlatformLoginSheet: View {
                 }
             }
             done()
+            return true
         } catch is CancellationError {
+            return false
         } catch { status = error.localizedDescription }
+        return false
     }
     private static func qrImage(_ value: String) -> PlatformImage? {
         let filter = CIFilter.qrCodeGenerator()
