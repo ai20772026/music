@@ -451,16 +451,16 @@ struct NowPlayingArtworkMeshBackdrop: View {
         let seam = min(size.height, max(0, seamY))
 
         if seam > 0.5 {
-            layer.draw(
-                image,
-                in: CGRect(x: 0, y: 0, width: size.width, height: seam),
-                sourceRect: CGRect(x: 0, y: 0, width: 32, height: 1)
-            )
+            let topEdge = CGRect(x: 0, y: 0,
+                                 width: CGFloat(mesh.image.width), height: 1)
+            if let edgeImage = mesh.image.cropping(to: topEdge) {
+                let edge = Image(decorative: edgeImage, scale: 1).interpolation(.low)
+                layer.draw(edge, in: CGRect(x: 0, y: 0, width: size.width, height: seam))
+            }
         }
         layer.draw(
             image,
-            in: CGRect(x: 0, y: seam, width: size.width, height: max(0, size.height - seam)),
-            sourceRect: CGRect(x: 0, y: 0, width: 32, height: 32)
+            in: CGRect(x: 0, y: seam, width: size.width, height: max(0, size.height - seam))
         )
     }
 }

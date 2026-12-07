@@ -676,9 +676,7 @@ enum CoverRotation {
 /// its content already has the final layout, and the transparent cover would
 /// show the page underneath at the corners. This embedded controller receives
 /// the system's rotation callbacks and, for the length of the rotation only,
-/// puts a snapshot of the player's own background behind the cover, scaled to
-/// fill a square on the screen's long side. UIKit keeps it centered, so it
-/// covers both orientations without being resized or rendered a second time.
+/// puts a dark square behind the transparent cover.
 private struct CoverRotationBackdrop: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ controller: Controller, context: Context) {}
@@ -706,8 +704,8 @@ private struct CoverRotationBackdrop: UIViewControllerRepresentable {
             super.viewWillTransition(to: size, with: coordinator)
             coordinator.animate(alongsideTransition: { [weak self] _ in
                 // The cover already has its final layout, but UIKit also gives
-                // the cover and the native views inside it (such as the Metal
-                // background) frame animations from the old size. Drop them:
+                // the cover and child layers frame animations from the old
+                // size. Drop them:
                 // the content keeps its final size and only the cover's center
                 // follows the turning window, so everything stays centered.
                 guard let surface = self?.coverSurface else { return }
@@ -726,10 +724,7 @@ private struct CoverRotationBackdrop: UIViewControllerRepresentable {
         }
 
         private func showBackdrop() {
-            guard let surface = coverSurface, let container = surface.superview,
-                  let background = Self.firstView(of: FluidBackgroundNativeView.self, in: surface),
-                  background.bounds.width > 0, background.bounds.height > 0,
-                  let snapshot = background.snapshotView(afterScreenUpdates: false) else { return }
+            guard let surface = coverSurface, let container = surface.superview else { return }
             backdrop?.removeFromSuperview()
             let screen = container.window?.screen.bounds.size ?? UIScreen.main.bounds.size
             let side = max(screen.width, screen.height)
@@ -740,11 +735,6 @@ private struct CoverRotationBackdrop: UIViewControllerRepresentable {
             square.backgroundColor = .black
             square.isUserInteractionEnabled = false
             square.accessibilityElementsHidden = true
-            // Aspect-fill the square with the current background.
-            let scale = side / min(background.bounds.width, background.bounds.height)
-            snapshot.center = CGPoint(x: side / 2, y: side / 2)
-            snapshot.transform = CGAffineTransform(scaleX: scale, y: scale)
-            square.addSubview(snapshot)
             container.insertSubview(square, belowSubview: surface)
             backdrop = square
         }
@@ -771,13 +761,6 @@ private struct CoverRotationBackdrop: UIViewControllerRepresentable {
             settleDescendants(of: surface.layer)
         }
 
-        private static func firstView<T: UIView>(of type: T.Type, in root: UIView) -> T? {
-            if let match = root as? T { return match }
-            for child in root.subviews {
-                if let match = firstView(of: type, in: child) { return match }
-            }
-            return nil
-        }
     }
 }
 
