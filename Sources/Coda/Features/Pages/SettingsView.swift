@@ -11,10 +11,10 @@ struct SettingsView: View {
     @AppStorage(Theme.customForegroundColorHexKey) private var customForegroundColorHex = "EC4949"
     #if os(iOS)
     @AppStorage(Theme.nowPlayingArtworkBottomFadeEnabledKey) private var artworkBottomFadeEnabled = true
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeIntensityKey) private var artworkBottomFadeIntensity = 0.15
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeBlurKey) private var artworkBottomFadeBlur = 22.0
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeLengthKey) private var artworkBottomFadeLength = 0.36
-    @AppStorage(Theme.nowPlayingArtworkDispersionEnabledKey) private var artworkDispersionEnabled = true
+    @AppStorage(Theme.nowPlayingArtworkBottomFadeIntensityKey) private var artworkBottomFadeIntensity = 0.22
+    @AppStorage(Theme.nowPlayingArtworkBottomFadeBlurKey) private var artworkBottomFadeBlur = 32.0
+    @AppStorage(Theme.nowPlayingArtworkBottomFadeLengthKey) private var artworkBottomFadeLength = 0.45
+    @AppStorage(Theme.nowPlayingArtworkDispersionEnabledKey) private var artworkDispersionEnabled = false
     @AppStorage(Theme.nowPlayingArtworkDispersionIntensityKey) private var artworkDispersionIntensity = 1.0
     #endif
     @StateObject private var customSourcesPresentation = CustomSourcesPresentation()
@@ -88,7 +88,7 @@ struct SettingsView: View {
                                 Text("\(Int((artworkBottomFadeIntensity * 100).rounded()))%")
                                     .foregroundStyle(.secondary)
                             }
-                            Slider(value: $artworkBottomFadeIntensity, in: 0.03...0.32)
+                            Slider(value: $artworkBottomFadeIntensity, in: 0.03...0.55)
 
                             HStack {
                                 Text("模糊程度")

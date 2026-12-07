@@ -53,10 +53,10 @@ struct NowPlayingView: View {
     @ScaledMetric(relativeTo: .title3) private var iPadMetadataHeight: CGFloat = 56
     #if os(iOS)
     @AppStorage(Theme.nowPlayingArtworkBottomFadeEnabledKey) private var artworkBottomFadeEnabled = true
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeIntensityKey) private var artworkBottomFadeIntensity = 0.15
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeBlurKey) private var artworkBottomFadeBlur = 22.0
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeLengthKey) private var artworkBottomFadeLength = 0.36
-    @AppStorage(Theme.nowPlayingArtworkDispersionEnabledKey) private var artworkDispersionEnabled = true
+    @AppStorage(Theme.nowPlayingArtworkBottomFadeIntensityKey) private var artworkBottomFadeIntensity = 0.22
+    @AppStorage(Theme.nowPlayingArtworkBottomFadeBlurKey) private var artworkBottomFadeBlur = 32.0
+    @AppStorage(Theme.nowPlayingArtworkBottomFadeLengthKey) private var artworkBottomFadeLength = 0.45
+    @AppStorage(Theme.nowPlayingArtworkDispersionEnabledKey) private var artworkDispersionEnabled = false
     @AppStorage(Theme.nowPlayingArtworkDispersionIntensityKey) private var artworkDispersionIntensity = 1.0
     #endif
     #if os(iOS)
@@ -101,10 +101,12 @@ struct NowPlayingView: View {
 
                 #if os(iOS)
                 if usesPortraitLayout(size: geo.size) {
+                    portraitLayout(size: geo.size, topSafeAreaInset: geo.safeAreaInsets.top)
                     if artworkBottomFadeEnabled, portraitShowsArtwork, portraitArtworkPageFrame.width > 0 {
                         portraitArtworkBottomFade(size: geo.size, safeAreaInsets: geo.safeAreaInsets)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
-                    portraitLayout(size: geo.size, topSafeAreaInset: geo.safeAreaInsets.top)
                 } else {
                     regularLayout(size: geo.size)
                 }
@@ -730,16 +732,18 @@ struct NowPlayingView: View {
         let maskedArtworkBottom = topPadding + artworkFrame.maxY + bottomBleed
         let gradientStart = min(size.height, max(0, maskedArtworkBottom - fullBleedHeight * artworkBottomFadeLength))
         let gradientHeight = max(0, size.height + safeAreaInsets.bottom - gradientStart)
-        let edgeColor = portraitArtworkBottomColor ?? colors.secondary
+        let edgeColor = portraitArtworkBottomColor ?? colors.primary
+        let backgroundColor = backgroundColorScheme == .dark ? Color.black : Color.white
+        let backgroundOpacity = backgroundColorScheme == .dark ? 0.14 : 0.08
         let dispersionHeight = min(190, max(48, gradientHeight * 0.32))
 
         return ZStack(alignment: .top) {
             LinearGradient(stops: [
                 .init(color: .clear, location: 0),
-                .init(color: edgeColor.opacity(artworkBottomFadeIntensity * 0.4), location: 0.14),
-                .init(color: edgeColor.opacity(artworkBottomFadeIntensity), location: 0.42),
-                .init(color: edgeColor.opacity(artworkBottomFadeIntensity * 0.53), location: 0.76),
-                .init(color: .clear, location: 1)
+                .init(color: edgeColor.opacity(artworkBottomFadeIntensity * 0.24), location: 0.16),
+                .init(color: edgeColor.opacity(artworkBottomFadeIntensity * 0.78), location: 0.46),
+                .init(color: edgeColor.opacity(artworkBottomFadeIntensity * 0.56), location: 0.78),
+                .init(color: backgroundColor.opacity(backgroundOpacity), location: 1)
             ], startPoint: .top, endPoint: .bottom)
             .blur(radius: CGFloat(artworkBottomFadeBlur))
 
@@ -802,14 +806,6 @@ struct NowPlayingView: View {
             }
         }
         .frame(height: gradientHeight)
-        .mask {
-            LinearGradient(stops: [
-                .init(color: .black, location: 0),
-                .init(color: .black, location: 0.56),
-                .init(color: .black.opacity(0.48), location: 0.82),
-                .init(color: .clear, location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-        }
         .frame(maxHeight: .infinity, alignment: .bottom)
         .offset(y: safeAreaInsets.bottom)
         .animation(.easeInOut(duration: 0.8), value: portraitArtworkBottomColor)

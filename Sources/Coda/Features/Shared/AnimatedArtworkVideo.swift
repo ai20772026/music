@@ -49,7 +49,7 @@ struct AnimatedArtworkVideo: View {
         }
         .onChange(of: isPlaying) { _ in
             if isPlaying && shouldPlay {
-                playback.restart(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
+                playback.resume(url: url, shouldPlay: true, preferredPeakBitRate: preferredPeakBitRate)
             } else {
                 playback.setPlaying(false)
             }

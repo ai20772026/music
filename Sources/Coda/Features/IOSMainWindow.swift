@@ -783,6 +783,8 @@ private struct CoverRotationBackdrop: UIViewControllerRepresentable {
 
 public struct IOSMainWindow: View {
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
+    @AppStorage(Theme.pageBackgroundColorHexKey) private var pageBackgroundColorHex = "EC4949"
     @AppStorage(Theme.customForegroundEnabledKey) private var customForegroundEnabled = false
     @AppStorage(Theme.customForegroundColorHexKey) private var customForegroundColorHex = "EC4949"
     @StateObject private var player = PlayerService.shared
@@ -1009,6 +1011,14 @@ public struct IOSMainWindow: View {
             }
         } else {
             tabInterface
+                .backgroundPreferenceValue(AppPageBackgroundKey.self) { color in
+                    GeometryReader { geometry in
+                        appPageBackground(
+                            baseColor: color ?? Theme.LikedMusic.background(resolvedColorScheme),
+                            size: geometry.size
+                        )
+                    }
+                }
                 .overlay {
                     let path = binding(for: selectedTab)
                     Group {
@@ -1055,6 +1065,23 @@ public struct IOSMainWindow: View {
                     }
                 }
         }
+    }
+
+    private func appPageBackground(baseColor: Color, size: CGSize) -> some View {
+        ZStack {
+            baseColor
+            if pageBackgroundEnabled {
+                FlowingPaletteArtwork(
+                    palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
+                    paletteKey: "profile-\(pageBackgroundColorHex)",
+                    variant: 0,
+                    size: size
+                )
+                .opacity(0.66)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .ignoresSafeArea(.container)
     }
 
     private func nowPlayingPresentation(

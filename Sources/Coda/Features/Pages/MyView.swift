@@ -30,6 +30,7 @@ struct MyView: View {
     @State private var exportDocument: FavoritesTextDocument?
     @StateObject private var lxmcFilePicker = FilePicker()
     @State private var isImportingLXMC = false
+    @State private var pageArtworkTopInset: CGFloat?
     private var phoneLayout = PhonePageLayout()
 
     private var signedInProviders: [MusicProvider] {
@@ -47,13 +48,14 @@ struct MyView: View {
     var body: some View {
         let pageArtwork = isLocalPageArtworkEnabled ? localPageArtwork : nil
         GeometryReader { geometry in
-            let contentTop = max(0, geometry.frame(in: .global).minY)
+            let contentTop = geometry.frame(in: .global).minY
+            let artworkTopInset = pageArtworkTopInset ?? max(0, contentTop)
             let artworkHeight = pageArtwork.map { geometry.size.width / $0.aspectRatio } ?? 0
             ZStack(alignment: .top) {
                 if let pageArtwork {
                     localPageArtworkHeader(
                         image: pageArtwork.image,
-                        height: artworkHeight + contentTop
+                        height: artworkHeight + artworkTopInset
                     )
                     .offset(y: -contentTop)
                 }
@@ -74,7 +76,13 @@ struct MyView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .onAppear(perform: migratePageArtworkTheme)
+            .onAppear {
+                pageArtworkTopInset = max(0, geometry.frame(in: .global).minY)
+                migratePageArtworkTheme()
+            }
+            .onChange(of: geometry.size) { _ in
+                pageArtworkTopInset = max(0, geometry.frame(in: .global).minY)
+            }
         }
         .sheet(isPresented: $showsProfileEditor) {
             LocalProfileEditor(
