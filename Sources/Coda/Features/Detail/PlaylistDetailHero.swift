@@ -364,7 +364,7 @@ struct PlaylistMoreLabel: View {
     }
 }
 
-/// The shown history's platform, with the mark covers carry; nil is this device.
+/// The shown history's platform; nil is this device.
 struct HistorySourceMenu: View {
     @Binding var selection: MusicProvider?
     let providers: [MusicProvider]
@@ -396,13 +396,9 @@ struct HistorySourceMenu: View {
         .accessibilityIdentifier(accessibilityID)
     }
 
-    @ViewBuilder
     private var icon: some View {
-        if let selection {
-            PlatformMark(provider: selection, size: 24)
-        } else {
-            Image(systemName: allIcon).font(.title2.weight(.semibold))
-        }
+        Image(systemName: selection == nil ? allIcon : "music.note")
+            .font(.title2.weight(.semibold))
     }
 }
 

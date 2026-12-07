@@ -191,8 +191,7 @@ private struct AggregateProviderFeatureCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-            HStack(spacing: Theme.Spacing.small) {
-                PlatformMark(provider: provider, size: 24)
+            HStack {
                 Text(provider.name)
                     .font(Theme.Typography.cardTitle)
                     .lineLimit(1)
@@ -352,10 +351,7 @@ struct AggregateSectionHeader: View {
     var action: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.small) {
-            PlatformMark(provider: provider, size: 24)
-            SectionHeader(title: LocalizedStringKey(title), action: action)
-        }
+        SectionHeader(title: LocalizedStringKey(title), action: action)
         .frame(maxWidth: .infinity, minHeight: HomeLayout.songHeaderHeight, alignment: .leading)
         .padding(.horizontal, Theme.Layout.contentInset)
         .aboveHorizontalScroller()
@@ -429,8 +425,7 @@ struct AggregatePageView: View {
         } ?? []
         return ScenePreservingScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.component) {
-                HStack(spacing: Theme.Spacing.control) {
-                    PlatformMark(provider: page.provider, size: 32)
+                HStack {
                     Text(page.title).font(Theme.Typography.detailTitle).lineLimit(1)
                 }
                 if scenes.isEmpty {
@@ -481,8 +476,7 @@ struct AggregatePageView: View {
     private var grid: some View {
         ScenePreservingScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.component) {
-                HStack(spacing: Theme.Spacing.control) {
-                    PlatformMark(provider: page.provider, size: 32)
+                HStack {
                     Text(page.title).font(Theme.Typography.detailTitle).lineLimit(1)
                 }
                 if case .radars = page, home?.radars.isEmpty == true {

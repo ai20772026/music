@@ -69,18 +69,6 @@ extension EnvironmentValues {
     }
 }
 
-private struct ShowsTrackPlatformMarksKey: EnvironmentKey {
-    static let defaultValue = true
-}
-extension EnvironmentValues {
-    /// Whether rows mark the platforms in `trackVersions`; the versions still
-    /// drive the playing state and the version menu when hidden.
-    var showsTrackPlatformMarks: Bool {
-        get { self[ShowsTrackPlatformMarksKey.self] }
-        set { self[ShowsTrackPlatformMarksKey.self] = newValue }
-    }
-}
-
 private struct TrackSourceControlsKey: EnvironmentKey {
     static let defaultValue = false
 }
@@ -142,7 +130,6 @@ struct TrackRow: View {
     @ScaledMetric(relativeTo: .body) private var denseRowHeight: CGFloat = Theme.Layout.denseTrackRowHeight
     @Environment(\.denseTrackRows) private var denseRows
     @Environment(\.trackVersions) private var trackVersions
-    @Environment(\.showsTrackPlatformMarks) private var showsPlatformMarks
     @Environment(\.trackSourceControlsEnabled) private var sourceControlsEnabled
     @ObservedObject private var sourcePolicies = TrackSourcePolicyStore.shared
     @ScaledMetric(relativeTo: .body) private var compactAlbumRowHeight: CGFloat = 50
@@ -253,7 +240,6 @@ struct TrackRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 HStack(spacing: Theme.Spacing.tight + 2) {
-                    if showsPlatformMarks { PlatformMarkRow(providers: versions.map(\.provider), size: 14) }
                     if showsAlbumSubtitle, !track.album.name.isEmpty {
                         Text("\(track.artistNames)\(!isCompact && style == .likedMusic ? " · " : " - ")\(track.album.name)")
                             .font(Theme.Typography.secondary)

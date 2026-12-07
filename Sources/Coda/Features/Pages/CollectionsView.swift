@@ -202,16 +202,13 @@ struct CollectionsView: View {
     private func platformChip(_ provider: MusicProvider?) -> some View {
         let isSelected = page.platform == provider
         return Button { page.platform = provider } label: {
-            HStack(spacing: 6) {
-                if let provider { PlatformMark(provider: provider, size: 16).accessibilityHidden(true) }
-                Text(provider.map { LocalizedStringKey($0.shortName) } ?? "全部")
-            }
-            .font(Theme.Typography.secondary.weight(isSelected ? .semibold : .regular))
-            .foregroundStyle(isSelected ? Theme.accent : Color.primary)
-            .padding(.horizontal, 12)
-            .frame(height: 32)
-            .background(Capsule().fill(isSelected ? Theme.accent.opacity(0.14) : Color.primary.opacity(0.06)))
-            .contentShape(Capsule())
+            Text(provider.map { LocalizedStringKey($0.shortName) } ?? "全部")
+                .font(Theme.Typography.secondary.weight(isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? Theme.accent : Color.primary)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(Capsule().fill(isSelected ? Theme.accent.opacity(0.14) : Color.primary.opacity(0.06)))
+                .contentShape(Capsule())
         }
         .buttonStyle(PressableButtonStyle(pressScale: 0.94))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -257,7 +254,7 @@ struct CollectionsView: View {
             ForEach(albums) { album in
                 let item = page.version(of: album)
                 Button { open(album.id) } label: {
-                    AlbumWallCard(album: item, fallbackCover: album.shown.picUrl, providers: album.providers,
+                    AlbumWallCard(album: item, fallbackCover: album.shown.picUrl,
                                   cornerRadius: phoneLayout.isEnabled ? 16 : Theme.Radius.cover)
                 }
                 .buttonStyle(.interactiveCard)
@@ -281,7 +278,10 @@ struct CollectionsView: View {
                 Button { openDestination(.artist(item.id)) } label: {
                     VStack(spacing: Theme.Spacing.tight) {
                         ProfileDetailArtistCardBody(artist: item)
-                        PlatformMarkRow(providers: artist.providers, size: 14)
+                        Text(artist.providers.map(\.shortName).joined(separator: " · "))
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -306,7 +306,6 @@ struct CollectionsView: View {
     private var failures: some View {
         ForEach(collections.failures, id: \.provider) { failure in
             HStack(spacing: Theme.Spacing.small) {
-                PlatformMark(provider: failure.provider, size: 20).foregroundStyle(.secondary)
                 Text(failure.message).lineLimit(2).foregroundStyle(.secondary)
                 Button("重试") { Task { await collections.load(failure.provider, force: true) } }
             }
@@ -322,11 +321,10 @@ struct CollectionsView: View {
     }
 }
 
-/// An album on the wall or on a shelf, marked with the platforms it is saved on.
+/// An album on the wall or on a shelf.
 struct AlbumWallCard: View {
     let album: AlbumSummary
     var fallbackCover: String?
-    let providers: [MusicProvider]
     var cornerRadius: CGFloat = Theme.Radius.cover
 
     private var cover: String? { album.picUrl?.isEmpty == false ? album.picUrl : fallbackCover }
@@ -334,7 +332,6 @@ struct AlbumWallCard: View {
     var body: some View {
         CoverCardBody(coverURL: cover?.resizedImageURL(384), title: album.name, subtitle: album.artistName,
                       cornerRadius: cornerRadius)
-            .overlay(alignment: .topLeading) { CoverPlatformMarks(providers: providers) }
     }
 }
 

@@ -64,8 +64,7 @@ struct ExploreView: View {
             recommendationDestination = .providerPlaylistCategory(provider, "推荐歌单", .recommended)
         }
         return VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-            HStack(spacing: Theme.Spacing.control) {
-                PlatformMark(provider: provider, size: 28)
+            HStack {
                 Text(provider.name)
                     .font(Theme.Typography.sectionTitle)
                     .lineLimit(1)
@@ -100,9 +99,7 @@ struct ExploreView: View {
     #if os(iOS)
     private var bilibiliSection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-            HStack(spacing: Theme.Spacing.control) {
-                Image(systemName: "play.rectangle.fill")
-                    .font(.system(size: 24))
+            HStack {
                 Text("碧丽")
                     .font(Theme.Typography.sectionTitle)
                 Spacer()
@@ -252,8 +249,7 @@ struct ProviderToplistsView: View {
         let providers = aggregate.browsingProviders
         ScenePreservingScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.component) {
-                HStack(spacing: Theme.Spacing.control) {
-                    PlatformMark(provider: provider, size: 32)
+                HStack {
                     Text(provider.name).font(Theme.Typography.detailTitle).lineLimit(1)
                 }
                 if let charts = model.toplistsByProvider[provider], !charts.isEmpty {

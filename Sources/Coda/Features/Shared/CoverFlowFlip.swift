@@ -28,7 +28,6 @@ final class CoverFlowFlip {
     /// The row being left, held in place until the next one is ready.
     private var outgoing: CALayer?
     private var loads: [Task<Void, Never>] = []
-    private var marks: [[MusicProvider]: CGImage] = [:]
     private var scale: CGFloat = 2
     /// The floor's gray: black in dark mode, white in light.
     private var floor: CGFloat = 0
@@ -332,13 +331,12 @@ final class CoverFlowFlip {
     }
 
     private func card(_ item: CoverFlowItem, at distance: CGFloat, geometry: CoverFlowGeometry) -> CoverFlowCardLayer {
-        let card = CoverFlowCardLayer(side: geometry.side, scale: scale, floor: floor)
+        let card = CoverFlowCardLayer(side: geometry.side, floor: floor)
         card.position = CGPoint(x: geometry.center.x + geometry.x(distance), y: geometry.center.y)
         card.transform = geometry.pose(distance)
         // Apart enough that a turning cover never cuts through its neighbours.
         card.zPosition = -abs(distance) * geometry.side * 2
         card.shade.opacity = Float(geometry.dimming(distance))
-        card.setMarks(marks(of: item.providers, side: geometry.side))
         if let url = item.coverURL {
             if let image = ImageCache.shared.cachedImage(for: url)?.flipImage {
                 card.setCover(image)
@@ -350,14 +348,6 @@ final class CoverFlowFlip {
             }
         }
         return card
-    }
-
-    private func marks(of providers: [MusicProvider], side: CGFloat) -> CGImage? {
-        guard !providers.isEmpty else { return nil }
-        if let known = marks[providers] { return known }
-        let image = CoverPlatformMarks.image(of: providers, side: side, scale: scale)
-        marks[providers] = image
-        return image
     }
 
     private func addCaption(_ item: CoverFlowItem, geometry: CoverFlowGeometry, size: CGSize) {
@@ -450,10 +440,9 @@ final class CoverFlowCardLayer: CALayer {
 
     let shade = CALayer()
     private let face = CALayer()
-    private let markLayer = CALayer()
     private let mirror = CALayer()
 
-    init(side: CGFloat, scale: CGFloat, floor: CGFloat = 0) {
+    init(side: CGFloat, floor: CGFloat = 0) {
         super.init()
         // `floor` is the floor's gray; the reflection's height is kept apart so dark mode stays black.
         let reflection = side * CoverFlowGeometry.reflectionRatio
@@ -464,8 +453,6 @@ final class CoverFlowCardLayer: CALayer {
         allowsEdgeAntialiasing = true
 
         face.frame = CGRect(x: 0, y: 0, width: side, height: side)
-        markLayer.frame = face.frame
-        markLayer.contentsScale = scale
         let ground = CALayer()
         ground.frame = CGRect(x: 0, y: side + 1, width: side, height: reflection)
         ground.masksToBounds = true
@@ -485,8 +472,8 @@ final class CoverFlowCardLayer: CALayer {
 
         ground.addSublayer(mirror)
         ground.addSublayer(fade)
-        for layer in [face, markLayer, ground, shade] { addSublayer(layer) }
-        for layer in [self, face, markLayer, ground, mirror, fade, shade] { layer.actions = Self.stillActions }
+        for layer in [face, ground, shade] { addSublayer(layer) }
+        for layer in [self, face, ground, mirror, fade, shade] { layer.actions = Self.stillActions }
     }
 
     /// Core Animation copies layers for presentation.
@@ -498,7 +485,6 @@ final class CoverFlowCardLayer: CALayer {
         mirror.contents = image
     }
 
-    func setMarks(_ image: CGImage?) { markLayer.contents = image }
 }
 
 /// The floor's shading, shared by the live row and its turning picture.

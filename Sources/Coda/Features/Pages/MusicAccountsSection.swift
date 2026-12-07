@@ -555,16 +555,15 @@ struct PlatformLoginPanel: View {
                     isBusy = false
                     selection = .music(item)
                 } label: {
-                    VStack(spacing: 4) {
-                        PlatformMark(provider: item, size: 22)
-                        Text(Self.shortName(item)).font(.caption2.weight(selected ? .semibold : .regular)).lineLimit(1)
-                    }
-                    .foregroundStyle(selected ? Theme.accent : .secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(selected ? Theme.accent.opacity(0.12) : .clear))
-                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Text(Self.shortName(item))
+                        .font(.caption2.weight(selected ? .semibold : .regular))
+                        .lineLimit(1)
+                        .foregroundStyle(selected ? Theme.accent : .secondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(selected ? Theme.accent.opacity(0.12) : .clear))
+                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.name)
@@ -577,19 +576,15 @@ struct PlatformLoginPanel: View {
                 isBusy = false
                 selection = .bilibili
             } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "play.rectangle.fill")
-                        .font(.system(size: 22, weight: .semibold))
-                    Text("碧丽")
-                        .font(.caption2.weight(selected ? .semibold : .regular))
-                        .lineLimit(1)
-                }
-                .foregroundStyle(selected ? Theme.accent : .secondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(selected ? Theme.accent.opacity(0.12) : .clear))
-                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Text("碧丽")
+                    .font(.caption2.weight(selected ? .semibold : .regular))
+                    .lineLimit(1)
+                    .foregroundStyle(selected ? Theme.accent : .secondary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(selected ? Theme.accent.opacity(0.12) : .clear))
+                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("碧丽")

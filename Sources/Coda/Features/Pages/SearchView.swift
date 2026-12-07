@@ -687,7 +687,7 @@ struct SearchView: View {
                     switch platform.source {
                     case .music(let provider):
                         scopeChip(platform.name, selected: session.scope == .platform(provider),
-                                  color: provider.palette.first ?? Theme.accent, provider: provider) {
+                                  color: provider.palette.first ?? Theme.accent) {
                             session.scope = .platform(provider)
                         }
                     case .plugin(let kind, let id):
@@ -697,8 +697,7 @@ struct SearchView: View {
                         }
                     case .bilibili:
                         scopeChip(platform.name, selected: session.scope == .bilibili,
-                                  color: Color(red: 0.92, green: 0.22, blue: 0.42),
-                                  systemImage: "play.rectangle.fill") {
+                                  color: Color(red: 0.92, green: 0.22, blue: 0.42)) {
                             session.scope = .bilibili
                         }
                     }
@@ -710,13 +709,11 @@ struct SearchView: View {
     }
 
     private func scopeChip(_ title: String, selected: Bool, color: Color,
-                           provider: MusicProvider? = nil, systemImage: String? = nil,
+                           systemImage: String? = nil,
                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Theme.Spacing.tight) {
-                if let provider {
-                    PlatformMark(provider: provider, size: 16)
-                } else if let systemImage {
+                if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 12, weight: .semibold))
                 }
@@ -873,7 +870,6 @@ private struct SearchResultsView: View {
         }
         .environment(\.denseTrackRows, model.tab == .all)
         .environment(\.trackVersions, merged == nil ? [:] : aggregate.versions.songs)
-        .environment(\.showsTrackPlatformMarks, false)
         .environment(\.trackSourceControlsEnabled, true)
         .contentCrossfade(on: model.tab)
         .loadingCrossfade(isPending)

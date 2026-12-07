@@ -60,8 +60,7 @@ struct SwitcherCard: View {
         HStack(spacing: 10) {
             avatar
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    PlatformMark(provider: identity.provider, size: 16)
+                HStack {
                     Text(identity.title).font(.system(size: 14, weight: .bold)).lineLimit(1)
                 }
                 HStack(spacing: 5) {

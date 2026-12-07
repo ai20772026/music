@@ -290,7 +290,6 @@ struct CoverCardBody: View {
     var size: CGFloat = Theme.Layout.cardSize
     var cornerRadius: CGFloat = Theme.Radius.cover
     var reservesTitleSpace = false
-    var badge: MusicProvider?
     var onPlay: (() -> Void)?
 
     @State private var isHovering = false
@@ -314,11 +313,6 @@ struct CoverCardBody: View {
                     if playCount > 0 {
                         PlayCountBadge(count: playCount)
                             .padding(Theme.Spacing.small)
-                    }
-                }
-                .overlay(alignment: .topLeading) {
-                    if let badge {
-                        CoverPlatformMarks(providers: [badge])
                     }
                 }
                 .overlay(alignment: .bottomLeading) {
@@ -505,9 +499,6 @@ private struct HomeToplistPreview: View, Equatable {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                         HStack(spacing: Theme.Spacing.tight) {
-                            if let provider {
-                                PlatformMark(provider: provider, size: 16).accessibilityHidden(true)
-                            }
                             Text(chart.name)
                                 .font(Theme.Typography.trackTitle)
                                 .lineLimit(1)

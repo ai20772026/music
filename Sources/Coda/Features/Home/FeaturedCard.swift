@@ -76,10 +76,7 @@ struct FeaturedCard: View {
     }
 
     private var mark: some View {
-        HStack(spacing: 6) {
-            PlatformMark(provider: provider, size: 20)
-            Text(provider.shortName).font(.system(size: 14, weight: .bold, design: .rounded))
-        }
+        Text(provider.shortName).font(.system(size: 14, weight: .bold, design: .rounded))
         .shadow(color: .black.opacity(artwork.isMix ? 0.1 : 0.45), radius: 4)
         .padding(.top, 17)
         .padding(.leading, Theme.Spacing.component)

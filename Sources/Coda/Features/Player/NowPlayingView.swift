@@ -1816,11 +1816,8 @@ private struct NowPlayingTrackInfoRow: View {
             if let onAddToPlaylist { onAddToPlaylist() }
             else { showAddToPlaylist = true }
         } label: {
-            Image(track.provider.addToPlaylistIcon)
-                .renderingMode(.template)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 22, height: 22)
+            Image(systemName: "plus")
+                .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .background {

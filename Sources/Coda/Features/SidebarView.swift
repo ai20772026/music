@@ -97,8 +97,7 @@ struct SidebarView: View {
     }
 
     private func platformHeader(_ provider: MusicProvider) -> some View {
-        HStack(spacing: 8) {
-            PlatformMark(provider: provider, size: 20)
+        HStack {
             Text(provider.name)
                 .font(.system(size: sectionTextSize, weight: .bold))
                 .foregroundStyle(.primary)

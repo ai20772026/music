@@ -76,7 +76,7 @@ struct BilibiliPlatformSearchResultsView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 72)
             } else if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                EmptyStateView(icon: "play.rectangle", title: "搜索碧丽视频")
+                EmptyStateView(icon: "magnifyingglass", title: "搜索碧丽视频")
                     .frame(maxWidth: .infinity, minHeight: 140)
             } else {
                 if model.entries.isEmpty, model.isLoading {
@@ -574,7 +574,7 @@ struct BilibiliView: View {
                                 || model.selectedSeason != nil
                                 || (model.folders.isEmpty && model.subscribedSeasons.isEmpty))
                             && !model.isLoading && model.errorMessage == nil {
-                            Label("暂无内容", systemImage: "play.rectangle")
+                            Text("暂无内容")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -725,13 +725,6 @@ struct BilibiliAccountCard: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            ZStack {
-                Circle().fill(.white.opacity(0.18))
-                Image(systemName: "play.rectangle.fill")
-                    .font(.system(size: 18, weight: .semibold))
-            }
-            .frame(width: 40, height: 40)
-
             VStack(alignment: .leading, spacing: 4) {
                 Text("碧丽")
                     .font(.system(size: 14, weight: .bold))

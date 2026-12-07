@@ -68,8 +68,7 @@ struct LibraryAccountHeader<More: View>: View {
 
     private var platformLine: some View {
         let provider = current?.provider ?? loginProvider
-        return HStack(spacing: 6) {
-            PlatformMark(provider: provider, size: 16)
+        return HStack {
             Text(provider.name)
                 .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)

@@ -75,7 +75,7 @@ struct AggregateLibrarySections: View {
                 .padding(.horizontal, insetsHeaders ? Theme.Layout.contentInset : 0)
             HomeCoverShelf(items: Array(collections.albums.prefix(24)), cardWidth: Theme.Layout.cardSize, rows: 1) { album in
                 Button { openDestination(.album(album.shown.id)) } label: {
-                    AlbumWallCard(album: album.shown, providers: album.providers)
+                    AlbumWallCard(album: album.shown)
                 }
                 .buttonStyle(.interactiveCard)
             }
@@ -173,8 +173,7 @@ private struct PlatformSectionHeader: View {
     var body: some View {
         HStack(alignment: .center, spacing: Theme.Spacing.small) {
             Button(action: action) {
-                HStack(alignment: .center, spacing: Theme.Spacing.small) {
-                    PlatformMark(provider: provider, size: 20)
+                HStack(alignment: .center) {
                     HStack(spacing: Theme.Spacing.tight) {
                         Text(provider.name)
                             .font(Theme.Typography.sectionTitle.weight(.semibold))

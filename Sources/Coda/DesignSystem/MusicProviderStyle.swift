@@ -11,18 +11,7 @@ extension MusicProvider {
         }
     }
 
-    /// The platform's mark with a plus, drawn in the player controls' line style.
-    var addToPlaylistIcon: String {
-        switch self {
-        case .netease: return "PlaylistAddNetease"
-        case .qq: return "PlaylistAddQQ"
-        case .kugou: return "PlaylistAddKugou"
-        case .qishui: return "PlaylistAddQishui"
-        case .bodian: return "PlaylistAddBodian"
-        }
-    }
-
-    /// Four related tones from the platform's icon, for its generated mix covers.
+    /// Four related tones for its generated mix covers.
     var palette: [Color] {
         func rgb(_ value: UInt32) -> Color {
             Color(red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255)

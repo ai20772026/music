@@ -413,7 +413,6 @@ private struct CoverFlowCover: View, Equatable {
     var body: some View {
         VStack(spacing: 1) {
             face
-                .overlay(alignment: .topLeading) { CoverPlatformMarks(providers: item.providers) }
             Color(white: floor)
                 .frame(width: side, height: side * CoverFlowGeometry.reflectionRatio)
                 .overlay(alignment: .top) { face.scaleEffect(x: 1, y: -1) }
