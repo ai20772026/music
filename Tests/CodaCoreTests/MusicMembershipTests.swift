@@ -43,6 +43,14 @@ struct MusicMembershipTests {
         #expect(MusicMembership.kugou(["status": 0, "data": ["vip_type": 6]]) == .unknown)
     }
 
+    @Test func displayNamesDoNotChangePersistedMembershipValues() {
+        #expect(MusicMembership.qishuiVIP.rawValue == "汽水会员")
+        #expect(MusicMembership.qishuiVIP.displayName == "蒸汽会员")
+        #expect(MusicMembership.bodianVIP.rawValue == "波点会员")
+        #expect(MusicMembership.bodianVIP.displayName == "颠簸会员")
+        #expect(MusicMembership.bodianBigVIP.displayName == "颠簸大会员")
+    }
+
     @Test func oldSavedAccountsDecodeWithoutMembership() throws {
         let json = #"{"id":"qq:42","provider":"qq","userID":"42","nickname":"Fixture","credentials":{}}"#
         let item = try JSONDecoder().decode(MusicAccount.self, from: Data(json.utf8))

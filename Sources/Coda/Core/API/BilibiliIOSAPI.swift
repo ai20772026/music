@@ -101,12 +101,12 @@ enum BilibiliAPIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidResponse: return "哔哩哔哩返回了无法识别的数据"
+        case .invalidResponse: return "碧丽返回了无法识别的数据"
         case .invalidLoginResponse(let status):
-            return "哔哩哔哩登录接口返回了非预期响应（HTTP \(status)）；请刷新二维码后重试"
-        case .api(let code, let message): return "哔哩哔哩请求失败（\(code)）：\(message)"
-        case .invalidVideo: return "请提供有效的哔哩哔哩 BV 号或视频链接"
-        case .notLoggedIn: return "请先登录哔哩哔哩账号"
+            return "碧丽登录接口返回了非预期响应（HTTP \(status)）；请刷新二维码后重试"
+        case .api(let code, let message): return "碧丽请求失败（\(code)）：\(message)"
+        case .invalidVideo: return "请提供有效的碧丽 BV 号或视频链接"
+        case .notLoggedIn: return "请先登录碧丽账号"
         case .noAudio: return "此视频没有可播放的音频流"
         case .previewOnly: return "此视频仅提供试看，无法完整播放"
         }

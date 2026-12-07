@@ -9,7 +9,7 @@ struct QishuiSecurityVerificationView: View {
 
     var body: some View {
         VStack(spacing: Theme.Spacing.component) {
-            Text("汽水音乐安全验证").font(Theme.Typography.sectionTitle)
+            Text("蒸汽安全验证").font(Theme.Typography.sectionTitle)
             QishuiVerificationBrowser(webView: webView)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Button("取消验证", action: onCancel).buttonStyle(.plain)

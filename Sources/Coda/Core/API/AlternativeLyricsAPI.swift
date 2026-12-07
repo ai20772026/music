@@ -10,11 +10,11 @@ enum LyricsSource: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .automatic: return "自动优选"
-        case .netease: return "网易云音乐"
-        case .qqMusic: return "QQ 音乐"
-        case .kugou: return "酷狗音乐"
-        case .qishui: return "汽水音乐"
-        case .bodian: return "波点音乐"
+        case .netease: return "云村"
+        case .qqMusic: return "鹅语"
+        case .kugou: return "犬秀"
+        case .qishui: return "蒸汽"
+        case .bodian: return "颠簸"
         case .lrclib: return "LRCLIB"
         }
     }

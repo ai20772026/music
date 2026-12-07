@@ -7,12 +7,12 @@ enum QishuiPassportError: LocalizedError {
     case initialization, missingSignature, network, invalidResponse, verificationCancelled, verificationUnavailable
     var errorDescription: String? {
         switch self {
-        case .initialization: return "汽水登录安全组件未能加载，请稍后重试"
-        case .missingSignature: return "汽水登录安全校验未就绪，已停止请求，请稍后重试"
-        case .network: return "汽水登录连接失败，请检查网络后重试"
-        case .invalidResponse: return "汽水登录返回了无法识别的数据"
+        case .initialization: return "蒸汽登录安全组件未能加载，请稍后重试"
+        case .missingSignature: return "蒸汽登录安全校验未就绪，已停止请求，请稍后重试"
+        case .network: return "蒸汽登录连接失败，请检查网络后重试"
+        case .invalidResponse: return "蒸汽登录返回了无法识别的数据"
         case .verificationCancelled: return "安全验证未完成，可以刷新二维码后重新登录"
-        case .verificationUnavailable: return "汽水安全验证组件暂时不可用，请稍后重试"
+        case .verificationUnavailable: return "蒸汽安全验证组件暂时不可用，请稍后重试"
         }
     }
 }

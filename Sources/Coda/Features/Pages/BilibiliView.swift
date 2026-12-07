@@ -71,12 +71,12 @@ struct BilibiliPlatformSearchResultsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
             if !supportsVideoResults {
-                Text("哔哩哔哩目前支持视频搜索")
+                Text("碧丽目前支持视频搜索")
                     .font(Theme.Typography.secondary)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 72)
             } else if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                EmptyStateView(icon: "play.rectangle", title: "搜索哔哩哔哩视频")
+                EmptyStateView(icon: "play.rectangle", title: "搜索碧丽视频")
                     .frame(maxWidth: .infinity, minHeight: 140)
             } else {
                 if model.entries.isEmpty, model.isLoading {
@@ -585,7 +585,7 @@ struct BilibiliView: View {
                     }
                 }
             }
-            .navigationTitle("哔哩哔哩")
+            .navigationTitle("碧丽")
             .navigationBarTitleDisplayMode(.inline)
             .task {
                 await model.load()
@@ -733,15 +733,15 @@ struct BilibiliAccountCard: View {
             .frame(width: 40, height: 40)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("哔哩哔哩")
+                Text("碧丽")
                     .font(.system(size: 14, weight: .bold))
                 HStack(spacing: 6) {
                     StatusDot(
                         color: isLoggedIn && isEnabled ? .green : .white.opacity(0.75),
                         help: isLoggedIn ? (isEnabled ? "已登录" : "已关闭") : "未登录",
                         accessibilityLabel: isLoggedIn
-                            ? (isEnabled ? "哔哩哔哩已登录" : "哔哩哔哩已关闭")
-                            : "哔哩哔哩未登录"
+                            ? (isEnabled ? "碧丽已登录" : "碧丽已关闭")
+                            : "碧丽未登录"
                     )
                     Text(isLoggedIn ? accountName ?? (isEnabled ? "已登录" : "已关闭") : "未登录")
                         .font(.system(size: 12))
@@ -806,7 +806,7 @@ struct BilibiliAccountManagementRows: View {
                     presentation.toggleEnabled()
                 }
             } else {
-                Button("登录哔哩哔哩", systemImage: "person.badge.plus") {
+                Button("登录碧丽", systemImage: "person.badge.plus") {
                     presentation.showsQRLogin = true
                 }
             }
@@ -826,7 +826,7 @@ struct BilibiliAccountManagementRows: View {
             }
         }
         .accessibilityLabel(presentation.isLoggedIn
-            ? "哔哩哔哩，\(presentation.accountName ?? "已登录")" : "哔哩哔哩，未登录")
+            ? "碧丽，\(presentation.accountName ?? "已登录")" : "碧丽，未登录")
         .accessibilityValue(presentation.isLoggedIn
             ? (presentation.isEnabled ? "已启用" : "已关闭") : "未登录")
         .accessibilityHint(isReordering
@@ -876,7 +876,7 @@ struct BilibiliAccountPresenter: ViewModifier {
                     Task { await presentation.completeLogin() }
                 }
             }
-            .alert("哔哩哔哩账号操作失败",
+            .alert("碧丽账号操作失败",
                    isPresented: Binding(
                     get: { presentation.errorMessage != nil },
                     set: { if !$0 { presentation.errorMessage = nil } }
@@ -955,7 +955,7 @@ struct BilibiliQRLoginView: View {
             qr = code
             forceRefresh = false
             error = nil
-            status = "请使用哔哩哔哩 App 扫码并确认"
+            status = "请使用碧丽 App 扫码并确认"
             while !Task.isCancelled {
                 try await Task.sleep(for: .seconds(1.8))
                 switch try await BilibiliIOSAPI.shared.pollQR(code.key) {

@@ -163,6 +163,18 @@ struct MainWindow: View {
             }
         }
         #endif
+        #if os(iOS)
+        .background {
+            if UIDevice.current.userInterfaceIdiom == .pad && pageBackgroundEnabled {
+                GeometryReader { geometry in
+                    appPageBackground(
+                        baseColor: Theme.LikedMusic.background(colorScheme),
+                        size: geometry.size
+                    )
+                }
+            }
+        }
+        #endif
         #if os(macOS)
         .background {
             GeometryReader { geometry in
@@ -220,9 +232,6 @@ struct MainWindow: View {
             DesktopLyricsController.shared.sync(with: settings.showDesktopLyrics)
         }
         #if os(macOS)
-        .onChange(of: settings.showMainWindowAmbientBackground) { _ in
-            artworkStore.setArtworkNeeded(needsCurrentArtwork)
-        }
         // Warm the cover as soon as a track loads: the now-playing page only
         // slides in smoothly when the artwork is already in memory.
         .onChange(of: player.hasCurrentTrack) { _ in
@@ -275,7 +284,6 @@ struct MainWindow: View {
                     variant: 0,
                     size: size
                 )
-                .opacity(0.66)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -425,15 +433,6 @@ struct MainWindow: View {
                     .ignoresSafeArea(.container, edges: .top)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
-                    .overlay {
-                        if settings.showMainWindowAmbientBackground {
-                            MainWindowAmbientBackground(
-                                colors: artworkStore.colors,
-                                intensity: settings.mainWindowAmbientBackgroundIntensity
-                            )
-                            .ignoresSafeArea()
-                        }
-                    }
                 SidebarView(selection: sidebarSelection, onSearchSelected: {
                     path = []
                     sidebarSearchFocusRequested = true
@@ -444,7 +443,7 @@ struct MainWindow: View {
                     .padding(.top, DesktopChromeLayout.topInset)
                     .padding(.bottom, SidebarLayout.outerInset)
             }
-            .background(Theme.LikedMusic.background(colorScheme))
+            .background(pageBackgroundEnabled ? Color.clear : Theme.LikedMusic.background(colorScheme))
             .onAppear { mainColumnGeometry.update(layout) }
             .onChange(of: layout) { mainColumnGeometry.update($0) }
         }
@@ -470,15 +469,6 @@ struct MainWindow: View {
                     // The full-screen canvas includes system indicator areas;
                     // shelves still cannot draw outside the window.
                     .clipped()
-                    .overlay {
-                        if settings.showMainWindowAmbientBackground {
-                            MainWindowAmbientBackground(
-                                colors: artworkStore.colors,
-                                intensity: settings.mainWindowAmbientBackgroundIntensity
-                            )
-                            .ignoresSafeArea(.container)
-                        }
-                    }
                 SidebarView(selection: sidebarSelection, onSearchSelected: {
                     path = []
                     sidebarSearchFocusRequested = true
@@ -493,7 +483,10 @@ struct MainWindow: View {
                 IPadMainColumnPlayerBar(geometry: mainColumnGeometry)
                     .padding(.bottom, legacySystemInsets.bottom + legacyKeyboardOverlap)
             }
-            .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+            .background(
+                (pageBackgroundEnabled ? Color.clear : Color(uiColor: .systemBackground))
+                    .ignoresSafeArea()
+            )
             .onAppear { mainColumnGeometry.update(layout) }
             .onChange(of: layout) { next in
                 if scenePhase == .active { mainColumnGeometry.update(next) }
@@ -512,15 +505,6 @@ struct MainWindow: View {
         } detail: {
             IPadDetailColumnContent(geometry: mainColumnGeometry) {
                 detailStack
-            }
-            .overlay {
-                if settings.showMainWindowAmbientBackground {
-                    MainWindowAmbientBackground(
-                        colors: artworkStore.colors,
-                        intensity: settings.mainWindowAmbientBackgroundIntensity
-                    )
-                    .ignoresSafeArea(.container, edges: [.top, .bottom])
-                }
             }
         }
     }
@@ -554,18 +538,6 @@ struct MainWindow: View {
                     SidebarDestinationView(item: selection, searchFocusRequested: $sidebarSearchFocusRequested, onPlaylistDeleted: { selection = .home })
                 }
             }
-                #if os(iOS)
-                .backgroundPreferenceValue(AppPageBackgroundKey.self) { color in
-                    GeometryReader { geometry in
-                        if pageBackgroundEnabled {
-                            appPageBackground(
-                                baseColor: color ?? Theme.LikedMusic.background(colorScheme),
-                                size: geometry.size
-                            )
-                        }
-                    }
-                }
-                #endif
                 .desktopContentClearance()
                 .legacyIPadContentClearance(geometry: mainColumnGeometry)
                 #if os(iOS)
@@ -638,7 +610,7 @@ struct MainWindow: View {
 
     #if os(macOS)
     private var needsCurrentArtwork: Bool {
-        settings.showMainWindowAmbientBackground || player.hasCurrentTrack
+        player.hasCurrentTrack
     }
 
     #endif

@@ -6,6 +6,7 @@ import CoreGraphics
 /// Recommendations of every enabled platform on one page.
 struct AggregateHomeView: View {
     private var phoneLayout = PhonePageLayout()
+    @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openDestination) private var openDestination
     @ObservedObject private var mode = AggregateMode.shared
@@ -47,7 +48,7 @@ struct AggregateHomeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .environment(\.denseTrackRows, true)
-        .background(Theme.LikedMusic.background(colorScheme))
+        .background(pageBackgroundEnabled ? Color.clear : Theme.LikedMusic.background(colorScheme))
         .appTabRootNavigationTitle(String(localized: "推荐"))
         .task(id: likedKey) {
             for home in model.homes { await home.loadSuggestions(force: false) }
@@ -294,7 +295,7 @@ private struct AggregateProviderFeatureCard: View {
         case .similarArtists:
             guard let track = player.currentTrack, track.provider == .netease,
                   let artist = track.artists.first, artist.id > 0 else {
-                ToastCenter.shared.show(String(localized: "播放网易云音乐后可查看相似艺人"))
+                ToastCenter.shared.show(String(localized: "播放云村后可查看相似艺人"))
                 return
             }
             openDestination(.artistSection(artist.id, .similar))
@@ -311,7 +312,7 @@ private struct AggregateProviderFeatureCard: View {
         let mode = AggregateMode.shared
         guard let playlist = mode.likedPlaylist(of: .netease),
               let seed = mode.likedIDs(of: .netease).randomElement() else {
-            ToastCenter.shared.show(String(localized: "先收藏一些网易云音乐歌曲吧"))
+            ToastCenter.shared.show(String(localized: "先收藏一些云村歌曲吧"))
             return
         }
         Task {

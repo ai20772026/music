@@ -75,7 +75,7 @@ final class KugouMusicAPI {
         )
         let json = response.json
         let key = Self.deepString(json, names: ["qrcode", "key"])
-        guard !key.isEmpty else { throw ProviderRequestError.unknown("酷狗二维码生成失败") }
+        guard !key.isEmpty else { throw ProviderRequestError.unknown("犬秀二维码生成失败") }
         return QRLogin(key: key, url: "https://h5.kugou.com/apps/loginQRCode/html/index.html?qrcode=\(Self.urlEncode(key))")
     }
 
@@ -120,7 +120,7 @@ final class KugouMusicAPI {
         var credentials = KugouMusicAuth.shared.exportedCredentials
         credentials["userid"] = userId
         credentials["token"] = token
-        credentials["nickname"] = nick.isEmpty ? "酷狗音乐用户 \(userId)" : nick
+        credentials["nickname"] = nick.isEmpty ? "犬秀用户 \(userId)" : nick
         credentials["avatar"] = avatar
         credentials["vipType"] = "\(vip)"
         return .success(credentials)
@@ -193,7 +193,7 @@ final class KugouMusicAPI {
         let json = response.json
         let code = Self.deepInt(json, names: ["error_code", "errcode", "code"])
         let status = Self.deepInt(json, names: ["status"])
-        guard code == 0 || code == 200, status != 0 else { throw ProviderRequestError.unknown("酷狗歌单读取失败，请检查登录凭证后重试") }
+        guard code == 0 || code == 200, status != 0 else { throw ProviderRequestError.unknown("犬秀歌单读取失败，请检查登录凭证后重试") }
         let raw = Self.deepArrays(json, names: ["lists", "list", "info", "data", "listinfo", "collection_list", "playlist"])
         var seen = Set<Int>()
         return raw.compactMap { item in
@@ -208,7 +208,7 @@ final class KugouMusicAPI {
         let code = int(json["error_code"] ?? json["errcode"] ?? json["code"])
         guard int(json["status"]) == 1, code == 0 || code == 200 else {
             let message = string(json["error_msg"] ?? json["err_msg"] ?? json["msg"] ?? json["message"])
-            throw ProviderRequestError.unknown(message.isEmpty ? "酷狗歌单操作失败（\(code)）" : message)
+            throw ProviderRequestError.unknown(message.isEmpty ? "犬秀歌单操作失败（\(code)）" : message)
         }
     }
 
@@ -217,7 +217,7 @@ final class KugouMusicAPI {
         let data = json["data"] as? [String: Any] ?? json
         let info = data["info"] as? [String: Any] ?? (data["info"] as? [[String: Any]])?.first ?? data
         let id = int(info["listid"] ?? info["id"])
-        guard id > 0 else { throw ProviderRequestError.unknown("酷狗未返回新歌单编号，请刷新歌单列表") }
+        guard id > 0 else { throw ProviderRequestError.unknown("犬秀未返回新歌单编号，请刷新歌单列表") }
         return id
     }
 
@@ -239,7 +239,7 @@ final class KugouMusicAPI {
     private func requirePlaylistLogin() throws {
         let auth = playlistIdentity
         guard !auth.userId.isEmpty, !auth.token.isEmpty else {
-            throw ProviderRequestError.unknown("请先登录酷狗音乐")
+            throw ProviderRequestError.unknown("请先登录犬秀")
         }
     }
 
@@ -248,7 +248,7 @@ final class KugouMusicAPI {
         if playlistCredentials == nil { KugouMusicAuth.shared.prepareDevice() }
         if playlistIdentity.dfid.isEmpty || playlistIdentity.dfid == "-" { try await registerDevice() }
         guard !playlistIdentity.dfid.isEmpty, playlistIdentity.dfid != "-" else {
-            throw ProviderRequestError.unknown("酷狗设备注册失败，请稍后重试")
+            throw ProviderRequestError.unknown("犬秀设备注册失败，请稍后重试")
         }
     }
 
@@ -311,7 +311,7 @@ final class KugouMusicAPI {
             let info = Self.javascriptJSON(named: "specialInfo", in: html, opening: "{", closing: "}") as? [String: Any]
             globalID = Self.string(info?["global_collection_id"])
         }
-        guard !globalID.isEmpty, !globalID.hasPrefix("gcid_") else { throw ProviderRequestError.unknown("未能获取酷狗歌单收藏信息，请刷新后重试") }
+        guard !globalID.isEmpty, !globalID.hasPrefix("gcid_") else { throw ProviderRequestError.unknown("未能获取犬秀歌单收藏信息，请刷新后重试") }
         let auth = KugouMusicAuth.shared
         let response = try await upstreamRequest("/v3/get_list_info", method: "POST",
             data: ["data": [["global_collection_id": globalID]], "userid": Int(auth.userId) ?? 0, "token": auth.token],
@@ -319,7 +319,7 @@ final class KugouMusicAPI {
         try Self.validatePlaylistMutation(response.json)
         let rows = Self.deepArrays(response.json, names: ["info", "list", "data"])
         guard let raw = rows.first(where: { Self.string($0["global_collection_id"]) == globalID }) ?? rows.first else {
-            throw ProviderRequestError.unknown("酷狗歌单收藏信息为空")
+            throw ProviderRequestError.unknown("犬秀歌单收藏信息为空")
         }
         var result = playlist
         result.kugouGlobalCollectionID = globalID
@@ -327,7 +327,7 @@ final class KugouMusicAPI {
         result.kugouCreateListID = Self.string(raw["list_create_listid"] ?? raw["create_listid"] ?? raw["listid"])
         result.kugouCreateGID = Self.string(raw["list_create_gid"] ?? raw["create_gid"])
         guard !(result.kugouCreateUserID ?? "").isEmpty, !(result.kugouCreateListID ?? "").isEmpty else {
-            throw ProviderRequestError.unknown("酷狗未返回歌单创建者信息")
+            throw ProviderRequestError.unknown("犬秀未返回歌单创建者信息")
         }
         return result
     }
@@ -471,7 +471,7 @@ final class KugouMusicAPI {
         )
         guard let data = response.json["data"] as? [String: Any],
               let rows = data["song_list"] as? [[String: Any]] else {
-            throw ProviderRequestError.decoding("酷狗推荐卡片数据格式异常")
+            throw ProviderRequestError.decoding("犬秀推荐卡片数据格式异常")
         }
         return Self.uniqueSongs(rows.compactMap(Self.mapCompleteTrack), limit: limit)
     }
@@ -485,7 +485,7 @@ final class KugouMusicAPI {
                    "page": max(page, 1), "pagesize": min(max(limit, 1), 30), "tags": []]
         )
         guard let rows = response.json["data"] as? [[String: Any]] else {
-            throw ProviderRequestError.decoding("酷狗新歌速递数据格式异常")
+            throw ProviderRequestError.decoding("犬秀新歌速递数据格式异常")
         }
         return Self.uniqueSongs(rows.compactMap(Self.mapCompleteTrack), limit: limit)
     }
@@ -512,7 +512,7 @@ final class KugouMusicAPI {
             URLQueryItem(name: "pagesize", value: "\(min(max(limit, 1), 100))"),
         ]
         guard let url = components.url else {
-            throw ProviderRequestError.unknown("酷狗搜索地址无效")
+            throw ProviderRequestError.unknown("犬秀搜索地址无效")
         }
         let json = try await getJSON(url, ua: Self.browserUA)
         let raw = Self.deepArrays(json, names: ["info", "songs", "song", "list", "data"])
@@ -626,7 +626,7 @@ final class KugouMusicAPI {
 
         var components = URLComponents(string: "https://gateway.kugou.com/complexsearch/v3/search/mixed")!
         components.queryItems = params.map { URLQueryItem(name: $0.key, value: $0.value) }
-        guard let url = components.url else { throw ProviderRequestError.unknown("酷狗综合搜索地址无效") }
+        guard let url = components.url else { throw ProviderRequestError.unknown("犬秀综合搜索地址无效") }
         let headers = [
             "KG-RF": "D4407D2505656C0FDC1621BA6FA3FEB5",
             "KG-FAKE": "359933394",
@@ -935,7 +935,7 @@ final class KugouMusicAPI {
             anonymous: true
         )
         guard let data = response.json["data"] as? [String: Any] else {
-            throw ProviderRequestError.decoding("酷狗新碟数据格式异常")
+            throw ProviderRequestError.decoding("犬秀新碟数据格式异常")
         }
         let groups = ["chn", "eur", "jpn", "kor"].compactMap { data[$0] as? [[String: Any]] }
         var result: [ProviderAlbum] = []
@@ -980,7 +980,7 @@ final class KugouMusicAPI {
         guard let data = response.json["data"] as? [String: Any],
               let groups = data["info"] as? [[String: Any]],
               let hot = groups.first?["singer"] as? [[String: Any]] else {
-            throw ProviderRequestError.decoding("酷狗歌手列表数据格式异常")
+            throw ProviderRequestError.decoding("犬秀歌手列表数据格式异常")
         }
         var seen = Set<String>()
         return Array(hot.compactMap { item -> ProviderArtist? in
@@ -1001,12 +1001,12 @@ final class KugouMusicAPI {
             return lists
         }
         guard let url = URL(string: "https://m.kugou.com/rank/list?json=true") else {
-            throw ProviderRequestError.unknown("酷狗排行榜地址无效")
+            throw ProviderRequestError.unknown("犬秀排行榜地址无效")
         }
         let json = try await getJSON(url, ua: Self.browserUA)
         guard let rank = json["rank"] as? [String: Any],
               let list = rank["list"] as? [[String: Any]] else {
-            throw ProviderRequestError.decoding("酷狗排行榜数据格式异常")
+            throw ProviderRequestError.decoding("犬秀排行榜数据格式异常")
         }
         return list.prefix(limit).compactMap { item in
             let id = Self.int(item["rankid"] ?? item["id"])
@@ -1123,7 +1123,7 @@ final class KugouMusicAPI {
         }
 
         if merged.isEmpty {
-            throw ProviderRequestError.decoding("酷狗排行榜歌曲为空")
+            throw ProviderRequestError.decoding("犬秀排行榜歌曲为空")
         }
 
         // If the main source has rows but missing covers, enrich them without
@@ -1151,7 +1151,7 @@ final class KugouMusicAPI {
                 URLQueryItem(name: "pagesize", value: "\(pageSize)"),
                 URLQueryItem(name: "json", value: "true"),
             ]
-            guard let url = components.url else { throw ProviderRequestError.unknown("酷狗排行榜地址无效") }
+            guard let url = components.url else { throw ProviderRequestError.unknown("犬秀排行榜地址无效") }
             let json = try await getJSON(url, ua: Self.browserUA)
             let rows = (json["songs"] as? [String: Any])?["list"] as? [[String: Any]] ?? []
             let batch = rows.compactMap(Self.mapCompleteTrack)
@@ -1177,7 +1177,7 @@ final class KugouMusicAPI {
             return playlists
         }
         guard let url = URL(string: "https://m.kugou.com/plist/index?json=true&page=1") else {
-            throw ProviderRequestError.unknown("酷狗歌单广场地址无效")
+            throw ProviderRequestError.unknown("犬秀歌单广场地址无效")
         }
         let json = try await getJSON(url, ua: Self.browserUA)
         let rows = (((json["plist"] as? [String: Any])?["list"] as? [String: Any])?["info"] as? [[String: Any]]) ?? []
@@ -1246,7 +1246,7 @@ final class KugouMusicAPI {
 
     private func officialWebTopLists(limit: Int) async throws -> [KugouTopInfo] {
         guard let url = URL(string: "https://www.kugou.com/yy/html/rank.html") else {
-            throw ProviderRequestError.unknown("酷狗官网排行榜地址无效")
+            throw ProviderRequestError.unknown("犬秀官网排行榜地址无效")
         }
         let html = try await getString(url, ua: Self.browserUA)
         let pattern = #"<a title="([^"]+)"[^>]*href="https://www\.kugou\.com/yy/rank/home/1-(\d+)\.html\?from=rank"[\s\S]*?background-image:url\(([^\)]+)\)"#
@@ -1259,7 +1259,7 @@ final class KugouMusicAPI {
             return KugouTopInfo(
                 id: id,
                 name: Self.clean(Self.htmlDecode(groups[1])),
-                updateFrequency: "酷狗官网热门榜单",
+                updateFrequency: "犬秀官网热门榜单",
                 coverURL: URL(string: cover)
             )
         }
@@ -1268,11 +1268,11 @@ final class KugouMusicAPI {
 
     private func officialWebRankSongs(rankID: Int, limit: Int) async throws -> [ProviderSong] {
         guard let url = URL(string: "https://www.kugou.com/yy/rank/home/1-\(rankID).html?from=rank") else {
-            throw ProviderRequestError.unknown("酷狗官网排行榜歌曲地址无效")
+            throw ProviderRequestError.unknown("犬秀官网排行榜歌曲地址无效")
         }
         let html = try await getString(url, ua: Self.browserUA)
         guard let rows = Self.javascriptArray(named: "global.features", in: html) else {
-            throw ProviderRequestError.decoding("酷狗官网排行榜歌曲格式异常")
+            throw ProviderRequestError.decoding("犬秀官网排行榜歌曲格式异常")
         }
         let songs = rows.prefix(limit).compactMap(Self.mapCompleteTrack)
         return songs
@@ -1300,7 +1300,7 @@ final class KugouMusicAPI {
 
     private func officialWebPlaylists(limit: Int, page: String = "https://www.kugou.com/yy/html/special.html") async throws -> [ProviderPlaylist] {
         guard let url = URL(string: page) else {
-            throw ProviderRequestError.unknown("酷狗官网歌单广场地址无效")
+            throw ProviderRequestError.unknown("犬秀官网歌单广场地址无效")
         }
         let html = try await getString(url, ua: Self.browserUA)
         let pattern = #"<li class="s_(\d+)"[\s\S]*?<a[^>]+title="([^"]+)" href="https://www\.kugou\.com/songlist/(gcid_[^/]+)/"[\s\S]*?_src="([^"]+)""#
@@ -1325,11 +1325,11 @@ final class KugouMusicAPI {
 
     private func officialWebPlaylistSongs(listID: Int) async throws -> [ProviderSong] {
         guard let url = URL(string: "https://www.kugou.com/yy/special/single/\(listID).html") else {
-            throw ProviderRequestError.unknown("酷狗官网歌单歌曲地址无效")
+            throw ProviderRequestError.unknown("犬秀官网歌单歌曲地址无效")
         }
         let html = try await getString(url, ua: Self.browserUA)
         guard let rows = Self.javascriptArray(named: "data", in: html) else {
-            throw ProviderRequestError.decoding("酷狗官网歌单歌曲格式异常")
+            throw ProviderRequestError.decoding("犬秀官网歌单歌曲格式异常")
         }
         let songs = rows.compactMap(Self.mapCompleteTrack)
         return songs
@@ -1353,7 +1353,7 @@ final class KugouMusicAPI {
         guard let data = response.json["data"] as? [String: Any],
               let lists = data["list"] as? [[String: Any]],
               let keywords = lists.first?["keywords"] as? [[String: Any]] else {
-            throw ProviderRequestError.decoding("酷狗热搜数据格式异常")
+            throw ProviderRequestError.decoding("犬秀热搜数据格式异常")
         }
         var seen = Set<String>()
         return Array(keywords.compactMap { item -> String? in
@@ -1368,7 +1368,7 @@ final class KugouMusicAPI {
         if playlist.ownerID == playlistIdentity.userId {
             if playlist.isSubscribed == true {
                 guard let id = Self.collectionTrackID(playlist) else {
-                    throw ProviderRequestError.unknown("酷狗收藏歌单缺少原歌单编号，请刷新歌单列表")
+                    throw ProviderRequestError.unknown("犬秀收藏歌单缺少原歌单编号，请刷新歌单列表")
                 }
                 return try await publicPlaylistSongs(globalID: id)
             }
@@ -1401,11 +1401,11 @@ final class KugouMusicAPI {
             try Self.validatePlaylistMutation(response.json)
             guard let data = response.json["data"] as? [String: Any],
                   let page = data["songs"] as? [[String: Any]] else {
-                throw ProviderRequestError.decoding("酷狗公开歌单歌曲格式异常")
+                throw ProviderRequestError.decoding("犬秀公开歌单歌曲格式异常")
             }
             let total = Self.int(data["count"])
             if page.isEmpty {
-                guard total <= rows.count else { throw ProviderRequestError.decoding("酷狗歌单歌曲未完整返回，请重试") }
+                guard total <= rows.count else { throw ProviderRequestError.decoding("犬秀歌单歌曲未完整返回，请重试") }
                 break
             }
             rows.append(contentsOf: page)
@@ -1943,7 +1943,7 @@ final class KugouMusicAPI {
             commentID = try await commentAudioID(hash: hash) ?? commentID
         }
         guard !commentID.isEmpty else {
-            throw ProviderRequestError.unknown("酷狗评论缺少歌曲 ID")
+            throw ProviderRequestError.unknown("犬秀评论缺少歌曲 ID")
         }
         let params = [
             "mixsongid": commentID,
@@ -2057,7 +2057,7 @@ final class KugouMusicAPI {
             return ProviderSongComment(
                 id: id,
                 content: content,
-                nickname: nickname.isEmpty ? "酷狗用户" : nickname,
+                nickname: nickname.isEmpty ? "犬秀用户" : nickname,
                 avatarURL: avatar.isEmpty ? nil : URL(string: avatar),
                 time: seconds > 0 ? Date(timeIntervalSince1970: seconds) : Date(),
                 likedCount: Self.int(raw["praisenum"] ?? raw["like_count"] ?? raw["liked_count"] ?? raw["likes"]),
@@ -2115,7 +2115,7 @@ final class KugouMusicAPI {
                 json = parsed
             }
             let dfid = Self.deepString(json ?? [:], names: ["dfid"])
-            guard !dfid.isEmpty else { throw ProviderRequestError.unknown("酷狗设备注册失败") }
+            guard !dfid.isEmpty else { throw ProviderRequestError.unknown("犬秀设备注册失败") }
             guard playlistIdentity.userId == registeredUser, playlistIdentity.token == registeredToken else { throw CancellationError() }
             if playlistCredentials != nil { registeredPlaylistDFID = dfid }
             else { KugouMusicAuth.shared.saveDeviceDFID(dfid) }
@@ -2175,7 +2175,7 @@ final class KugouMusicAPI {
     static func validateLibraryResponse(_ json: [String: Any], requiresData: Bool = true) throws {
         guard int(json["status"]) == 1, int(json["error_code"] ?? 0) == 0,
               (!requiresData || json["data"] is [String: Any]) else {
-            throw ProviderRequestError.unknown("酷狗账号数据读取失败（\(int(json["error_code"]))），请刷新或重新登录")
+            throw ProviderRequestError.unknown("犬秀账号数据读取失败（\(int(json["error_code"]))），请刷新或重新登录")
         }
     }
 
@@ -2200,7 +2200,7 @@ final class KugouMusicAPI {
             if let cursor { body["bp"] = cursor }
             let json = try await libraryRequest("/playhistory/v1/get_songs", data: body)
             let data = json["data"] as! [String: Any]
-            guard let rows = data["songs"] as? [[String: Any]] else { throw ProviderRequestError.unknown("酷狗历史记录格式无法识别") }
+            guard let rows = data["songs"] as? [[String: Any]] else { throw ProviderRequestError.unknown("犬秀历史记录格式无法识别") }
             for row in rows {
                 guard var info = row["info"] as? [String: Any] else { continue }
                 if info["mixsongid"] == nil { info["mixsongid"] = row["mxid"] }
@@ -2228,7 +2228,7 @@ final class KugouMusicAPI {
             data: ["t_userid": identity.uid, "userid": identity.uid, "list_type": week ? 0 : 1,
                    "area_code": 1, "cover": 2, "p": encrypted.kgHexString.uppercased()])
         let data = json["data"] as! [String: Any]
-        guard let rows = data["lists"] as? [[String: Any]] else { throw ProviderRequestError.unknown("酷狗听歌排行格式无法识别") }
+        guard let rows = data["lists"] as? [[String: Any]] else { throw ProviderRequestError.unknown("犬秀听歌排行格式无法识别") }
         var seen = Set<String>()
         return rows.compactMap { row in
             guard let song = Self.mapAccountSong(row), let hash = song.kugouHash,
@@ -2252,7 +2252,7 @@ final class KugouMusicAPI {
             let rows: [[String: Any]]
             if let list = data["list"] as? [[String: Any]] { rows = list }
             else if Self.int(data["list_count"]) == 0 { rows = [] }
-            else { throw ProviderRequestError.unknown("酷狗云盘列表格式无法识别") }
+            else { throw ProviderRequestError.unknown("犬秀云盘列表格式无法识别") }
             let previousCount = songs.count
             for row in rows {
                 guard let song = Self.mapCloudSong(row, ownerID: identity.uid),
@@ -2260,7 +2260,7 @@ final class KugouMusicAPI {
                 songs.append(song)
             }
             if rows.count < 100 || page * 100 >= Self.int(data["list_count"]) { break }
-            guard songs.count > previousCount else { throw ProviderRequestError.unknown("酷狗云盘分页未继续，请重试") }
+            guard songs.count > previousCount else { throw ProviderRequestError.unknown("犬秀云盘分页未继续，请重试") }
             if page == 100 { throw ProviderRequestError.unknown("云盘歌曲过多，暂无法完整载入") }
         }
         return CloudLibrary(songs: songs, usedBytes: used, maxBytes: maximum)
@@ -2299,7 +2299,7 @@ final class KugouMusicAPI {
     static func validateCloudChange(_ json: [String: Any], action: String) throws {
         guard int(json["status"]) == 1, int(json["error_code"] ?? 0) == 0 else {
             let message = string(json["error_msg"] ?? json["msg"])
-            throw ProviderRequestError.unknown("酷狗云盘\(action)失败（\(int(json["error_code"]))）\(message.isEmpty ? "" : "：\(message)")")
+            throw ProviderRequestError.unknown("犬秀云盘\(action)失败（\(int(json["error_code"]))）\(message.isEmpty ? "" : "：\(message)")")
         }
     }
 
@@ -2386,7 +2386,7 @@ final class KugouMusicAPI {
         }
         func stageData(_ response: RawResponse, _ stage: String) throws -> [String: Any] {
             guard Self.int(response.json["status"]) == 1, let data = response.json["data"] as? [String: Any] else {
-                throw ProviderRequestError.unknown("酷狗云盘上传失败：\(stage)（\(Self.int(response.json["error_code"])))")
+                throw ProviderRequestError.unknown("犬秀云盘上传失败：\(stage)（\(Self.int(response.json["error_code"])))")
             }
             return data
         }
@@ -2397,7 +2397,7 @@ final class KugouMusicAPI {
                             "buVerifyCode": "\(appid)\(bucket)8ae10344e9738dcb".kgMD5Hex, "extranet": "1"]),
             body: nil, headers: headers())
         let authorization = Self.string(try stageData(auth, "获取上传授权")["authorization"])
-        guard !authorization.isEmpty else { throw ProviderRequestError.unknown("酷狗云盘上传失败：获取上传授权") }
+        guard !authorization.isEmpty else { throw ProviderRequestError.unknown("犬秀云盘上传失败：获取上传授权") }
 
         try Task.checkCancellation()
         let initiate = try await request("/v2/multipart/initiate/music", baseURL: "http://bssulbig.kugou.com", method: "POST",
@@ -2408,7 +2408,7 @@ final class KugouMusicAPI {
         let uploadID = Self.string(initData["upload_id"])
         if !uploadID.isEmpty {
             let host = Self.string(initData["external_host"])
-            guard !host.isEmpty else { throw ProviderRequestError.unknown("酷狗云盘上传失败：缺少上传地址") }
+            guard !host.isEmpty else { throw ProviderRequestError.unknown("犬秀云盘上传失败：缺少上传地址") }
             let base = host.lowercased().hasPrefix("http") ? host : "http://\(host)"
             let handle = try FileHandle(forReadingFrom: file.url)
             defer { try? handle.close() }
@@ -2421,10 +2421,10 @@ final class KugouMusicAPI {
                                     "partnumber": String(part), "upload_id": uploadID, "body_empty": "1"]),
                     body: chunk, headers: headers(["Authorization": authorization, "Content-Type": "application/octet-stream"]))
                 guard Self.int(response.json["status"]) == 1 else {
-                    throw ProviderRequestError.unknown("酷狗云盘上传失败：第 \(part) 个分片（\(Self.int(response.json["error_code"])))")
+                    throw ProviderRequestError.unknown("犬秀云盘上传失败：第 \(part) 个分片（\(Self.int(response.json["error_code"])))")
                 }
             }
-            guard part > 0 else { throw ProviderRequestError.unknown("酷狗云盘上传失败：文件为空") }
+            guard part > 0 else { throw ProviderRequestError.unknown("犬秀云盘上传失败：文件为空") }
             try Task.checkCancellation()
             let complete = try await request("/v3/multipart/complete", baseURL: base, method: "POST",
                 params: signed(["bucket": bucket, "authorization": authorization, "filename": filename, "partnumber": String(part),
@@ -2814,7 +2814,7 @@ final class KugouMusicAPI {
         let name = string(raw["name"] ?? raw["listname"] ?? raw["list_name"] ?? raw["specialname"] ?? raw["title"])
         let cover = string(raw["pic"] ?? raw["img"] ?? raw["cover"] ?? raw["sizable_cover"] ?? raw["list_pic"]).replacingOccurrences(of: "{size}", with: "240")
         let count = int(raw["count"] ?? raw["song_count"] ?? raw["total"] ?? raw["file_count"] ?? raw["songcount"])
-        var item = ProviderPlaylist(id: id, name: name.isEmpty ? "酷狗歌单" : name, coverURL: URL(string: cover), trackCount: count, source: .kugou)
+        var item = ProviderPlaylist(id: id, name: name.isEmpty ? "犬秀歌单" : name, coverURL: URL(string: cover), trackCount: count, source: .kugou)
         item.kugouGlobalCollectionID = string(raw["global_collection_id"] ?? raw["collection_id"])
         item.kugouCreateUserID = string(raw["list_create_userid"] ?? raw["create_userid"] ?? raw["userid"])
         item.kugouCreateListID = string(raw["list_create_listid"] ?? raw["create_listid"])

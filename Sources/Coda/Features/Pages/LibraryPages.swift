@@ -245,7 +245,7 @@ private struct CloudList: View {
 
                 if drives.isEmpty {
                     EmptyStateView(icon: "icloud", title: "暂无可用的云盘",
-                                   subtitle: "登录网易云音乐、QQ音乐或酷狗音乐后，可在这里查看云盘")
+                                   subtitle: "登录云村、鹅语或犬秀后，可在这里查看云盘")
                         .frame(minHeight: 300)
                 } else if isLoading && isEmpty {
                     MusicLibraryLoadingView()

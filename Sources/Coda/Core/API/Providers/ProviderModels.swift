@@ -69,12 +69,12 @@ enum ProviderSongSource: String, Codable, Sendable {
 
     var displayName: String {
         switch self {
-        case .netease: return "网易云音乐"
-        case .qq: return "QQ 音乐"
-        case .kugou: return "酷狗音乐"
-        case .qishui: return "汽水音乐"
-        case .bodian: return "波点音乐"
-        case .bilibili: return "哔哩哔哩"
+        case .netease: return "云村"
+        case .qq: return "鹅语"
+        case .kugou: return "犬秀"
+        case .qishui: return "蒸汽"
+        case .bodian: return "颠簸"
+        case .bilibili: return "碧丽"
         }
     }
 

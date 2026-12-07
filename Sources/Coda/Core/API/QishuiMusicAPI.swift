@@ -27,15 +27,15 @@ enum QishuiError: LocalizedError {
     case loginRejected(code: Int, detail: String)
     var errorDescription: String? {
         switch self {
-        case .business(let code): return "汽水音乐请求被拒绝（\(code)），请检查登录状态或稍后重试"
-        case .loginRejected(let code, let detail): return "汽水音乐登录未完成（\(code)）：\(detail)"
-        case .invalidResponse: return "汽水音乐返回了无法识别的数据，请稍后重试"
-        case .expiredLogin: return "汽水音乐登录已失效，请使用汽水音乐 App 重新扫码"
-        case .previewOnly: return "汽水音乐当前仅返回试听片段，暂时无法播放完整歌曲"
-        case .encryptedAudio: return "汽水音乐返回的音频密钥或加密文件无法读取"
-        case .signerFailed: return "汽水音乐请求签名失败，请检查签名服务、访问令牌和设备参数"
-        case .invalidPlaylistName: return String(localized: "汽水歌单名称须为 1 到 30 个字符")
-        case .unavailable: return "汽水音乐当前未提供可用的完整音频"
+        case .business(let code): return "蒸汽请求被拒绝（\(code)），请检查登录状态或稍后重试"
+        case .loginRejected(let code, let detail): return "蒸汽登录未完成（\(code)）：\(detail)"
+        case .invalidResponse: return "蒸汽返回了无法识别的数据，请稍后重试"
+        case .expiredLogin: return "蒸汽登录已失效，请使用蒸汽 App 重新扫码"
+        case .previewOnly: return "蒸汽当前仅返回试听片段，暂时无法播放完整歌曲"
+        case .encryptedAudio: return "蒸汽返回的音频密钥或加密文件无法读取"
+        case .signerFailed: return "蒸汽请求签名失败，请检查签名服务、访问令牌和设备参数"
+        case .invalidPlaylistName: return String(localized: "蒸汽歌单名称须为 1 到 30 个字符")
+        case .unavailable: return "蒸汽当前未提供可用的完整音频"
         }
     }
 
@@ -74,7 +74,7 @@ final class QishuiMusicAPI: ObservableObject {
     var preparedPlayback: [PlaybackRequest: PreparedPlayback] = [:]
     private(set) var credentials: [String: String] = [:]
     var userID: String { credentials["userid"] ?? "" }
-    var nickname: String { credentials["nickname"] ?? "汽水音乐用户" }
+    var nickname: String { credentials["nickname"] ?? "蒸汽用户" }
     var isLoggedIn: Bool { !userID.isEmpty && Self.validSessionID(credentials["sessionid"] ?? "") }
 
     init(configuration: URLSessionConfiguration = .ephemeral, persistsSession: Bool = false, now: @escaping () -> Date = Date.init, usesSignedPassport: Bool = true, verificationHandler: VerificationHandler? = nil, diagnostics: Bool = false) {
@@ -863,7 +863,7 @@ final class QishuiMusicAPI: ObservableObject {
             "likedCount": Int(string(item["count_digged"])) ?? 0, "liked": boolean(item["user_digged"]),
             "user": [
                 "userId": PlatformMusicAPI.identifier(provider: .qishui, kind: "user", value: string(user["id"])),
-                "nickname": nickname.isEmpty ? "汽水音乐用户" : nickname,
+                "nickname": nickname.isEmpty ? "蒸汽用户" : nickname,
                 "avatarUrl": imageURL(user["thumb_avatar_url"] ?? user["medium_avatar_url"])
             ]
         ]

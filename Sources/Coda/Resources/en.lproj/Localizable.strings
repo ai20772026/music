@@ -16,7 +16,7 @@
 "收藏的歌单" = "Saved Playlists";
 "黑胶 VIP" = "VIP";
 "退出登录" = "Sign Out";
-"登录网易云音乐" = "Sign in to NetEase Cloud Music";
+"登录云村" = "Sign in to 云村";
 "登录音乐平台" = "Sign In to a Music Service";
 "添加音乐平台账号" = "Add a Music Account";
 "登录" = "Sign In";
@@ -118,7 +118,7 @@
 "链接已复制" = "Link copied";
 "还没有创建歌单" = "No playlists yet";
 "新建歌单" = "New Playlist";
-"汽水歌单名称须为 1 到 30 个字符" = "Qishui playlist names must be 1 to 30 characters long.";
+"蒸汽歌单名称须为 1 到 30 个字符" = "蒸汽 playlist names must be 1 to 30 characters long.";
 "歌单名称" = "Playlist name";
 "创建" = "Create";
 "创建并收藏" = "Create & Add";
@@ -161,7 +161,7 @@
 "不喜欢，换一首" = "Trash and skip";
 "根据你的口味漫游好音乐" = "Roam great music picked for your taste";
 "登录后开启私人漫游" = "Sign in to start Personal FM";
-"网易云会根据你的听歌口味推荐音乐" = "NetEase recommends music based on your listening taste";
+"云村会根据你的听歌口味推荐音乐" = "云村 recommends music based on your listening taste";
 
 /* Daily recs */
 "暂无每日推荐" = "No daily recommendations yet";
@@ -193,7 +193,7 @@
 "各音乐平台账号中的播放记录不受影响。" = "Listening history in your music accounts is not affected.";
 "%lld 次" = "%lld plays";
 "云盘还没有歌曲" = "No songs in your cloud disk";
-"在网易云音乐客户端上传的歌曲会出现在这里" = "Songs uploaded from the NetEase Cloud Music client appear here";
+"在云村客户端上传的歌曲会出现在这里" = "Songs uploaded from the 云村 client appear here";
 "已使用 %@ GB / %@ GB" = "%@ GB used of %@ GB";
 
 /* Lyrics panel */
@@ -205,13 +205,13 @@
 "暂无歌词" = "No lyrics";
 
 /* Login */
-"使用网易云音乐 App 扫码登录" = "Scan with the NetEase Cloud Music app to sign in";
+"使用云村 App 扫码登录" = "Scan with the 云村 app to sign in";
 "二维码已失效" = "QR code expired";
 "刷新" = "Refresh";
 "已扫码" = "Scanned";
 "%@，请在手机上确认" = "%@, confirm on your phone";
 "正在获取二维码…" = "Fetching QR code…";
-"打开网易云音乐 App，扫一扫登录" = "Open the NetEase Cloud Music app and scan to sign in";
+"打开云村 App，扫一扫登录" = "Open the 云村 app and scan to sign in";
 "等待手机确认…" = "Waiting for confirmation…";
 "二维码已失效，请刷新" = "QR code expired — refresh to retry";
 "登录成功！" = "Signed in!";
@@ -235,7 +235,7 @@
 "关闭" = "Off";
 "罗马音" = "Romaji";
 "汉字读音" = "Furigana";
-"罗马音在歌词上方另起一行，汉字读音把假名标在汉字正上方；缺少官方罗马音时自动生成读音" = "Romaji goes on its own line above the lyric; furigana sits directly over the kanji. Readings are generated on device when NetEase ships no official romaji";
+"罗马音在歌词上方另起一行，汉字读音把假名标在汉字正上方；缺少官方罗马音时自动生成读音" = "Romaji goes on its own line above the lyric; furigana sits directly over the kanji. Readings are generated on device when 云村 ships no official romaji";
 "桌面歌词" = "Desktop Lyrics";
 "在屏幕上悬浮显示当前歌词，可拖动调整位置" = "Float the current lyric line on screen; drag to reposition";
 "存储" = "Storage";
@@ -248,7 +248,7 @@
 "当前账号" = "Signed in as";
 "未登录" = "Not signed in";
 "关于" = "About";
-"网易云音乐第三方客户端 · 数据来自网易云音乐" = "Third-party NetEase Cloud Music client · Data from NetEase Cloud Music";
+"云村第三方客户端 · 数据来自云村" = "Third-party 云村 client · Data from 云村";
 "计算中…" = "Calculating…";
 "0 字节" = "Zero bytes";
 "缓存已清除" = "Cache cleared";
@@ -270,7 +270,7 @@
 "获取私人漫游数据失败" = "Failed to load Personal FM";
 "已经是最后一首了" = "Already the last song";
 "VIP 歌曲，当前为试听片段" = "VIP song — playing a trial clip";
-"酷狗音乐" = "Kugou Music";
+"犬秀" = "犬秀";
 
 /* Track playability */
 "VIP 专属" = "VIP Only";
@@ -291,7 +291,7 @@
 "获取验证码" = "Send Code";
 "验证码已发送" = "Code sent";
 "登录失败，请重试" = "Sign-in failed — please try again";
-"只有一台设备？截图二维码，到网易云音乐 App 的扫一扫里选择相册识别，然后回到这里即可" = "Only one device? Screenshot the QR code, pick it from your photo library in the NetEase Cloud Music app’s scanner, then come back here";
+"只有一台设备？截图二维码，到云村 App 的扫一扫里选择相册识别，然后回到这里即可" = "Only one device? Screenshot the QR code, pick it from your photo library in the 云村 app’s scanner, then come back here";
 
 /* iOS updates */
 "检查更新" = "Check for Updates";
@@ -314,7 +314,7 @@
 "完成" = "Done";
 "检测到 TrollStore：可在应用内下载并自动安装新版本" = "TrollStore detected: new versions download and install in-app";
 "未检测到 TrollStore：检查更新会打开发布页，需用侧载工具重新安装（登录状态与设置保留）" = "No TrollStore: Check for Updates opens the release page; reinstall with your sideloading tool (sign-in and settings are kept)";
-"可能被网易云风控拦截而不可用，推荐使用扫码登录" = "May be blocked by NetEase risk control and unavailable — QR sign-in is recommended";
+"可能被云村风控拦截而不可用，推荐使用扫码登录" = "May be blocked by 云村 risk control and unavailable — QR sign-in is recommended";
 
 /* Output device menu (macOS) */
 "系统默认" = "System Default";
@@ -525,7 +525,7 @@
 "等待 iCloud 下载" = "Waiting for iCloud download";
 "同步数据损坏" = "Sync data is damaged";
 "同步数据需要更新版本的合欢乐" = "Sync data requires a newer version of 合欢乐";
-"接续需要登录同一网易云账号" = "Sign in to the same NetEase account to continue playback";
+"接续需要登录同一云村账号" = "Sign in to the same 云村 account to continue playback";
 "iCloud 账号已更改" = "iCloud account changed";
 
 "近期热播" = "Recently Trending";
@@ -614,7 +614,7 @@
 "临时文件" = "Temporary Files";
 "未完成或中断的网络下载、上传等临时文件，可放心删除。" = "Leftovers from unfinished or interrupted downloads and uploads. Safe to delete.";
 "浏览时加载的封面与图片。删除后保留已下载歌曲的封面。" = "Artwork and images loaded while browsing. Artwork for downloaded songs is kept.";
-"暂存最近播放的歌曲，包括汽水音乐解密后的音频，不含已下载音乐。" = "Recently played songs, including decrypted Qishui audio. Downloads are not included.";
+"暂存最近播放的歌曲，包括蒸汽解密后的音频，不含已下载音乐。" = "Recently played songs, including decrypted 蒸汽 audio. Downloads are not included.";
 "偏好设置、播放队列与系统生成的启动快照。" = "Preferences, playback queue, and system launch snapshots.";
 "可删除的项目会在需要时重新获取或生成；最近 10 分钟内写入的歌曲与临时文件会暂时保留。账号资料在退出登录后删除，下载索引随已下载歌曲一同删除。" = "Deletable items are fetched or rebuilt when needed. Songs and temporary files written in the last 10 minutes are kept for now. Account details are removed when you sign out, and the download index is removed with downloaded songs.";
 
@@ -688,7 +688,7 @@
 "全部云盘" = "All Cloud Disks";
 "云盘来源" = "Cloud Source";
 "暂无可用的云盘" = "No Cloud Disk Available";
-"登录网易云音乐、QQ音乐或酷狗音乐后，可在这里查看云盘" = "Sign in to NetEase Cloud Music, QQ Music or Kugou Music to see your cloud disk here";
+"登录云村、鹅语或犬秀后，可在这里查看云盘" = "Sign in to 云村, 鹅语 or 犬秀 to see your cloud disk here";
 "在更多操作中上传，将本地音乐添加到云盘" = "Upload local music to your cloud disk from More Actions";
 "正在上传音乐到%@，请保持应用打开…" = "Uploading music to %@. Keep the app open…";
 

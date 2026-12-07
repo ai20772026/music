@@ -3,6 +3,7 @@ import SwiftUI
 // The same library page is used by phone tabs and compact windows.
 
 struct LibraryView: View {
+    @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
     @Binding var showLogin: Bool
     @Environment(\.openDestination) private var openDestination
     @EnvironmentObject private var account: AccountStore
@@ -78,6 +79,8 @@ struct LibraryView: View {
                     .listRowBackground(Color.clear)
             }
         }
+        .scrollContentBackground(pageBackgroundEnabled ? .hidden : .automatic)
+        .listRowBackground(pageBackgroundEnabled ? Color.clear : nil)
     }
 
     private var accountHeader: some View {
@@ -108,7 +111,7 @@ struct LibraryView: View {
     private var profileMoreActions: some View {
         #if os(iOS)
         Button { openPhoneShortcut(.bilibili, requiresLogin: false) } label: {
-            Label("哔哩哔哩", systemImage: "play.rectangle")
+            Label("碧丽", systemImage: "play.rectangle")
         }
         #endif
         Button { openDestination(.accountManagement) } label: {

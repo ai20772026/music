@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The active page supplies the same color to its system bar and window safe areas.
+/// The active page supplies its color to the transparent navigation bar.
 struct AppPageBackgroundKey: PreferenceKey {
     static var defaultValue: Color?
     static func reduce(value: inout Color?, nextValue: () -> Color?) {
@@ -176,8 +176,7 @@ private struct AppRootNavigationTitle: ViewModifier {
             }
             // While the title shows under the bar, the bar draws nothing over
             // it, like UIKit's large-title scroll edge; one API for every release.
-            .toolbarBackground(phoneLayout.isEnabled ? .hidden : .automatic,
-                               for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
             #else
             .navigationTitle(compactWindowLayout ? "" : title)
             .toolbar {
@@ -208,7 +207,7 @@ private struct AppNavigationBarBackground: ViewModifier {
             #if os(iOS)
             .toolbarRole(.navigationStack)
             .toolbar(phoneLayout.isEnabled && !phoneLandscapeChrome ? .visible : .hidden, for: .navigationBar)
-            .toolbarBackground(phoneLayout.isEnabled ? .hidden : .automatic, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .modifier(PhoneNavigationBackground(backgroundColor: pageBackground))
             #else
             // MainWindowConfigurator controls NSToolbar visibility. Hiding the

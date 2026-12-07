@@ -204,11 +204,11 @@ public final class CarPlayConnector: NSObject {
 
         let fm = CPListTemplate(title: "漫游", sections: [])
         fm.tabImage = UIImage(systemName: "dot.radiowaves.left.and.right")
-        fm.emptyViewTitleVariants = [String(localized: "请先登录网易云音乐")]
+        fm.emptyViewTitleVariants = [String(localized: "请先登录云村")]
 
         let library = CPListTemplate(title: "我的", sections: [])
         library.tabImage = UIImage(systemName: "person.crop.circle")
-        library.emptyViewTitleVariants = [String(localized: "请先登录网易云音乐")]
+        library.emptyViewTitleVariants = [String(localized: "请先登录云村")]
 
         self.recommendTab = recommend
         self.curatedTab = curated
@@ -615,7 +615,7 @@ public final class CarPlayConnector: NSObject {
         let loggedIn = AccountStore.shared.isLoggedIn
         if !loggedIn {
             fmTab.updateSections([])
-            fmTab.emptyViewTitleVariants = [String(localized: "请先登录网易云音乐")]
+            fmTab.emptyViewTitleVariants = [String(localized: "请先登录云村")]
             return
         }
         let player = PlayerService.shared
@@ -660,7 +660,7 @@ public final class CarPlayConnector: NSObject {
         let account = AccountStore.shared
         guard account.isLoggedIn else {
             libraryTab.updateSections([])
-            libraryTab.emptyViewTitleVariants = [String(localized: "请先登录网易云音乐")]
+            libraryTab.emptyViewTitleVariants = [String(localized: "请先登录云村")]
             return
         }
         let model = CarPlayLibraryModel(

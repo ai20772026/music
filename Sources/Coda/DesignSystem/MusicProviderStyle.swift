@@ -3,11 +3,11 @@ import SwiftUI
 extension MusicProvider {
     var shortName: String {
         switch self {
-        case .netease: return "网易云"
-        case .qq: return "QQ音乐"
-        case .kugou: return "酷狗"
-        case .qishui: return "汽水"
-        case .bodian: return "波点"
+        case .netease: return "云村"
+        case .qq: return "鹅语"
+        case .kugou: return "犬秀"
+        case .qishui: return "蒸汽"
+        case .bodian: return "颠簸"
         }
     }
 

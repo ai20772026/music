@@ -74,13 +74,13 @@ struct PlaybackResolutionTests {
     }
 
     @Test func theMessageNamesEverySourceOnce() throws {
-        let failure = PlaybackFailure(platform: "QQ音乐", official: "登录已失效", sources: [
+        let failure = PlaybackFailure(platform: "鹅语", official: "登录已失效", sources: [
             .init(source: .netease, reason: "没有找到同一首歌"),
             .init(source: .custom, reason: "「甲」请求超时"),
             .init(source: .kugou, reason: "没有找到同一首歌"),
         ])
         #expect(failure.lines == [
-            "QQ音乐：登录已失效",
+            "鹅语：登录已失效",
             "\(AudioSourceID.custom.displayName)：「甲」请求超时",
             "\(AudioSourceID.netease.displayName)、\(AudioSourceID.kugou.displayName)：没有找到同一首歌",
         ])

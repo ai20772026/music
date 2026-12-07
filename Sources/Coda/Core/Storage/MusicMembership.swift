@@ -16,6 +16,15 @@ enum MusicMembership: String, Codable {
     case kugouDeluxe = "豪华VIP"
     case kugouSuper = "超级VIP"
 
+    var displayName: String {
+        switch self {
+        case .qishuiVIP: return "蒸汽会员"
+        case .bodianVIP: return "颠簸会员"
+        case .bodianBigVIP: return "颠簸大会员"
+        default: return rawValue
+        }
+    }
+
     var isMember: Bool { self != .unknown && self != .none }
 
     static func netease(_ response: [String: Any], now: Date = Date()) -> Self {

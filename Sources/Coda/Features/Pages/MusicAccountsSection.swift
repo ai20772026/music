@@ -580,7 +580,7 @@ struct PlatformLoginPanel: View {
                 VStack(spacing: 4) {
                     Image(systemName: "play.rectangle.fill")
                         .font(.system(size: 22, weight: .semibold))
-                    Text("哔哩哔哩")
+                    Text("碧丽")
                         .font(.caption2.weight(selected ? .semibold : .regular))
                         .lineLimit(1)
                 }
@@ -592,7 +592,7 @@ struct PlatformLoginPanel: View {
                 .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("哔哩哔哩")
+            .accessibilityLabel("碧丽")
             .accessibilityAddTraits(selected ? .isSelected : [])
             #endif
         }
@@ -602,11 +602,11 @@ struct PlatformLoginPanel: View {
 
     private static func shortName(_ provider: MusicProvider) -> String {
         switch provider {
-        case .netease: return "网易云"
-        case .qq: return "QQ 音乐"
-        case .kugou: return "酷狗"
-        case .qishui: return "汽水"
-        case .bodian: return "波点"
+        case .netease: return "云村"
+        case .qq: return "鹅语"
+        case .kugou: return "犬秀"
+        case .qishui: return "蒸汽"
+        case .bodian: return "颠簸"
         }
     }
 }

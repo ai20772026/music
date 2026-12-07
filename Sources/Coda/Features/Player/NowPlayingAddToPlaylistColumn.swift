@@ -44,7 +44,7 @@ struct AddToPlaylistContent: View {
     private var trackSourceName: String {
         if track.externalPlugin?.kind == .myGo { return "MyGo" }
         if track.externalPlugin?.kind == .musicFree { return "MusicFree" }
-        if track.platformSong?.source == .bilibili { return "哔哩哔哩" }
+        if track.platformSong?.source == .bilibili { return "碧丽" }
         return track.provider.name
     }
 

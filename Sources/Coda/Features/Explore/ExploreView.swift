@@ -103,7 +103,7 @@ struct ExploreView: View {
             HStack(spacing: Theme.Spacing.control) {
                 Image(systemName: "play.rectangle.fill")
                     .font(.system(size: 24))
-                Text("哔哩哔哩")
+                Text("碧丽")
                     .font(Theme.Typography.sectionTitle)
                 Spacer()
             }

@@ -388,12 +388,12 @@ final class QQMusicAPI {
                 ], cookie: "tmeLoginType=-1", userAgent: "okhttp/3.14.9")
                 guard let block = json["req_0"] as? [String: Any], json["code"] as? Int == 0, block["code"] as? Int == 0,
                       let response = block["data"] as? [String: Any] else {
-                    throw ProviderRequestError.decoding("QQ Music catalog search")
+                    throw ProviderRequestError.decoding("鹅语 catalog search")
                 }
                 data = response
             }
             guard let body = data["body"] as? [String: Any], let rows = body[listKey] as? [[String: Any]],
-                  let meta = data["meta"] as? [String: Any] else { throw ProviderRequestError.decoding("QQ Music catalog search") }
+                  let meta = data["meta"] as? [String: Any] else { throw ProviderRequestError.decoding("鹅语 catalog search") }
             total = Int(Self.text(meta["sum"]))
             items.append(contentsOf: rows.dropFirst(start))
             let nextPage = Self.integerValue(meta["nextpage"])
@@ -672,13 +672,13 @@ final class QQMusicAPI {
                 ["disstid": tid, "dirid": dirID, "tag": true, "song_begin": offset, "song_num": min(limit - result.count, 100),
                  "userinfo": true, "orderlist": true, "enc_host_uin": credential.encryptedID], credential: credential)
             guard let rows = data["songlist"] as? [[String: Any]] else {
-                throw ProviderRequestError.decoding("QQ Music owned playlist songs")
+                throw ProviderRequestError.decoding("鹅语 owned playlist songs")
             }
             let page = rows.compactMap { song(from: Self.unwrapQQSong($0)) }.filter { seen.insert($0.identityKey).inserted }
             result.append(contentsOf: page)
             offset += rows.count
             guard Self.integerValue(data["hasmore"]) == 1 else { break }
-            guard !page.isEmpty else { throw ProviderRequestError.decoding("QQ Music repeated owned playlist page") }
+            guard !page.isEmpty else { throw ProviderRequestError.decoding("鹅语 repeated owned playlist page") }
         }
         return Array(result.prefix(limit))
     }
@@ -689,7 +689,7 @@ final class QQMusicAPI {
             ["song_type": 0, "song_mid": songmid], credential: credential)
         guard let track = detail["track_info"] as? [String: Any], track["mid"] as? String == songmid,
               let remoteID = Int(Self.text(track["id"])), remoteID > 0, songID <= 0 || songID == remoteID else {
-            throw ProviderRequestError.unknown("QQ 音乐无法确认歌曲编号，请重新打开歌曲")
+            throw ProviderRequestError.unknown("鹅语无法确认歌曲编号，请重新打开歌曲")
         }
 
         func state() async throws -> Bool {
@@ -701,7 +701,7 @@ final class QQMusicAPI {
             try checkCollectionResult(data, key: "retCode")
             guard let result = data["result"] as? [String: Any], let dir = result["dirId"] as? Int,
                   let tid = Int(Self.text(result["tid"])), (dir == 201 && tid > 0) || (dir == 0 && tid == 0) else {
-                throw ProviderRequestError.decoding("QQ Music favorite directory")
+                throw ProviderRequestError.decoding("鹅语 favorite directory")
             }
         }
     }
@@ -1547,7 +1547,7 @@ final class QQMusicAPI {
         let data = try await operation("music.playlist.PlayListCategory", "get_category_content",
             ["caller": "0", "category_id": id, "page": page, "size": size, "use_page": 1])
         guard Self.integerValue(data["retcode"]) == 0, let content = data["content"] as? [String: Any],
-              let rows = content["v_item"] as? [[String: Any]] else { throw ProviderRequestError.decoding("QQ Music category playlists") }
+              let rows = content["v_item"] as? [[String: Any]] else { throw ProviderRequestError.decoding("鹅语 category playlists") }
         return (rows.compactMap(Self.feedPlaylist), (page + 1) * size < Self.integerValue(content["total_cnt"]))
     }
 
@@ -1602,7 +1602,7 @@ final class QQMusicAPI {
             ["singer_mids": [mid], "pic": 1, "group_singer": 1, "wiki_singer": 1, "ex_singer": 1])
         guard let row = (data["singer_list"] as? [[String: Any]])?.first,
               let basic = row["basic_info"] as? [String: Any], basic["singer_mid"] as? String == mid else {
-            throw ProviderRequestError.decoding("QQ Music singer profile")
+            throw ProviderRequestError.decoding("鹅语 singer profile")
         }
         let extra = row["ex_info"] as? [String: Any]
         let pic = row["pic"] as? [String: Any]
@@ -1646,7 +1646,7 @@ final class QQMusicAPI {
     }
 
     private func loginProfileHeader(credential: QQMusicCollectionCredential, scoped: Bool) async throws -> (name: String, avatar: String?) {
-        var lastError: Error = ProviderRequestError.decoding("QQ Music profile header")
+        var lastError: Error = ProviderRequestError.decoding("鹅语 profile header")
         for uin in [credential.encryptedID, credential.id] where !uin.isEmpty {
             do {
                 let params: [String: Any] = ["uin": uin, "IsQueryTabDetail": 0]
@@ -1670,7 +1670,7 @@ final class QQMusicAPI {
     }
 
     private func recommendationSongs(_ value: Any?) throws -> [ProviderSong] {
-        guard let rows = value as? [[String: Any]] else { throw ProviderRequestError.decoding("QQ Music recommendations") }
+        guard let rows = value as? [[String: Any]] else { throw ProviderRequestError.decoding("鹅语 recommendations") }
         return rows.compactMap { song(from: Self.unwrapQQSong($0)) }
     }
 
@@ -1829,13 +1829,13 @@ final class QQMusicAPI {
                 let data = try await collectionOperation("music.musicasset.PlaylistFavRead", "CgiGetPlaylistFavInfo",
                     ["uin": credential.encryptedID, "offset": offset, "size": 100], credential: credential)
                 guard let rows = data["v_list"] as? [[String: Any]] else {
-                    throw ProviderRequestError.decoding("QQ Music favorite playlists")
+                    throw ProviderRequestError.decoding("鹅语 favorite playlists")
                 }
                 let previous = playlists.count
                 rows.forEach { append($0, owned: false) }
                 offset += rows.count
                 if Self.integerValue(data["hasmore"]) != 1 { break }
-                if playlists.count == previous { throw ProviderRequestError.decoding("QQ Music repeated favorite playlists page") }
+                if playlists.count == previous { throw ProviderRequestError.decoding("鹅语 repeated favorite playlists page") }
             }
             createdLoaded = true
             collectedLoaded = true
@@ -2092,7 +2092,7 @@ final class QQMusicAPI {
     /// 比旧的 RecommendPlaylist musicu 接口更接近官网实际展示内容。
     func hotPlaylists(limit: Int = 18) async throws -> [ProviderPlaylist] {
         guard let url = URL(string: "https://y.qq.com/") else {
-            throw ProviderRequestError.unknown("QQ 音乐官网地址无效")
+            throw ProviderRequestError.unknown("鹅语官网地址无效")
         }
         var request = URLRequest(url: url)
         request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 QQMusic/9.0.5", forHTTPHeaderField: "User-Agent")
@@ -2121,7 +2121,7 @@ final class QQMusicAPI {
 
         let pattern = #""imgurl"\s*:\s*"([^"]+)".*?"dissname"\s*:\s*"([^"]*)".*?"listennum"\s*:\s*([0-9]+).*?"dissid"\s*:\s*([0-9]+)"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else {
-            throw ProviderRequestError.decoding("QQ 官网热门歌单解析器初始化失败")
+            throw ProviderRequestError.decoding("鹅语官网热门歌单解析器初始化失败")
         }
         let range = NSRange(html.startIndex..<html.endIndex, in: html)
         var playlists: [ProviderPlaylist] = []
@@ -2378,7 +2378,7 @@ final class QQMusicAPI {
             "req_1": ["module": module, "method": method, "param": param]], cookie: auth.cookieHeader, timeout: 20)
         guard let block = json["req_1"] as? [String: Any], let data = block["data"] as? [String: Any] else { throw ProviderRequestError.decoding("Missing operation response") }
         let codes = [json["code"], block["code"], data["retCode"]].compactMap { Int(Self.text($0)) }
-        if let code = codes.first(where: { $0 != 0 }) { throw ProviderRequestError.unknown("QQ 音乐操作失败（\(code)），请检查登录状态后重试") }
+        if let code = codes.first(where: { $0 != 0 }) { throw ProviderRequestError.unknown("鹅语操作失败（\(code)），请检查登录状态后重试") }
         return data
     }
 
@@ -2387,7 +2387,7 @@ final class QQMusicAPI {
         let name = try Self.playlistName(name)
         var params: [String: Any] = ["dirName": name]
         if isPrivate { params["dirShow"] = 2 }
-        let unconfirmed = ProviderRequestError.unknown("QQ 音乐尚未确认新歌单，请先刷新「我的歌单」，避免重复创建")
+        let unconfirmed = ProviderRequestError.unknown("鹅语尚未确认新歌单，请先刷新「我的歌单」，避免重复创建")
         let data: [String: Any]
         do {
             data = try await collectionOperation("music.musicasset.PlaylistBaseWrite", "AddPlaylist", params, credential: credential)
@@ -2401,7 +2401,7 @@ final class QQMusicAPI {
             throw unconfirmed
         }
         guard let retCode = data["retCode"] as? Int else { throw unconfirmed }
-        guard retCode == 0 else { throw ProviderRequestError.unknown("QQ 音乐创建歌单失败（\(retCode)）") }
+        guard retCode == 0 else { throw ProviderRequestError.unknown("鹅语创建歌单失败（\(retCode)）") }
         guard let result = data["result"] as? [String: Any],
               let tid = Int(Self.text(result["tid"])), tid > 0,
               let dirID = Int(Self.text(result["dirId"])), (1..<200).contains(dirID) else { throw unconfirmed }
@@ -2430,7 +2430,7 @@ final class QQMusicAPI {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.unicodeScalars.count <= 20,
               !name.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) else {
-            throw ProviderRequestError.unknown("QQ 音乐歌单名称须为 1 至 20 个字符，且不能包含换行或控制字符")
+            throw ProviderRequestError.unknown("鹅语歌单名称须为 1 至 20 个字符，且不能包含换行或控制字符")
         }
 
         return name
@@ -2441,7 +2441,7 @@ final class QQMusicAPI {
         guard matches.count == 1, let row = matches.first,
               let dirID = Int(Self.text(row["dirId"])), (1..<200).contains(dirID),
               row["dirType"] == nil || Self.integerValue(row["dirType"]) == 0 else {
-            throw ProviderRequestError.unknown("只能修改当前 QQ 音乐账号的自建歌单")
+            throw ProviderRequestError.unknown("只能修改当前 鹅语账号的自建歌单")
         }
         return dirID
     }
@@ -2454,7 +2454,7 @@ final class QQMusicAPI {
         try checkCollectionResult(data, key: "retCode")
         guard let result = data["result"] as? [String: Any],
               Self.integerValue(result["tid"]) == tid, Self.integerValue(result["dirId"]) == dirID,
-              result["updateTime"] as? Int == 0 else { throw ProviderRequestError.decoding("QQ Music playlist deletion") }
+              result["updateTime"] as? Int == 0 else { throw ProviderRequestError.decoding("鹅语 playlist deletion") }
         try await confirmCollection(true) {
             try await !self.ownedPlaylistRows(credential: credential).contains {
                 Self.integerValue($0["tid"]) == tid || Self.integerValue($0["dirId"]) == dirID
@@ -2474,13 +2474,13 @@ final class QQMusicAPI {
                   let cover = info["picurl"] as? String, info["picurl2"] as? String == "",
                   let visibility = info["dir_show"] as? Int, [1, 2].contains(visibility),
                   let tags = info["tag"] as? [[String: Any]], tags.count <= 3 else {
-                throw ProviderRequestError.decoding("QQ Music playlist metadata")
+                throw ProviderRequestError.decoding("鹅语 playlist metadata")
             }
             let ids = tags.compactMap { tag -> Int? in
                 guard let id = tag["id"] as? Int, id > 0, tag["name"] is String else { return nil }
                 return id
             }
-            guard ids.count == tags.count else { throw ProviderRequestError.decoding("QQ Music playlist tags") }
+            guard ids.count == tags.count else { throw ProviderRequestError.decoding("鹅语 playlist tags") }
             return .init(title: title, description: description, cover: cover, visibility: visibility, tags: ids)
         }
         let before = try await metadata()
@@ -2492,7 +2492,7 @@ final class QQMusicAPI {
         try checkCollectionResult(data, key: "retCode")
         guard let result = data["result"] as? [String: Any],
               Self.integerValue(result["tid"]) == tid, Self.integerValue(result["dirId"]) == dirID else {
-            throw ProviderRequestError.decoding("QQ Music playlist rename")
+            throw ProviderRequestError.decoding("鹅语 playlist rename")
         }
         var expected = before
         expected.title = name
@@ -2517,14 +2517,14 @@ final class QQMusicAPI {
             ["dirId": dirID, "v_songInfo": fields], credential: credential)
         try checkCollectionResult(data, key: "retCode")
         guard let result = data["result"] as? [String: Any] else {
-            throw ProviderRequestError.decoding("QQ Music playlist track update")
+            throw ProviderRequestError.decoding("鹅语 playlist track update")
         }
         let returnedDir = Int(Self.text(result["dirId"]))
         let returnedTID = Int(Self.text(result["tid"]))
         if returnedDir == dirID, returnedTID == tid { return }
         guard returnedDir == 0, returnedTID == 0,
               let library = try await libraryCredential(), library.matchesLogin(credential), !library.encryptedID.isEmpty else {
-            throw ProviderRequestError.decoding("QQ Music playlist track update")
+            throw ProviderRequestError.decoding("鹅语 playlist track update")
         }
         try await confirmCollection(true) {
             let ids = Set(try await self.ownedSongs(tid: tid, dirID: dirID, limit: .max, credential: library).map(\.id))
@@ -2536,7 +2536,7 @@ final class QQMusicAPI {
         let data = try await collectionOperation("music.musicasset.PlaylistBaseRead", "GetPlaylistByUin",
             ["uin": credential.id], credential: credential)
         guard let rows = data["v_playlist"] as? [[String: Any]] else {
-            throw ProviderRequestError.decoding("QQ Music created playlists")
+            throw ProviderRequestError.decoding("鹅语 created playlists")
         }
         return rows
     }
@@ -2544,7 +2544,7 @@ final class QQMusicAPI {
     private func collectionCredential() throws -> QQMusicCollectionCredential {
         guard currentAuth.isLoggedIn else { throw NeteaseAPIError.needLogin }
         guard let credential = currentAuth.collectionCredential else {
-            throw ProviderRequestError.unknown("缺少 QQ 音乐收藏凭证，请重新登录 QQ 音乐")
+            throw ProviderRequestError.unknown("缺少 鹅语收藏凭证，请重新登录 鹅语")
         }
         return credential
     }
@@ -2600,17 +2600,17 @@ final class QQMusicAPI {
         let data = try await collectionOperation("music.musicasset.\(kind)FavRead", method, fields, credential: credential)
         guard let fan = (data["m_fan"] as? [String: Any])?[id] as? NSNumber,
               CFGetTypeID(fan) == CFBooleanGetTypeID() else {
-            throw ProviderRequestError.decoding("QQ Music \(method) status")
+            throw ProviderRequestError.decoding("鹅语 \(method) status")
         }
         return fan.boolValue
     }
 
     private func checkCollectionResult(_ data: [String: Any], key: String = "result", failed: [String] = []) throws {
-        guard let code = data[key] as? Int else { throw ProviderRequestError.decoding("QQ Music collection result") }
-        guard code == 0 else { throw ProviderRequestError.unknown("QQ 音乐收藏失败（\(code)）") }
+        guard let code = data[key] as? Int else { throw ProviderRequestError.decoding("鹅语 collection result") }
+        guard code == 0 else { throw ProviderRequestError.unknown("鹅语收藏失败（\(code)）") }
         for name in failed {
-            guard let items = data[name] as? [Any] else { throw ProviderRequestError.decoding("QQ Music collection result") }
-            guard items.isEmpty else { throw ProviderRequestError.unknown("QQ 音乐拒绝修改该收藏") }
+            guard let items = data[name] as? [Any] else { throw ProviderRequestError.decoding("鹅语 collection result") }
+            guard items.isEmpty else { throw ProviderRequestError.unknown("鹅语拒绝修改该收藏") }
         }
     }
 
@@ -2643,7 +2643,7 @@ final class QQMusicAPI {
                 if delay == 750 { throw error }
             }
         }
-        throw ProviderRequestError.unknown("QQ 音乐尚未确认收藏变更，请刷新后查看")
+        throw ProviderRequestError.unknown("鹅语尚未确认收藏变更，请刷新后查看")
     }
 
     func playlistSubscribed(id: Int) async throws -> Bool {
@@ -2704,7 +2704,7 @@ final class QQMusicAPI {
             if let code = json["code"] as? Int, QQMusicSessionError.isExpiredCode(code) { throw QQMusicSessionError.expired }
             try checkCollectionResult(json, key: "code")
             guard let data = json["data"] as? [String: Any], let rows = data["albumlist"] as? [[String: Any]] else {
-                throw ProviderRequestError.decoding("QQ Music favorite albums")
+                throw ProviderRequestError.decoding("鹅语 favorite albums")
             }
             let previous = albums.count
             for row in rows {
@@ -2750,7 +2750,7 @@ final class QQMusicAPI {
         let data = try await artistOperation("cgi_qry_concern_status",
             ["vec_userinfo": [["userid": mid, "usertype": 1]], "opertype": 5, "encrypt_singerid": 1], credential: credential)
         guard let values = data["map_singer_status"] as? [String: Any] else {
-            throw ProviderRequestError.decoding("QQ Music singer follow status")
+            throw ProviderRequestError.decoding("鹅语 singer follow status")
         }
         return (values[mid] as? NSNumber)?.boolValue ?? false
     }
@@ -2775,7 +2775,7 @@ final class QQMusicAPI {
         for _ in 0..<100 {
             let data = try await collectionOperation("music.concern.RelationList", "GetFollowSingerList",
                 ["HostUin": credential.encryptedID, "From": offset, "Size": 100], credential: credential)
-            guard let list = data["List"] as? [[String: Any]] else { throw ProviderRequestError.decoding("QQ Music followed singers") }
+            guard let list = data["List"] as? [[String: Any]] else { throw ProviderRequestError.decoding("鹅语 followed singers") }
             let previous = result.count
             for item in list {
                 let mid = Self.text(item["MID"])

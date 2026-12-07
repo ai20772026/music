@@ -44,7 +44,7 @@ struct NeteaseLoginSheet: View {
 
     private var qrSection: some View {
         VStack(spacing: Theme.Spacing.section) {
-            Text("使用网易云音乐 App 扫码登录")
+            Text("使用云村 App 扫码登录")
                 .font(Theme.Typography.caption)
                 .foregroundStyle(.secondary)
 
@@ -87,7 +87,7 @@ struct NeteaseLoginSheet: View {
                 case .loading:
                     Text("正在获取二维码…")
                 case .waiting:
-                    Text("打开网易云音乐 App，扫一扫登录")
+                    Text("打开云村 App，扫一扫登录")
                 case .scanned:
                     Text("等待手机确认…")
                 case .expired:
@@ -102,7 +102,7 @@ struct NeteaseLoginSheet: View {
             .foregroundStyle(.secondary)
 
             #if os(iOS)
-            Text("只有一台设备？截图二维码，到网易云音乐 App 的扫一扫里选择相册识别，然后回到这里即可")
+            Text("只有一台设备？截图二维码，到云村 App 的扫一扫里选择相册识别，然后回到这里即可")
                 .font(Theme.Typography.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)

@@ -4,6 +4,15 @@ import Testing
 
 @Suite("Music provider isolation")
 struct MusicProviderTests {
+    @Test func platformDisplayNamesAreSeparateFromStableIdentifiers() {
+        let aliases = ["云村", "鹅语", "犬秀", "蒸汽", "颠簸"]
+        #expect(MusicProvider.allCases.map(\.rawValue) == ["netease", "qq", "kugou", "qishui", "bodian"])
+        #expect(MusicProvider.allCases.map(\.name) == aliases)
+        #expect(MusicProvider.allCases.map(\.shortName) == aliases)
+        let songSources: [ProviderSongSource] = [.netease, .qq, .kugou, .qishui, .bodian, .bilibili]
+        #expect(songSources.map(\.displayName) == aliases + ["碧丽"])
+    }
+
     @Test func accountSwitchInvalidatesInFlightResponsesEvenWhenReturningToSameProvider() throws {
         let name = "MusicProviderTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!

@@ -845,6 +845,16 @@ public struct IOSMainWindow: View {
 
     public var body: some View {
         presentationRoot
+            .background {
+                if UIDevice.current.userInterfaceIdiom == .phone && pageBackgroundEnabled {
+                    GeometryReader { geometry in
+                        appPageBackground(
+                            baseColor: Theme.LikedMusic.background(resolvedColorScheme),
+                            size: geometry.size
+                        )
+                    }
+                }
+            }
             .environment(\.nowPlayingTransitionNamespace, nowPlayingTransition)
             .modifier(OfflinePlaybackAlert(player: player, onDownloads: { openDestination(.downloaded) }, enabled: !player.showNowPlaying))
             .modifier(MeteredDownloadAlert(enabled: !player.showNowPlaying))
@@ -914,10 +924,9 @@ public struct IOSMainWindow: View {
             .animation(.spring(duration: 0.35), value: player.hasCurrentTrack)
     }
 
-    /// Keep artwork ready for ambient backgrounds and the next player-page presentation.
+    /// Keep artwork ready for the next animated player-page presentation.
     private var needsSharedArtwork: Bool {
-        settings.showMainWindowAmbientBackground
-            || (settings.animatedArtworkEnabled && player.currentTrack != nil)
+        settings.animatedArtworkEnabled && player.currentTrack != nil
     }
 
     @ViewBuilder
@@ -1047,15 +1056,6 @@ public struct IOSMainWindow: View {
                         .ignoresSafeArea()
                     }
                 }
-                .overlay {
-                    if settings.showMainWindowAmbientBackground {
-                        MainWindowAmbientBackground(
-                            colors: artworkStore.colors,
-                            intensity: settings.mainWindowAmbientBackgroundIntensity
-                        )
-                        .ignoresSafeArea()
-                    }
-                }
         }
     }
 
@@ -1069,7 +1069,6 @@ public struct IOSMainWindow: View {
                     variant: 0,
                     size: size
                 )
-                .opacity(0.66)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -1366,16 +1365,6 @@ public struct IOSMainWindow: View {
     ) -> some View {
         NavigationStack(path: binding(for: tab)) {
             content()
-                .backgroundPreferenceValue(AppPageBackgroundKey.self) { color in
-                    GeometryReader { geometry in
-                        if pageBackgroundEnabled && tab == selectedTab {
-                            appPageBackground(
-                                baseColor: color ?? Theme.LikedMusic.background(resolvedColorScheme),
-                                size: geometry.size
-                            )
-                        }
-                    }
-                }
                 .appDestinations()
         }
         // The title bar goes too; `landscapeBackButton` stands in for its back button.

@@ -463,9 +463,9 @@ struct CustomSourcesSection: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private static let platformNames = ["wy": "网易云", "tx": "QQ 音乐", "kg": "酷狗", "kw": "酷我", "mg": "咪咕"]
+    private static let platformNames = ["wy": "云村", "tx": "鹅语", "kg": "犬秀", "kw": "酷我", "mg": "咪咕"]
 
-    /// "网易云、QQ 音乐 · 最高 flac".
+    /// "云村、鹅语 · 最高 flac".
     static func capabilitySummary(_ capabilities: [String: [String]]?) -> String? {
         guard let capabilities, !capabilities.isEmpty else { return nil }
         let order = ["wy", "tx", "kg", "kw", "mg"]

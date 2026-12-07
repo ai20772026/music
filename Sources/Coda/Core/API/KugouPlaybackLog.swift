@@ -26,10 +26,10 @@ actor KugouPlaybackLogClient {
         case invalidIdentity, invalidEnvelope, rejected(String, Int), network(String, Int)
         var errorDescription: String? {
             switch self {
-            case .invalidIdentity: return "酷狗播放上报缺少账号或设备标识"
-            case .invalidEnvelope: return "酷狗播放上报会话无法解析"
-            case let .rejected(stage, code): return "酷狗播放上报被拒绝（\(stage)，\(code)）"
-            case let .network(stage, code): return "酷狗播放上报连接失败（\(stage)，\(code)）"
+            case .invalidIdentity: return "犬秀播放上报缺少账号或设备标识"
+            case .invalidEnvelope: return "犬秀播放上报会话无法解析"
+            case let .rejected(stage, code): return "犬秀播放上报被拒绝（\(stage)，\(code)）"
+            case let .network(stage, code): return "犬秀播放上报连接失败（\(stage)，\(code)）"
             }
         }
     }

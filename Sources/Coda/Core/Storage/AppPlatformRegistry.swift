@@ -32,7 +32,7 @@ enum AppPlatformRegistry {
         var result = providers.map { AppPlatform(source: .music($0), name: $0.name) }
 
         #if os(iOS)
-        result.append(AppPlatform(source: .bilibili, name: "哔哩哔哩"))
+        result.append(AppPlatform(source: .bilibili, name: "碧丽"))
         for kind in ExternalPluginKind.allCases {
             let store = ExternalPluginRegistry.store(for: kind)
             result += store.plugins

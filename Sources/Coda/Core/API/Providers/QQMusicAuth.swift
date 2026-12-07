@@ -194,7 +194,7 @@ final class QQMusicAuth: ObservableObject {
     /// 返回网页登录 Cookie 缺少哪一部分，便于区分 QQ 登录和微信登录失败原因。
     static func loginValidationMessage(_ dict: [String: String]) -> String? {
         guard hasUsableAccountID(accountID(from: dict)) else {
-            return "未读取到 QQ/微信账号标识，请确认网页登录已经完成"
+            return "未读取到鹅语/微信账号标识，请确认网页登录已经完成"
         }
 
         let credentialKeys = [
@@ -202,7 +202,7 @@ final class QQMusicAuth: ObservableObject {
             "music_key", "wxskey", "wx_skey", "musickey"
         ]
         guard credentialKeys.contains(where: { !(dict[$0] ?? "").isEmpty }) else {
-            return "已读取到账号，但缺少 QQ 音乐登录凭证，请在网页中重新登录后再同步"
+            return "已读取到账号，但缺少 鹅语登录凭证，请在网页中重新登录后再同步"
         }
         return nil
     }
@@ -223,10 +223,10 @@ final class QQMusicAuth: ObservableObject {
     }
 
     /// QQ/微信账号 ID 转显示昵称；优先 ptlogin 下发的 ptnick_* / nick Cookie。
-    /// The "QQ音乐用户 <ID>" stand-in used until the real nickname is known.
+    /// The "鹅语用户 <ID>" stand-in used until the real nickname is known.
     static func isPlaceholderNickname(_ value: String) -> Bool {
         let nick = value.replacingOccurrences(of: " ", with: "")
-        return nick.isEmpty || nick.hasPrefix("QQ音乐用户")
+        return nick.isEmpty || nick.hasPrefix("鹅语用户") || nick.hasPrefix("QQ音乐用户")
     }
 
     static func fallbackNickname(_ dict: [String: String]) -> String {
@@ -235,7 +235,7 @@ final class QQMusicAuth: ObservableObject {
         let rawPTNicks = Set(dict.filter { $0.key.hasPrefix("ptnick") }.map(\.value))
         if let nick = usableNickname(dict["nick"]), !rawPTNicks.contains(nick) { return nick }
         let clean = normalizedUIN(accountID(from: dict))
-        return clean.isEmpty ? "QQ音乐用户" : "QQ音乐用户 \(clean)"
+        return clean.isEmpty ? "鹅语用户" : "鹅语用户 \(clean)"
     }
 
     private static func accountID(from cookies: [String: String]) -> String {
@@ -305,7 +305,7 @@ final class QQMusicAuth: ObservableObject {
         try checkQR(generation)
         collectCookies(from: response)
         guard let qr = cookies["qrsig"], !qr.isEmpty else {
-            throw ProviderRequestError.unknown("获取 QQ 二维码失败，请检查网络后重试")
+            throw ProviderRequestError.unknown("获取鹅语二维码失败，请检查网络后重试")
         }
         qrsig = qr
         return data
@@ -346,7 +346,7 @@ final class QQMusicAuth: ObservableObject {
         collectCookies(from: response)
         guard let text = String(data: data, encoding: .utf8),
               let parsed = Self.parsePTUI(text) else {
-            return .error("QQ 登录接口异常，请重试")
+            return .error("鹅语登录接口异常，请重试")
         }
         switch parsed.code {
         case "0":
@@ -395,7 +395,7 @@ final class QQMusicAuth: ObservableObject {
         for _ in 0..<6 {
             try checkQR(generation)
             guard let url = URL(string: current), Self.isQQURL(url) else {
-                throw ProviderRequestError.unknown("QQ 登录跳转地址无效，请重新扫码")
+                throw ProviderRequestError.unknown("鹅语登录跳转地址无效，请重新扫码")
             }
             var request = URLRequest(url: url)
             request.setValue(Self.ua, forHTTPHeaderField: "User-Agent")
@@ -405,7 +405,7 @@ final class QQMusicAuth: ObservableObject {
             try checkQR(generation)
             collectCookies(from: response)
             guard let http = response as? HTTPURLResponse, http.statusCode < 400 else {
-                throw ProviderRequestError.unknown("QQ 扫码已确认，但登录会话建立失败，请重新扫码")
+                throw ProviderRequestError.unknown("鹅语扫码已确认，但登录会话建立失败，请重新扫码")
             }
             guard (300...399).contains(http.statusCode),
                   let location = http.value(forHTTPHeaderField: "Location"),
@@ -418,7 +418,7 @@ final class QQMusicAuth: ObservableObject {
         let graphKey = graphCookies.first(where: { $0.name == "p_skey" })?.value
             ?? graphCookies.first(where: { $0.name == "skey" })?.value ?? ""
         guard !graphKey.isEmpty else {
-            throw ProviderRequestError.unknown("QQ 扫码已确认，但未取得授权会话，请重新扫码")
+            throw ProviderRequestError.unknown("鹅语扫码已确认，但未取得授权会话，请重新扫码")
         }
         let fields: [String: String] = [
             "response_type": "code",
@@ -447,7 +447,7 @@ final class QQMusicAuth: ObservableObject {
               Self.isQQURL(callback),
               let code = Self.extractCode(from: callback.absoluteString), !code.isEmpty else {
             let status = (authResponse as? HTTPURLResponse)?.statusCode ?? -1
-            throw ProviderRequestError.unknown("QQ 授权未返回凭证（HTTP \(status)），请重新扫码")
+            throw ProviderRequestError.unknown("鹅语授权未返回凭证（HTTP \(status)），请重新扫码")
         }
 
         let loginURL = URL(string: "https://u.y.qq.com/cgi-bin/musicu.fcg")!
@@ -465,15 +465,15 @@ final class QQMusicAuth: ObservableObject {
         let (loginData, loginResponse) = try await session.data(for: loginRequest)
         try checkQR(generation)
         guard let loginHTTP = loginResponse as? HTTPURLResponse, (200..<300).contains(loginHTTP.statusCode) else {
-            throw ProviderRequestError.unknown("QQ 授权已完成，但 QQ 音乐登录失败，请重试")
+            throw ProviderRequestError.unknown("鹅语授权已完成，但登录失败，请重试")
         }
         let json = (try? JSONSerialization.jsonObject(with: loginData)) as? [String: Any]
         let req = json?["req"] as? [String: Any]
         if let code = (json?["code"] as? Int), code != 0 {
-            throw ProviderRequestError.unknown("QQ 音乐拒绝登录（\(code)），请重新扫码")
+            throw ProviderRequestError.unknown("鹅语拒绝登录（\(code)），请重新扫码")
         }
         if let code = req?["code"] as? Int, code != 0 {
-            throw ProviderRequestError.unknown("QQ 音乐凭证换取失败（\(code)），请重新扫码")
+            throw ProviderRequestError.unknown("鹅语凭证换取失败（\(code)），请重新扫码")
         }
         collectCookies(from: loginResponse)
         if let data = req?["data"] as? [String: Any] {
@@ -505,7 +505,7 @@ final class QQMusicAuth: ObservableObject {
         }
         let hasMusicKey = ["musickey", "qqmusic_key", "qm_keyst", "music_key"].contains { !(cookies[$0] ?? "").isEmpty }
         guard Self.hasUsableAccountID(Self.accountID(from: cookies)), hasMusicKey else {
-            throw ProviderRequestError.unknown("QQ 已授权，但未取得 QQ 音乐登录凭证，请重新扫码")
+            throw ProviderRequestError.unknown("鹅语已授权，但未取得登录凭证，请重新扫码")
         }
     }
 
@@ -717,7 +717,8 @@ final class QQMusicAuth: ObservableObject {
     private static func usableNickname(_ value: Any?) -> String? {
         guard let raw = value as? String else { return nil }
         let nick = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !nick.isEmpty, !nick.replacingOccurrences(of: " ", with: "").hasPrefix("QQ音乐用户") else { return nil }
+        let normalized = nick.replacingOccurrences(of: " ", with: "")
+        guard !nick.isEmpty, !normalized.hasPrefix("鹅语用户"), !normalized.hasPrefix("QQ音乐用户") else { return nil }
         return nick
     }
 

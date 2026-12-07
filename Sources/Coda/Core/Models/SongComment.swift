@@ -36,7 +36,7 @@ struct SongComment: Decodable, Identifiable, Equatable {
         commentId = try c.decode(Int.self, forKey: .commentId)
         externalID = try c.decodeIfPresent(String.self, forKey: .externalID)
         user = (try? c.decode(Author.self, forKey: .user))
-            ?? Author(userId: 0, nickname: String(localized: "网易云用户"), avatarUrl: nil)
+            ?? Author(userId: 0, nickname: String(localized: "云村用户"), avatarUrl: nil)
         content = try c.decodeIfPresent(String.self, forKey: .content) ?? ""
         time = try c.decodeIfPresent(Double.self, forKey: .time) ?? 0
         likedCount = try c.decodeIfPresent(Int.self, forKey: .likedCount) ?? 0

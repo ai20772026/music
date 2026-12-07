@@ -1380,7 +1380,7 @@ extension PlatformMusicAPI {
         }
         _ = try await userPlaylists()
         guard let item = catalog.playlists.values.first(where: { $0.source == .kugou && $0.ownerID == owner && $0.isOwned == true && isFavoritesPlaylist($0) }) else {
-            throw ProviderRequestError.unknown("未找到酷狗「我喜欢」歌单，请刷新音乐库后重试")
+            throw ProviderRequestError.unknown("未找到犬秀「我喜欢」歌单，请刷新音乐库后重试")
         }
         return item
     }
@@ -1391,7 +1391,7 @@ extension PlatformMusicAPI {
         if Int(item.id) == nil {
             let candidates = try await KugouMusicAPI.shared.searchArtists(keyword: item.name)
             guard let resolved = candidates.first(where: { $0.name.localizedCaseInsensitiveCompare(item.name) == .orderedSame && Int($0.id) != nil }) else {
-                throw ProviderRequestError.unknown("未能确定酷狗歌手编号，请从搜索结果打开歌手页")
+                throw ProviderRequestError.unknown("未能确定犬秀歌手编号，请从搜索结果打开歌手页")
             }
             item = resolved
             catalog.artists[id] = resolved
@@ -1438,7 +1438,7 @@ extension PlatformMusicAPI {
                 let source = try await api.collectionSource(item)
                 try MusicProviderContext.shared.check(ticket)
                 guard let match = Self.matchingKugouCollection(source: source, lists: lists, ownerID: KugouMusicAuth.shared.userId) else {
-                    throw ProviderRequestError.unknown("未找到已收藏的酷狗歌单，请刷新歌单列表")
+                    throw ProviderRequestError.unknown("未找到已收藏的犬秀歌单，请刷新歌单列表")
                 }
                 saved = match
             }

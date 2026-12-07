@@ -31,7 +31,7 @@ enum QQMusicSessionError: LocalizedError {
 
     static func isExpiredCode(_ code: Int) -> Bool { [1000, 4000, 104400, 104401].contains(code) }
 
-    var errorDescription: String? { "QQ 音乐登录已过期，请重新扫码登录" }
+    var errorDescription: String? { "鹅语登录已过期，请重新扫码登录" }
 }
 
 actor QQMusicCollectionTransport {
@@ -81,7 +81,7 @@ actor QQMusicCollectionTransport {
         // Website zzc/ag-1 envelope. The transport key is the published protocol constant.
         let key = SymmetricKey(data: Data([189, 48, 95, 16, 208, 255, 116, 182, 239, 84, 218, 184, 53, 181, 225, 207]))
         let encrypted = try AES.GCM.seal(body, using: key)
-        guard let ciphertext = encrypted.combined else { throw ProviderRequestError.decoding("QQ Music web request") }
+        guard let ciphertext = encrypted.combined else { throw ProviderRequestError.decoding("鹅语 web request") }
         var url = URLComponents(string: "https://u6.y.qq.com/cgi-bin/musics.fcg")!
         url.queryItems = [
             URLQueryItem(name: "_", value: String(Int(Date().timeIntervalSince1970 * 1000))),
@@ -137,7 +137,7 @@ actor QQMusicCollectionTransport {
                                           method: "GetSession", param: ["uid": device.uid ?? "", "vkey": 0, "caller": 0])
             let info = data["session"] as? [String: Any]
             guard let uid = Self.identifier(info?["uid"]), let sid = Self.identifier(info?["sid"]) else {
-                throw ProviderRequestError.decoding("QQ Music GetSession")
+                throw ProviderRequestError.decoding("鹅语 GetSession")
             }
             device.uid = uid
             device.sid = sid
@@ -217,20 +217,20 @@ actor QQMusicCollectionTransport {
     private static func unpack(_ bytes: Data, method: String) throws -> [String: Any] {
         // QQ sometimes sends invalid UTF-8 in text fields. Keep the envelope and business codes strict.
         guard let json = dictionary(bytes) ?? dictionary(String(decoding: bytes, as: UTF8.self)) else {
-            throw ProviderRequestError.decoding("QQ Music \(method)")
+            throw ProviderRequestError.decoding("鹅语 \(method)")
         }
         try checkCode(json["code"], method: method)
-        guard let block = json["req_0"] as? [String: Any] else { throw ProviderRequestError.decoding("QQ Music \(method)") }
+        guard let block = json["req_0"] as? [String: Any] else { throw ProviderRequestError.decoding("鹅语 \(method)") }
         try checkCode(block["code"], method: method)
         if let subcode = block["subcode"] { try checkCode(subcode, method: method) }
-        guard let data = block["data"] as? [String: Any] else { throw ProviderRequestError.decoding("QQ Music \(method)") }
+        guard let data = block["data"] as? [String: Any] else { throw ProviderRequestError.decoding("鹅语 \(method)") }
         return data
     }
 
     private static func checkCode(_ value: Any?, method: String) throws {
-        guard let code = value as? Int else { throw ProviderRequestError.decoding("QQ Music \(method)") }
+        guard let code = value as? Int else { throw ProviderRequestError.decoding("鹅语 \(method)") }
         if QQMusicSessionError.isExpiredCode(code) { throw QQMusicSessionError.expired }
-        guard code == 0 else { throw ProviderRequestError.unknown("QQ 音乐 \(method) 失败（\(code)）") }
+        guard code == 0 else { throw ProviderRequestError.unknown("鹅语 \(method) 失败（\(code)）") }
     }
 
     private struct QimeiClockError: Error { let serverTime: Date }
@@ -303,7 +303,7 @@ actor QQMusicCollectionTransport {
                 throw QimeiClockError(serverTime: serverTime)
             }
             let code = identifier(inner?["code"]) ?? identifier(outer?["code"]) ?? String(http?.statusCode ?? 0)
-            throw ProviderRequestError.unknown("QQ 音乐设备验证失败（\(code)）")
+            throw ProviderRequestError.unknown("鹅语设备验证失败（\(code)）")
         }
         device.qimei = q16
         device.qimei36 = q36
@@ -316,7 +316,7 @@ actor QQMusicCollectionTransport {
         let attributes: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeyClass as String: kSecAttrKeyClassPublic]
         guard let publicKey = SecKeyCreateWithData(der as CFData, attributes as CFDictionary, nil),
               let wrapped = SecKeyCreateEncryptedData(publicKey, .rsaEncryptionPKCS1, key as CFData, nil) else {
-            throw ProviderRequestError.unknown("QQ 音乐设备密钥加密失败")
+            throw ProviderRequestError.unknown("鹅语设备密钥加密失败")
         }
         return wrapped as Data
     }
@@ -333,7 +333,7 @@ actor QQMusicCollectionTransport {
                 }
             }
         }
-        guard status == kCCSuccess else { throw ProviderRequestError.unknown("QQ 音乐设备请求加密失败") }
+        guard status == kCCSuccess else { throw ProviderRequestError.unknown("鹅语设备请求加密失败") }
         return encrypted.prefix(length)
     }
 

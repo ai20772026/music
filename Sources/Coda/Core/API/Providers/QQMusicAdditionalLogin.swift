@@ -7,9 +7,9 @@ enum QQMusicLoginChannel: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
-        case .qq: return "QQ"
+        case .qq: return "鹅语"
         case .wechat: return "微信"
-        case .qqmusic: return "QQ 音乐 App"
+        case .qqmusic: return "鹅语 App"
         }
     }
 }
@@ -88,7 +88,7 @@ enum QQMusicAdditionalLogin {
               let encoded = (data["qrcode"] as? String)?.split(separator: ",").last,
               let image = Data(base64Encoded: String(encoded)),
               image.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) else {
-            throw ProviderRequestError.decoding("QQ Music App QR")
+            throw ProviderRequestError.decoding("鹅语 App QR")
         }
         let ttl = max(10, min(data["expiresIn"] as? Int ?? 180, 180))
         return MusicAppQR(id: id, image: image, expiresAt: Date().addingTimeInterval(TimeInterval(ttl)))
@@ -122,14 +122,14 @@ enum QQMusicAdditionalLogin {
                 return try await reader.next()
             } onCancel: { socket.cancel(with: .goingAway, reason: nil) }
             guard handshake.header >> 4 == 2, handshake.body.count >= 3 else {
-                throw ProviderRequestError.decoding("QQ Music MQTT handshake")
+                throw ProviderRequestError.decoding("鹅语 MQTT handshake")
             }
             let reason = handshake.body[1]
             if reason != 0 {
                 let properties = try QQMusicQRSocket.properties(handshake.body, offset: 2)
                 guard [0x9c, 0x9d].contains(reason), redirect < 3, let ref = properties.fields["serverReference"],
                       ref.range(of: #"^[A-Za-z0-9._:-]+$"#, options: .regularExpression) != nil else {
-                    throw ProviderRequestError.unknown("QQ 音乐 App 扫码连接被拒绝（\(reason)）")
+                    throw ProviderRequestError.unknown("鹅语 App 扫码连接被拒绝（\(reason)）")
                 }
                 path = "/ws/handshake/" + ref
                 continue
@@ -150,7 +150,7 @@ enum QQMusicAdditionalLogin {
                     switch packet.header >> 4 {
                     case 9:
                         guard let code = packet.body.last, code < 0x80 else {
-                            throw ProviderRequestError.decoding("QQ Music MQTT subscription")
+                            throw ProviderRequestError.decoding("鹅语 MQTT subscription")
                         }
                         onSubscribed()
                     case 3:
@@ -161,15 +161,15 @@ enum QQMusicAdditionalLogin {
                             guard let jar = event.payload["cookies"] as? [String: [String: Any]],
                                   let musicID = string(jar["qqmusic_uin"]?["value"]), let number = UInt64(musicID),
                                   let token = string(jar["qqmusic_key"]?["value"]) else {
-                                throw ProviderRequestError.decoding("QQ Music App credentials")
+                                throw ProviderRequestError.decoding("鹅语 App credentials")
                             }
                             let fallback = string(jar["tmeLoginType"]?["value"]) == "1" ? 1 : 6
                             let response = try await QQMusicAPI.shared.loginCall("Login",
                                 params: ["musicid": NSNumber(value: number), "qrCodeID": id, "token": token], comm: ["tmeLoginType": 6])
                             return try credentials(response, defaultLoginType: fallback)
                         case "timeout": throw expired
-                        case "canceled": throw ProviderRequestError.unknown("已在 QQ 音乐 App 取消登录")
-                        case "loginFailed": throw ProviderRequestError.unknown("QQ 音乐 App 登录失败，请刷新二维码")
+                        case "canceled": throw ProviderRequestError.unknown("已在 鹅语 App 取消登录")
+                        case "loginFailed": throw ProviderRequestError.unknown("鹅语 App 登录失败，请刷新二维码")
                         default: break
                         }
                     default: break
@@ -182,7 +182,7 @@ enum QQMusicAdditionalLogin {
 
     static func credentials(_ data: [String: Any], defaultLoginType: Int) throws -> (credentials: [String: String], nickname: String) {
         let id = [data["str_musicid"], data["musicid"]].compactMap(string).first { $0 != "0" }
-        guard let id, let key = string(data["musickey"]) else { throw ProviderRequestError.decoding("QQ Music credentials") }
+        guard let id, let key = string(data["musickey"]) else { throw ProviderRequestError.decoding("鹅语 credentials") }
         let loginType = (data["loginType"] as? Int) ?? defaultLoginType
         var result = ["uin": id, "str_musicid": id, "qqmusic_key": key, "qm_keyst": key, "musickey": key,
                       "music_login_type": String(loginType)]
@@ -191,7 +191,7 @@ enum QQMusicAdditionalLogin {
             result[key] = string(data[key])
         }
         if loginType == 1 { result["wxopenid"] = result["openid"] }
-        return (result, result["nick"] ?? "QQ 音乐用户")
+        return (result, result["nick"] ?? "鹅语用户")
     }
 
     static var expired: ProviderRequestError { .unknown("二维码已过期，请刷新") }
@@ -291,7 +291,7 @@ private final class QQMusicQRSocket {
         return (result, end)
     }
 
-    private static var invalid: ProviderRequestError { .decoding("QQ Music MQTT packet") }
+    private static var invalid: ProviderRequestError { .decoding("鹅语 MQTT packet") }
 
     private static func readString(_ bytes: [UInt8], at offset: Int) throws -> (value: String, next: Int) {
         guard offset + 2 <= bytes.count else { throw invalid }

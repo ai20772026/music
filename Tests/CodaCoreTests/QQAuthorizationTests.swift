@@ -89,6 +89,11 @@ struct QQAuthorizationTests {
         config.httpAdditionalHeaders = ["X-QQ-Fixture": mode]
         return QQMusicAuth(persistsSession: false, configuration: config)
     }
+    @Test func oldAndNewPlaceholderNicknamesAreRecognized() {
+        #expect(QQMusicAuth.isPlaceholderNickname("鹅语用户 12345"))
+        #expect(QQMusicAuth.isPlaceholderNickname("QQ音乐用户 12345"))
+        #expect(!QQMusicAuth.isPlaceholderNickname("真实昵称"))
+    }
     @Test func formPreservesTheNestedRedirectURLAndCompletesMusicLogin() async throws {
         let candidate = auth()
         _ = try await candidate.fetchQRCode()

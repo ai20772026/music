@@ -1343,7 +1343,7 @@ final class PlayerService: ObservableObject {
                     self.advanceToNext(userInitiated: userInitiated)
                     return
                 }
-                message = String(localized: "汽水暂时没有新的推荐歌曲")
+                message = String(localized: "蒸汽暂时没有新的推荐歌曲")
             case .failure(let error):
                 message = error.localizedDescription
             }

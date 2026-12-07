@@ -186,7 +186,7 @@ struct FMView: View {
                 .foregroundStyle(.tertiary)
             Text("登录后开启私人漫游")
                 .font(Theme.Typography.cardTitle)
-            Text("网易云会根据你的听歌口味推荐音乐")
+            Text("云村会根据你的听歌口味推荐音乐")
                 .font(Theme.Typography.secondary)
                 .foregroundStyle(.secondary)
             Button("登录") { openLogin() }
