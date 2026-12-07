@@ -12,18 +12,10 @@ struct ProfileDetailLayout: DynamicProperty {
 }
 
 struct ProfileDetailPage<Content: View>: View {
-    var artworkBackdropURL: String?
-    var usesArtworkBackdrop: Bool
     @ViewBuilder var content: () -> Content
     private var layout = ProfileDetailLayout()
-    @Environment(\.colorScheme) private var colorScheme
 
-    init(artworkBackdropURL: String? = nil, usesArtworkBackdrop: Bool = false,
-         @ViewBuilder content: @escaping () -> Content) {
-        self.artworkBackdropURL = artworkBackdropURL
-        self.usesArtworkBackdrop = usesArtworkBackdrop
-        self.content = content
-    }
+    init(@ViewBuilder content: @escaping () -> Content) { self.content = content }
 
     var body: some View {
         ScenePreservingScrollView() {
@@ -31,8 +23,7 @@ struct ProfileDetailPage<Content: View>: View {
                 content()
             }
         }
-        .modifier(DetailArtworkBackground(artworkURL: artworkBackdropURL,
-                                         enabled: usesArtworkBackdrop))
+        .pageCanvasBackground()
     }
 }
 

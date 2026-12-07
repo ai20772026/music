@@ -3,7 +3,6 @@ import SwiftUI
 // The same library page is used by phone tabs and compact windows.
 
 struct LibraryView: View {
-    @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
     @Binding var showLogin: Bool
     @Environment(\.openDestination) private var openDestination
     @EnvironmentObject private var account: AccountStore
@@ -79,8 +78,8 @@ struct LibraryView: View {
                     .listRowBackground(Color.clear)
             }
         }
-        .scrollContentBackground(pageBackgroundEnabled ? .hidden : .automatic)
-        .listRowBackground(pageBackgroundEnabled ? Color.clear : nil)
+        .scrollContentBackground(.hidden)
+        .listRowBackground(Color.clear)
     }
 
     private var accountHeader: some View {

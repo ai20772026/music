@@ -217,7 +217,7 @@ struct PlaylistDetailView: View {
             .id("playlistTop")
         }
         .loadingCrossfade(model.isLoading)
-        .modifier(DetailArtworkBackground(artworkURL: displayedDetail?.coverURL))
+        .pageCanvasBackground()
         .musicLibraryNavigationTitle(displayedDetail?.name ?? String(localized: "歌单"), enabled: true)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

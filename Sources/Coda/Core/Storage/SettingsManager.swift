@@ -168,6 +168,8 @@ final class SettingsManager: ObservableObject {
         static let mixWithOtherApps = "settings.mixWithOtherApps"
         static let shakeToRotate = "settings.shakeToRotate"
         static let animatedArtworkEnabled = "settings.animatedArtworkEnabled"
+        static let flChanHDEnabled = "settings.flChanHDEnabled"
+        static let flChanBeatThreshold = "settings.flChanBeatThreshold"
         #endif
         static let desktopLyricsCentered = "settings.desktopLyricsCentered"
         static let nowPlayingArtworkBackdrop = "settings.nowPlayingArtworkBackdrop"
@@ -379,6 +381,24 @@ final class SettingsManager: ObservableObject {
     @Published var animatedArtworkEnabled: Bool {
         didSet { UserDefaults.standard.set(animatedArtworkEnabled, forKey: Keys.animatedArtworkEnabled) }
     }
+
+    @Published var flChanHDEnabled: Bool {
+        didSet { UserDefaults.standard.set(flChanHDEnabled, forKey: Keys.flChanHDEnabled) }
+    }
+
+    static let flChanBeatThresholdRange = 1.05...2.5
+
+    @Published var flChanBeatThreshold: Double {
+        didSet {
+            let range = Self.flChanBeatThresholdRange
+            let normalized = min(max(flChanBeatThreshold, range.lowerBound), range.upperBound)
+            guard normalized == flChanBeatThreshold else {
+                flChanBeatThreshold = normalized
+                return
+            }
+            UserDefaults.standard.set(normalized, forKey: Keys.flChanBeatThreshold)
+        }
+    }
     #endif
 
     /// Lock the desktop-lyrics capsule to the horizontal centre of the screen
@@ -467,6 +487,12 @@ final class SettingsManager: ObservableObject {
         mixWithOtherApps = defaults.bool(forKey: Keys.mixWithOtherApps)
         shakeToRotate = defaults.bool(forKey: Keys.shakeToRotate)
         animatedArtworkEnabled = defaults.object(forKey: Keys.animatedArtworkEnabled) as? Bool ?? true
+        flChanHDEnabled = defaults.object(forKey: Keys.flChanHDEnabled) as? Bool ?? false
+        let storedFLChanThreshold = defaults.object(forKey: Keys.flChanBeatThreshold) as? Double ?? 1.35
+        flChanBeatThreshold = min(
+            max(storedFLChanThreshold, Self.flChanBeatThresholdRange.lowerBound),
+            Self.flChanBeatThresholdRange.upperBound
+        )
         #endif
         desktopLyricsCentered = defaults.object(forKey: Keys.desktopLyricsCentered) as? Bool ?? false
         nowPlayingArtworkBackdropEnabled = defaults.object(

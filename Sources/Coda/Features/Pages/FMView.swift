@@ -5,47 +5,25 @@ struct FMView: View {
     @EnvironmentObject private var player: PlayerService
     @EnvironmentObject private var account: AccountStore
     @Environment(\.openLogin) private var openLogin
-    @Environment(\.colorScheme) private var colorScheme
 
     var phoneLayout = PhonePageLayout()
     private var isPhone: Bool { phoneLayout.isEnabled }
 
     var body: some View {
         ZStack {
-            backdrop
             if account.hasAuthCookie {
                 content
             } else {
                 loginPrompt
             }
         }
+        .background(Color.clear)
         .navigationTitle("漫游")
         .compatHiddenToolbarBackground()
     }
 
     private var track: Track? {
         player.isFMMode ? player.currentTrack : nil
-    }
-
-    // MARK: - Backdrop
-
-    private var backdrop: some View {
-        ZStack {
-            Platform.windowBackgroundColor
-            if let cover = track?.album.picUrl?.resizedImageURL(384) {
-                CachedAsyncImage(url: cover)
-                    .scaledToFill()
-                    .blur(radius: 80)
-                    .opacity(colorScheme == .dark ? 0.45 : 0.3)
-                    .saturation(1.4)
-            }
-            LinearGradient(
-                colors: [.clear, Platform.windowBackgroundColor.opacity(0.6)],
-                startPoint: .top, endPoint: .bottom
-            )
-        }
-        .ignoresSafeArea()
-        .animation(AppAnimation.smooth, value: track?.id)
     }
 
     // MARK: - Content

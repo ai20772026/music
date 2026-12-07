@@ -10,10 +10,6 @@ struct LocalFavoritesView: View {
     private var displayedTracks: [Track] {
         sort.tracks(favorites.tracks, matching: filter)
     }
-    private var playableTracks: [Track] {
-        displayedTracks.filter { !$0.isLocalOnly }
-    }
-
     var body: some View {
         TrackListScrollView(trackIDs: displayedTracks.map(\.id), style: .compact,
                             spacing: Theme.Spacing.component) {
@@ -36,7 +32,7 @@ struct LocalFavoritesView: View {
                                 .font(Theme.Typography.body.weight(.semibold))
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(playableTracks.isEmpty)
+                        .disabled(displayedTracks.isEmpty)
                     }
                     .padding(.horizontal, Theme.Layout.contentInset)
                     .pageHeaderTopPadding(Theme.Spacing.control)
@@ -72,13 +68,13 @@ struct LocalFavoritesView: View {
     }
 
     private func playDisplayedTracks() {
-        guard !playableTracks.isEmpty else {
+        guard !displayedTracks.isEmpty else {
             ToastCenter.shared.show("没有可播放的本地收藏歌曲")
             return
         }
-        if playableTracks.count < displayedTracks.count {
-            ToastCenter.shared.show("未匹配音源的歌曲已保留在收藏中，暂不可播放")
+        if displayedTracks.contains(where: \.isLocalOnly) {
+            ToastCenter.shared.show("正在按歌名和歌手匹配未匹配的歌曲")
         }
-        player.play(tracks: playableTracks, source: .none, context: .recents)
+        player.play(tracks: displayedTracks, source: .none, context: .recents)
     }
 }

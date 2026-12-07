@@ -404,22 +404,43 @@ private final class CoverZoomMotion: NSObject, UIGestureRecognizerDelegate {
     func open(completion: @escaping () -> Void) {
         guard let surface else { completion(); return }
         surface.layoutIfNeeded()
-        defer {
+        guard !reduceMotion else {
+            settleOpen()
             pan?.isEnabled = true
             completion()
-        }
-        if reduceMotion {
-            settleOpen()
             return
         }
-        surface.transform = .identity
-        surface.mask = nil
-        surface.alpha = 0
-        let animator = UIViewPropertyAnimator(duration: 0.22, curve: .easeOut) {
+
+        let source = collapsedGeometry(of: surface)
+        guard source.fades else {
+            surface.transform = .identity
+            surface.mask = nil
+            surface.alpha = 0
+            let animator = UIViewPropertyAnimator(duration: 0.22, curve: .easeOut) {
+                surface.alpha = 1
+            }
+            run(animator) { _ in
+                self.settleOpen()
+                self.pan?.isEnabled = true
+                completion()
+            }
+            return
+        }
+
+        apply(source, to: surface)
+        surface.alpha = 0.12
+        let animator = UIViewPropertyAnimator(
+            duration: 0,
+            timingParameters: Self.spring(response: 0.42, dampingFraction: 1)
+        )
+        animator.addAnimations {
+            self.apply(.expanded(surface.bounds), to: surface)
             surface.alpha = 1
         }
-        run(animator) { position in
-            if position == .end { self.settleOpen() }
+        run(animator) { _ in
+            self.settleOpen()
+            self.pan?.isEnabled = true
+            completion()
         }
     }
 
@@ -829,13 +850,15 @@ public struct IOSMainWindow: View {
     public var body: some View {
         presentationRoot
             .background {
-                GeometryReader { geometry in
-                    appPageBackground(
-                        baseColor: Theme.LikedMusic.background(resolvedColorScheme),
-                        size: geometry.size
-                    )
+                if UIDevice.current.userInterfaceIdiom != .pad {
+                    GeometryReader { geometry in
+                        appPageBackground(
+                            baseColor: Theme.LikedMusic.background(resolvedColorScheme),
+                            size: geometry.size
+                        )
+                    }
+                    .ignoresSafeArea(.container)
                 }
-                .ignoresSafeArea(.container)
             }
             .environment(\.nowPlayingTransitionNamespace, nowPlayingTransition)
             .modifier(OfflinePlaybackAlert(player: player, onDownloads: { openDestination(.downloaded) }, enabled: !player.showNowPlaying))
@@ -1045,15 +1068,15 @@ public struct IOSMainWindow: View {
     private func appPageBackground(baseColor: Color, size: CGSize) -> some View {
         ZStack {
             baseColor
-            if pageBackgroundEnabled {
-                FlowingPaletteArtwork(
-                    palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
-                    paletteKey: "profile-\(pageBackgroundColorHex)",
-                    variant: 0,
-                    size: size,
-                    showsGradient: false
-                )
-            }
+            FlowingPaletteArtwork(
+                palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
+                paletteKey: "profile-\(pageBackgroundColorHex)",
+                variant: 0,
+                size: size,
+                showsGradient: false,
+                showsBaseColor: pageBackgroundEnabled
+            )
+            .opacity(pageBackgroundEnabled ? 1 : 0.55)
         }
         .frame(width: size.width, height: size.height)
         .ignoresSafeArea(.container)
@@ -1074,6 +1097,7 @@ public struct IOSMainWindow: View {
                 .environmentObject(account)
                 .environmentObject(settings)
         }
+        .modifier(NowPlayingZoomDestination(namespace: nowPlayingTransition))
         .modifier(NowPlayingLoginPresenter())
         // The cover sits above the root overlay, so it shows toasts itself.
         .modifier(ToastOverlay())
@@ -1603,6 +1627,19 @@ private struct ScreenAwake: ViewModifier {
 
 private enum NowPlayingTransitionID {
     static let surface = "now-playing-surface"
+}
+
+private struct NowPlayingZoomDestination: ViewModifier {
+    let namespace: Namespace.ID
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.navigationTransition(.zoom(sourceID: NowPlayingTransitionID.surface, in: namespace))
+        } else {
+            content
+        }
+    }
 }
 
 /// Login requested from the player must be presented by the player itself:

@@ -60,9 +60,7 @@ struct DailySongsView: View {
         .loadingCrossfade(isLoading)
         .phoneCoverFlow(title: pageTitle, tracks: errorMessage == nil ? tracks : [], isLoading: isLoading && errorMessage == nil,
                         cover: nil, source: .daily, context: .daily)
-        // Applied to the content (not inside `.background`) so the artwork's
-        // light/dark verdict also drives the foreground color scheme.
-        .modifier(DetailArtworkBackground(artworkURL: tracks.first?.album.picUrl))
+        .pageCanvasBackground()
         .musicLibraryNavigationTitle(pageTitle,
                                      enabled: trackLayout.usesPanel)
         #if os(iOS)

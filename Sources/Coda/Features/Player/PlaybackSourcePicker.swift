@@ -12,6 +12,129 @@ struct PlaybackSourcePicker: View {
     }
     #endif
 
+    struct TrackSourcePolicyPicker: View {
+        let track: Track
+
+        @EnvironmentObject private var player: PlayerService
+        @Environment(\.dismiss) private var dismiss
+        @ObservedObject private var policies = TrackSourcePolicyStore.shared
+        @StateObject private var search: DownloadSourceSearch
+
+        init(track: Track) {
+            self.track = track
+            _search = StateObject(wrappedValue: DownloadSourceSearch(track: track))
+        }
+
+        var body: some View {
+            NavigationStack {
+                Form {
+                    Section {
+                        Button {
+                            chooseAutomatically()
+                        } label: {
+                            HStack {
+                                Label("自动", systemImage: "arrow.trianglehead.2.clockwise")
+                                Spacer()
+                                if policies.fixedSource(for: track) == nil {
+                                    Image(systemName: "checkmark").foregroundStyle(Theme.accent)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+
+                        ForEach(search.sources) { source in
+                            if let failure = source.failure {
+                                Text("\(source.name)：\(failure)")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if source.isLoading && source.platforms.isEmpty {
+                                HStack(spacing: 8) {
+                                    ProgressView().controlSize(.small)
+                                    Text("正在匹配 \(source.name)…").foregroundStyle(.secondary)
+                                }
+                            }
+                            ForEach(source.platforms) { platform in
+                                ForEach(platform.rows) { row in
+                                    if case .found(let found)? = row.result {
+                                        sourceButton(row.pin, platform: platform.name, quality: found.quality)
+                                    } else if row.result == nil {
+                                        HStack {
+                                            Text("\(source.name) · \(platform.name) · \(AudioQualityOption.unifiedTitle(quality: CustomSourcePin.quality(token: row.pin.token)))")
+                                            Spacer()
+                                            ProgressView().controlSize(.small)
+                                        }
+                                        .font(.subheadline)
+                                    }
+                                }
+                            }
+                        }
+
+                        if !search.isSearching && search.best == nil {
+                            Text(search.sources.isEmpty ? "没有启用的自定义音源" : "没有找到匹配的自定义音源")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                    } header: {
+                        Text("可用音源")
+                    } footer: {
+                        Text("手动固定后，这首歌会优先使用所选音源；选择“自动”恢复默认匹配与回退。")
+                    }
+                }
+                .pageFormRows()
+                .pageFormStyle()
+                .navigationTitle("切换音源")
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { dismiss() }
+                    }
+                }
+            }
+            .task { await search.run() }
+            .onDisappear { search.cancel() }
+        }
+
+        private func sourceButton(_ pin: CustomSourcePin, platform: String, quality: AudioQuality) -> some View {
+            Button {
+                do {
+                    try policies.setFixedSource(pin, for: track)
+                    player.play(tracks: [track], source: .none)
+                    dismiss()
+                } catch {
+                    ToastCenter.shared.show(error.localizedDescription)
+                }
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(pin.sourceName)
+                            .font(.body.weight(.medium))
+                        Text("\(platform) · \(AudioQualityOption.unifiedTitle(quality: quality))")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if policies.fixedSource(for: track) == pin {
+                        Image(systemName: "checkmark").foregroundStyle(Theme.accent)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+        }
+
+        private func chooseAutomatically() {
+            do {
+                try policies.setAutomaticSource(for: track)
+                player.play(tracks: [track], source: .none)
+                dismiss()
+            } catch {
+                ToastCenter.shared.show(error.localizedDescription)
+            }
+        }
+    }
+
     let track: Track
     @EnvironmentObject private var player: PlayerService
     @ObservedObject private var settings = SettingsManager.shared

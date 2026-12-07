@@ -15,20 +15,29 @@ final class AutoSourcePreference {
     private init() {}
 
     func attach(to player: PlayerService) {
-        observation = player.$servedQuality.combineLatest(player.$currentTrack.map { $0?.id })
+        observation = player.$servedQuality.combineLatest(
+            player.$currentTrack.map { $0?.id },
+            SettingsManager.shared.$autoPreferSource
+        )
             .receive(on: DispatchQueue.main)
-            .sink { [weak self, weak player] served, id in
+            .sink { [weak self, weak player] served, id, _ in
                 guard let self, let player else { return }
                 self.consider(player: player, trackID: id, served: served)
             }
     }
 
     private func consider(player: PlayerService, trackID: Int?, served: String?) {
+        guard SettingsManager.shared.autoPreferSource else {
+            task?.cancel()
+            task = nil
+            evaluatedTrackID = nil
+            return
+        }
         if trackID != evaluatedTrackID {
             task?.cancel()
             task = nil
         }
-        guard SettingsManager.shared.autoPreferSource, let trackID, trackID != evaluatedTrackID,
+        guard let trackID, trackID != evaluatedTrackID,
               served != nil, let track = player.currentTrack, track.id == trackID,
               player.currentUnblockSourceID == nil, !player.playsDownloadedCopy,
               DownloadManager.shared.network.connected, CustomSourceStore.shared.hasEnabledSources else { return }

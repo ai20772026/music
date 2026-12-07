@@ -553,7 +553,8 @@ final class PlayerService: ObservableObject {
             reorderForAutoMix(keeping: startTrack)
             currentIndex = 0
         }
-        startPlaying(activeQueue[currentIndex])
+        startPlaying(activeQueue[currentIndex], followsPlatformOrder: honorsSourcePolicy,
+                     appliesSourcePolicy: honorsSourcePolicy)
         qishuiContinuation.reset()
     }
 
@@ -1440,7 +1441,28 @@ final class PlayerService: ObservableObject {
     ///   the user or by the account order, so the song plays as given.
     private func startPlaying(_ track: Track,
                               localLease: OfflinePlaybackLease? = nil, resumeAt: TimeInterval = 0,
-                              followsPlatformOrder: Bool = true) {
+                              followsPlatformOrder: Bool = true, appliesSourcePolicy: Bool = true) {
+        let requestedTrack = track
+        let sourcePolicies = TrackSourcePolicyStore.shared
+        let fixedCustomSource = sourcePolicies.fixedSource(for: requestedTrack)
+        let fixedTrack = appliesSourcePolicy
+            && requestedTrack.externalPlugin == nil
+            && requestedTrack.platformSong?.source != .bilibili
+            ? sourcePolicies.preferredTrack(for: requestedTrack) : nil
+        let track = fixedTrack ?? requestedTrack
+        let followsPlatformOrder = followsPlatformOrder && fixedTrack == nil && fixedCustomSource == nil
+        let effectiveLocalLease = fixedTrack?.identityKey == requestedTrack.identityKey ? localLease : nil
+        if let fixedTrack {
+            func fixedVersion(_ candidate: Track) -> Track {
+                guard let preferred = sourcePolicies.preferredTrack(for: candidate),
+                      preferred.identityKey == fixedTrack.identityKey else { return candidate }
+                return preferred
+            }
+            queue = queue.map(fixedVersion)
+            shuffledQueue = shuffledQueue.map(fixedVersion)
+            autoMixQueue = autoMixQueue.map(fixedVersion)
+            playNextList = playNextList.map(fixedVersion)
+        }
         fmLoadID = nil
         cancelQishuiFeedLoad()
         qishuiFeedDrained = false
@@ -1518,7 +1540,8 @@ final class PlayerService: ObservableObject {
                 return
             }
             guard generation == resolveGeneration else { return }
-            await resolveAndLoad(track, generation: generation, localLease: localLease, resumeAt: resumeAt)
+            await resolveAndLoad(track, generation: generation, localLease: effectiveLocalLease,
+                                 fixedCustomSource: fixedCustomSource, resumeAt: resumeAt)
         }
         trackResolution = (generation, resolution)
         Task {
@@ -1543,12 +1566,14 @@ final class PlayerService: ObservableObject {
     private func resolveSource(for track: Track,
                                excluding excludedSources: Set<AudioSourceID> = [],
                                purpose: UnblockResolver.Purpose = .playback,
+                               fixedCustomSource: CustomSourcePin? = nil,
                                official: PlaybackSourceResolver.Official? = nil,
                                onFailure: ((PlaybackFailure) -> Void)? = nil) async -> ResolvedSource? {
         let quality = SettingsManager.shared.audioQuality.rawValue
         let isNetease = track.provider == .netease
         let resolution = await PlaybackSourceResolver.resolve(
-            track, official: official, excluding: excludedSources, purpose: purpose)
+            track, official: official, excluding: excludedSources, purpose: purpose,
+            fixedCustomSource: fixedCustomSource)
         onFailure?(resolution.failure)
         let data = resolution.data
         let unblock = resolution.unblock
@@ -1661,17 +1686,20 @@ final class PlayerService: ObservableObject {
     }
 
     private func resolveAndLoad(_ track: Track, generation: Int,
-                                localLease: OfflinePlaybackLease? = nil, resumeAt: TimeInterval = 0,
+                                localLease: OfflinePlaybackLease? = nil,
+                                fixedCustomSource: CustomSourcePin? = nil, resumeAt: TimeInterval = 0,
                                 official: PlaybackSourceResolver.Official? = nil) async {
         let settings = SettingsManager.shared
+        let fixedCustomSource = fixedCustomSource ?? TrackSourcePolicyStore.shared.fixedSource(for: track)
         let resolveHighestFirst = settings.alwaysHighestAudioQuality
-            && track.provider == .netease && !usesOfflineQueue
+            && track.provider == .netease && !usesOfflineQueue && fixedCustomSource == nil
         // "Always highest" needs to know what the highest is before choosing
         // a local copy. Only the track's own platform is asked: the other
         // sources (imported scripts included) wait until nothing local plays.
         // Qishui decrypts a whole file per request, so it is never asked here.
         var official = official
         if official == nil, settings.alwaysHighestAudioQuality, !usesOfflineQueue,
+           fixedCustomSource == nil,
            track.platformSong?.source != .qishui {
             official = await PlaybackSourceResolver.official(track)
             guard generation == resolveGeneration else { return }
@@ -1680,7 +1708,7 @@ final class PlayerService: ObservableObject {
         var failure: PlaybackFailure?
         // Compare downloads with the highest resolved stream. A complete
         // download can also cover a refused request or a trial.
-        if let lease = await acquireOfflineLease(for: track, generation: generation, reusing: localLease,
+        if fixedCustomSource == nil, let lease = await acquireOfflineLease(for: track, generation: generation, reusing: localLease,
                 anyQuality: resolveHighestFirst && fullOnlineQuality == nil,
                 preferredQuality: resolveHighestFirst ? (fullOnlineQuality ?? AudioQuality.hires.rawValue) : nil) {
             playLocalFile(lease.url, lease: lease, for: track, generation: generation, from: resumeAt)
@@ -1689,7 +1717,8 @@ final class PlayerService: ObservableObject {
         guard generation == resolveGeneration else { return }
         // A cached copy good enough for the wanted tier plays without asking
         // the network at all.
-        if !usesOfflineQueue, let cached = await cachedSource(for: track, official: official) {
+        if !usesOfflineQueue, fixedCustomSource == nil,
+           let cached = await cachedSource(for: track, official: official) {
             guard generation == resolveGeneration else { return }
             if await playCached(cached, for: track, generation: generation, resumeAt: resumeAt) { return }
             guard generation == resolveGeneration else { return }
@@ -1705,7 +1734,8 @@ final class PlayerService: ObservableObject {
             unavailableOffline(track, generation: generation)
             return
         }
-        let resolved = await resolveSource(for: track, excluding: attemptedUnblockSources, official: official,
+        let resolved = await resolveSource(for: track, excluding: attemptedUnblockSources,
+                                           fixedCustomSource: fixedCustomSource, official: official,
                                            onFailure: { failure = $0 })
         guard generation == resolveGeneration else { return }
         if let resolved { attemptedUnblockSources.formUnion(resolved.attemptedUnblockSources) }
@@ -1713,7 +1743,7 @@ final class PlayerService: ObservableObject {
         guard let resolved else {
             // Nothing online plays it: any cached copy, whatever its tier,
             // beats a skip.
-            if let cached = await cachedSource(for: track, anyQuality: true) {
+            if fixedCustomSource == nil, let cached = await cachedSource(for: track, anyQuality: true) {
                 guard generation == resolveGeneration else { return }
                 if await playCached(cached, for: track, generation: generation, resumeAt: resumeAt) { return }
             }

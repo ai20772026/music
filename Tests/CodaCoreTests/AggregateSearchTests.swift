@@ -234,6 +234,28 @@ struct AggregateSearchTests {
         #expect(asked == ["qq:枫 周杰伦"])
     }
 
+    @Test func playbackCanMatchLocalOnlyTrackWithoutAlbumOrDuration() async throws {
+        let original = Track(
+            localID: "lx-import-1",
+            name: "Imported Song",
+            artists: [ArtistRef(id: 0, name: "Artist A")],
+            album: AlbumRef(id: 0, name: "", picUrl: nil),
+            durationMS: 0
+        )
+        let match = try song(42, "Imported Song", ["Artist A"], seconds: 0, album: "")
+        var asked: [MusicProvider] = []
+        let platforms = PlaybackPlatforms(canPlay: { _ in true }) { provider, _, _, _, _ in
+            asked.append(provider)
+            return self.songs([match])
+        }
+
+        let found = try await platforms.version(of: original, on: .netease)
+
+        #expect(found.id == 42)
+        #expect(found.platformSong != nil)
+        #expect(asked == [.netease])
+    }
+
     @Test func playbackRemembersMissingSongsButRetriesFailures() async throws {
         let original = try song(1, "枫")
         var results: [Result<[Track], Error>] = [.failure(Offline()), .success([try song(2, "枫 (Live)")])]

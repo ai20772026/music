@@ -272,6 +272,7 @@ struct PlaylistPrimaryActions<More: View>: View {
     let isSaving: Bool
     let onToggleSaved: () -> Void
     let onPlayAll: () -> Void
+    var onShuffle: (() -> Void)? = nil
     var leadingIcon: String? = nil
     var primaryTitle: LocalizedStringKey = "播放"
     var primaryIcon: String? = "play.fill"
@@ -287,6 +288,19 @@ struct PlaylistPrimaryActions<More: View>: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: Theme.Spacing.control) {
+            if let onShuffle {
+                Button(action: onShuffle) {
+                    Image(systemName: "shuffle")
+                        .font(.title2.weight(.semibold))
+                        .frame(width: PlaylistActionMetrics.height, height: PlaylistActionMetrics.height)
+                        .compatGlass(interactive: true, in: Circle())
+                        .contentShape(Circle())
+                }
+                .disabled(!canPlay)
+                .accessibilityLabel("随机播放")
+                .accessibilityIdentifier("albumShuffle")
+            }
+
             if showsSaveButton {
                 Button(action: onToggleSaved) {
                     Group {

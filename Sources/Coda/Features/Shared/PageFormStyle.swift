@@ -41,19 +41,11 @@ private struct PageFormRows: ViewModifier {
 }
 
 private struct PageFormStyleModifier: ViewModifier {
-    @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
-
     func body(content: Content) -> some View {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            content
-                .formStyle(.grouped)
-                .scrollContentBackground(.hidden)
-        } else {
-            content
-                .formStyle(.grouped)
-                .scrollContentBackground(pageBackgroundEnabled ? .hidden : .automatic)
-        }
+        content
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
         #else
         content.formStyle(PageGroupedFormStyle())
         #endif

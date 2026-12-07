@@ -6,8 +6,6 @@ import CoreGraphics
 /// Recommendations of every enabled platform on one page.
 struct AggregateHomeView: View {
     private var phoneLayout = PhonePageLayout()
-    @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openDestination) private var openDestination
     @ObservedObject private var mode = AggregateMode.shared
     @StateObject private var model = AggregateHomeModel.shared
@@ -48,7 +46,7 @@ struct AggregateHomeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .environment(\.denseTrackRows, true)
-        .background(pageBackgroundEnabled ? Color.clear : Theme.LikedMusic.background(colorScheme))
+        .background(Color.clear)
         .appTabRootNavigationTitle(String(localized: "推荐"))
         .task(id: likedKey) {
             for home in model.homes { await home.loadSuggestions(force: false) }
@@ -594,7 +592,7 @@ private struct AggregateSongsPage: View {
         }
         .loadingCrossfade(isLoading)
         .phoneCoverFlow(title: page.title, tracks: tracks, isLoading: isLoading && error == nil, cover: nil, source: .none, context: nil)
-        .modifier(DetailArtworkBackground(artworkURL: tracks.first?.album.picUrl))
+        .pageCanvasBackground()
         .musicLibraryNavigationTitle(page.title, enabled: true)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

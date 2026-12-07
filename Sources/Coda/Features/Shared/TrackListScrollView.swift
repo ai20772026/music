@@ -15,7 +15,6 @@ extension EnvironmentValues {
 struct MusicLibraryTrackLayout: DynamicProperty {
     var phoneLayout = PhonePageLayout()
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.musicLibraryContentWidth) private var contentWidth
 
     var usesPanel: Bool { true }
@@ -29,7 +28,6 @@ struct MusicLibraryTrackLayout: DynamicProperty {
     static let dividedColumnSpacing = Theme.Layout.dividedColumnSpacing
     /// Balance the visible duration and rank labels, whose text has unequal side bearings.
     static let columnSeparatorOpticalOffset: CGFloat = 6
-    var background: Color { usesPanel ? Theme.LikedMusic.background(colorScheme) : Platform.windowBackgroundColor }
 }
 
 /// Shared thin rule for library headers and the text area of song rows.
@@ -743,23 +741,5 @@ private struct MusicLibraryNavigationTitle: ViewModifier {
 extension View {
     func musicLibraryNavigationTitle(_ title: String, enabled: Bool) -> some View {
         modifier(MusicLibraryNavigationTitle(title: title, enabled: enabled))
-    }
-}
-
-private struct MusicLibraryArtworkBackground: ViewModifier {
-    let artworkURL: String?
-
-    // Wrap the content so the artwork's light/dark verdict also sets the
-    // foreground color scheme (white text on dark art, black on light art).
-    // Off the phone layout, DetailArtworkBackground falls back to the plain
-    // library background.
-    func body(content: Content) -> some View {
-        content.modifier(DetailArtworkBackground(artworkURL: artworkURL))
-    }
-}
-
-extension View {
-    func musicLibraryArtworkBackground(_ artworkURL: String?) -> some View {
-        modifier(MusicLibraryArtworkBackground(artworkURL: artworkURL))
     }
 }

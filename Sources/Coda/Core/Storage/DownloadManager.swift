@@ -1,9 +1,32 @@
 import Combine
 import Foundation
 import Network
+import os.log
 #if os(iOS)
 import UIKit
 #endif
+
+struct DownloadExportBatch: Identifiable {
+    let id: UUID
+    let files: [URL]
+}
+
+private enum DownloadExportError: LocalizedError {
+    case noTracks
+    case notDownloaded(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .noTracks: String(localized: "请先选择已下载歌曲")
+        case .notDownloaded(let name): String(format: String(localized: "找不到“%@”的已下载音频"), name)
+        }
+    }
+}
+
+private struct DownloadExportCopy: Sendable {
+    let source: URL
+    let destination: URL
+}
 
 @MainActor
 final class DownloadProgress: ObservableObject {
@@ -55,6 +78,8 @@ final class TrackDownloadState: ObservableObject {
 
 @MainActor
 final class DownloadManager: ObservableObject {
+    private static let exportLogger = Logger(subsystem: "wow.caicai.coda", category: "download-export")
+
     /// Downloads come only from the user's custom sources, so they belong to
     /// the device, not to a music account. This is the partition the offline
     /// store and its display data keep them in.
@@ -105,6 +130,85 @@ final class DownloadManager: ObservableObject {
         return collection.tracks.filter { available.contains($0.id) && seen.insert($0.id).inserted }
     }
 
+    func prepareExportBatch(tracks: [Track]) async throws -> DownloadExportBatch {
+        await start()
+        var seen = Set<Int>()
+        let selected = tracks.filter { seen.insert($0.id).inserted }
+        guard !selected.isEmpty else { throw DownloadExportError.noTracks }
+
+        let id = UUID()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hhy-download-export-\(id.uuidString)", isDirectory: true)
+        var leases: [OfflinePlaybackLease] = []
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            for track in selected {
+                guard let lease = try await store.acquireForExport(accountScope: scope, trackID: track.id,
+                                                                   preferredQuality: AudioQuality.hires.rawValue) else {
+                    throw DownloadExportError.notDownloaded(track.name)
+                }
+                leases.append(lease)
+            }
+
+            var nameCounts: [String: Int] = [:]
+            let copies = zip(selected, leases).map { pair -> DownloadExportCopy in
+                let (track, lease) = pair
+                let baseName = Self.exportBaseName(track)
+                let count = nameCounts[baseName, default: 0] + 1
+                nameCounts[baseName] = count
+                let suffix = count == 1 ? "" : " (\(count))"
+                let fileName = "\(baseName)\(suffix).\(lease.descriptor.identity.format.rawValue)"
+                return DownloadExportCopy(source: lease.url, destination: directory.appendingPathComponent(fileName))
+            }
+            try await Task.detached(priority: .utility) {
+                for copy in copies {
+                    try FileManager.default.copyItem(at: copy.source, to: copy.destination)
+                }
+            }.value
+            try await releaseExportLeases(leases)
+            exportDirectories[id] = directory
+            return DownloadExportBatch(id: id, files: copies.map(\.destination))
+        } catch {
+            do { try await releaseExportLeases(leases) }
+            catch { Self.exportLogger.error("Could not release an audio lease after export preparation failed: \(error.localizedDescription, privacy: .private)") }
+            if FileManager.default.fileExists(atPath: directory.path) {
+                do { try FileManager.default.removeItem(at: directory) }
+                catch { Self.exportLogger.error("Could not remove a partial export directory: \(error.localizedDescription, privacy: .private)") }
+            }
+            throw error
+        }
+    }
+
+    func discardExportBatch(_ id: UUID) async throws {
+        guard let directory = exportDirectories[id] else { return }
+        if FileManager.default.fileExists(atPath: directory.path) {
+            try await Task.detached(priority: .utility) {
+                try FileManager.default.removeItem(at: directory)
+            }.value
+        }
+        exportDirectories[id] = nil
+    }
+
+    private static func exportBaseName(_ track: Track) -> String {
+        let source = [track.name, track.artistNames].filter { !$0.isEmpty }.joined(separator: " - ")
+        let forbidden = CharacterSet(charactersIn: "/\\:?*\"<>|").union(.controlCharacters)
+        let safe = source.unicodeScalars.map { forbidden.contains($0) ? "_" : String($0) }.joined()
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+        return String((safe.isEmpty ? "Track" : safe).prefix(120))
+    }
+
+    private func releaseExportLeases(_ leases: [OfflinePlaybackLease]) async throws {
+        var firstError: Error?
+        for lease in leases {
+            do { try await store.release(lease) }
+            catch {
+                Self.exportLogger.error("Could not release an audio lease: \(error.localizedDescription, privacy: .private)")
+                if firstError == nil { firstError = error }
+            }
+        }
+        if let firstError { throw firstError }
+    }
+
     /// Metadata already held by the phone, shared by all playback entry points.
     func localTracks(for context: PlayContext, likedTrackIDs: Set<Int> = []) -> [Track] {
         if let id = context.downloadCollectionID, let collection = collections.first(where: { $0.id == id }) {
@@ -144,6 +248,7 @@ final class DownloadManager: ObservableObject {
     private var networkRetryTasks: [UUID: Task<Void, Never>] = [:]
     private var workers: [UUID: (attempt: UUID, task: Task<Void, Never>)] = [:]
     private var displayWorkers: [UUID: (id: UUID, task: Task<Void, Never>)] = [:]
+    private var exportDirectories: [UUID: URL] = [:]
     private var restoration: Task<Void, Never>?
     private var eventTask: Task<Void, Never>?
     private var monitor: NWPathMonitor?

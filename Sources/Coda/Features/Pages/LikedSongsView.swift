@@ -112,7 +112,7 @@ struct LikedSongsView: View {
         .phoneCoverFlow(title: String(localized: "我喜欢的音乐"), tracks: queue, isLoading: isLoading, cover: nil,
                         source: single.map { .playlist($0.summary.id) } ?? .none,
                         context: single.map { .playlist(id: $0.summary.id, name: $0.summary.name) })
-        .musicLibraryArtworkBackground(tracks.first?.album.picUrl)
+        .pageCanvasBackground()
         .musicLibraryNavigationTitle(String(localized: "我喜欢的音乐"), enabled: trackLayout.usesPanel)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

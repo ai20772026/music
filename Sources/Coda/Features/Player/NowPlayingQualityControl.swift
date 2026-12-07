@@ -137,6 +137,7 @@ struct NowPlayingQualityControl: View {
                 }
             ))
         }
+        Toggle("播放时自动优选", isOn: $settings.autoPreferSource)
         if loading { Text("正在获取音质…") }
         if failed && !playsExternalSource {
             Button("重新获取音质列表") { Task { await loadQualities() } }

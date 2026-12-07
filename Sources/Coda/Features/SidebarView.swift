@@ -547,8 +547,7 @@ struct AccountDetailsView: View {
     var body: some View {
         Group {
             if rankingOnly ? account.profile != nil : aggregate.hasLibrary {
-                ProfileDetailPage(artworkBackdropURL: rankingOnly ? account.profile?.avatarUrl : libraryEntries.first?.avatarURL,
-                                  usesArtworkBackdrop: true) {
+                ProfileDetailPage {
                     if !rankingOnly {
                         libraryHeader
                             .padding(.horizontal, layout.contentInset)
@@ -568,7 +567,7 @@ struct AccountDetailsView: View {
                 .accessibilityIdentifier("accountProfileScroll")
             } else {
                 #if os(iOS)
-                ProfileDetailPage(usesArtworkBackdrop: true) {
+                ProfileDetailPage {
                     PlaylistDetailHero(artworkURL: nil, title: String(localized: "音乐库"),
                                            subtitle: String(localized: "登录\(account.provider.name)"), avatarURL: nil,
                                            metadataText: String(localized: "同步我喜欢的音乐、歌单与收藏"),

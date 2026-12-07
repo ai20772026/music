@@ -50,25 +50,31 @@ struct MyView: View {
             let contentTop = geometry.frame(in: .global).minY
             let artworkTopInset = pageArtworkTopInset ?? max(0, contentTop)
             let artworkHeight = pageArtwork.map { geometry.size.width / $0.aspectRatio } ?? 0
-            ScenePreservingScrollView {
-                VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                    if let pageArtwork {
-                        localPageArtworkHeader(
-                            image: pageArtwork.image,
-                            height: artworkHeight + artworkTopInset
-                        )
-                        .padding(.horizontal, -phoneLayout.contentInset)
-                        .offset(y: -artworkTopInset)
-                        .padding(.bottom, -artworkTopInset)
-                    }
-                    profileCard
-                    accountCard
-                    libraryActions
-                    PlayerClearanceSpacer()
+            ZStack(alignment: .top) {
+                if let pageArtwork {
+                    localPageArtworkHeader(
+                        image: pageArtwork.image,
+                        height: artworkHeight + artworkTopInset
+                    )
+                    .offset(y: -contentTop)
                 }
-                .padding(.horizontal, phoneLayout.contentInset)
-                .pageHeaderTopPadding(0)
+                ScenePreservingScrollView {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                        if pageArtwork != nil {
+                            Color.clear
+                                .frame(height: artworkHeight)
+                                .accessibilityHidden(true)
+                        }
+                        profileCard
+                        accountCard
+                        libraryActions
+                        PlayerClearanceSpacer()
+                    }
+                    .padding(.horizontal, phoneLayout.contentInset)
+                    .pageHeaderTopPadding(0)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onAppear {
                 pageArtworkTopInset = max(0, geometry.frame(in: .global).minY)
                 migratePageArtworkTheme()
@@ -140,6 +146,14 @@ struct MyView: View {
                 .scaledToFill()
                 .frame(width: geometry.size.width, height: height)
                 .clipped()
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.58),
+                        .init(color: .black.opacity(0.35), location: 0.80),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
         }
         .frame(height: height)
         .allowsHitTesting(false)
@@ -203,6 +217,7 @@ struct MyView: View {
                     BilibiliAccountCard(
                         isLoggedIn: true,
                         accountName: bilibiliAccount.accountName,
+                        avatarURL: bilibiliAccount.avatarURL,
                         isEnabled: bilibiliAccount.isEnabled
                     )
                 }
