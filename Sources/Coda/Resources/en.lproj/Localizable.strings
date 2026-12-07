@@ -359,6 +359,14 @@
 
 /* AutoMix settings (macOS) */
 "让歌曲丝滑衔接，让听感更流畅" = "Seamless transitions for smoother listening";
+"普通交叉淡出" = "Standard Crossfade";
+"智能过渡关闭时使用固定淡出时长；设为关闭则保持无缝衔接。" = "Used when smart transitions are off; turn it off for gapless playback.";
+"分析调度偏好" = "Analysis Scheduling";
+"仅调整音频分析任务的调度优先级，不改变转场算法或音质。" = "Changes analysis task priority only; it does not change transitions or audio quality.";
+"后台优先" = "Background";
+"均衡" = "Balanced";
+"快速分析" = "Prioritize Speed";
+"%d 秒" = "%d sec";
 "自动过渡" = "Automatic Transitions";
 "智能顺序" = "Smart Order";
 "按歌曲契合度排序，会增加网络用量。" = "Orders songs for a better match; uses more data.";

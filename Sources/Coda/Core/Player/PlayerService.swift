@@ -374,6 +374,7 @@ final class PlayerService: ObservableObject {
     private var networkState = DownloadNetworkState.unknown
     private var networkObservation: AnyCancellable?
     private var queueOrderSettingsObservation: AnyCancellable?
+    private var transitionSettingsObservation: AnyCancellable?
     /// Set by an automatic advance and consumed by `startPlaying`: a song that
     /// turns out to be missing offline is skipped rather than reported.
     private var pendingAutoAdvance = false
@@ -510,6 +511,17 @@ final class PlayerService: ObservableObject {
             // @Published emits before assignment; reconcile after both values are stored.
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.reconcileQueueOrderAvailability() }
+        transitionSettingsObservation = settings.$automixEnabled
+            .combineLatest(settings.$automixTransitionsEnabled,
+                           settings.$automixCrossfadeSeconds)
+            .map { automixEnabled, transitionsEnabled, crossfadeSeconds in
+                (automixEnabled && transitionsEnabled, crossfadeSeconds)
+            }
+            .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 }
+            .dropFirst()
+            // @Published emits before assignment; recompute after settings settle.
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.replanArmedTransition() }
     }
 
     /// Set while the user drags the seek bar so the time observer doesn't fight the thumb.
@@ -2263,6 +2275,13 @@ final class PlayerService: ObservableObject {
 
     private func planTransition(for next: PrefetchedNext) -> PlannedTransition {
         guard transitionsWanted else { return .plain(.gapless) }
+        guard smartTransitionsWanted else {
+            return Self.fixedCrossfadePlan(
+                outgoingDuration: duration,
+                incomingDuration: next.track.duration,
+                requestedDuration: TimeInterval(SettingsManager.shared.automixCrossfadeSeconds)
+            )
+        }
         if currentAnalysis == nil || next.analysis == nil {
             // Analyses not ready (first listen, current track still
             // streaming): a plain crossfade still beats a hard cut.
@@ -3042,15 +3061,44 @@ final class PlayerService: ObservableObject {
     /// and the transitions sub-switch, and nothing else — an analysis computed
     /// for the loudness trim must not quietly buy a crossfade.
     private var transitionsWanted: Bool {
-        return SettingsManager.shared.automixEnabled
-            && SettingsManager.shared.automixTransitionsEnabled
+        return Self.transitionsWanted(
+            smartEnabled: smartTransitionsWanted,
+            crossfadeSeconds: SettingsManager.shared.automixCrossfadeSeconds
+        )
+    }
+
+    private var smartTransitionsWanted: Bool {
+        let settings = SettingsManager.shared
+        return settings.automixEnabled && settings.automixTransitionsEnabled
+    }
+
+    static func transitionsWanted(smartEnabled: Bool, crossfadeSeconds: Int) -> Bool {
+        smartEnabled || crossfadeSeconds > 0
+    }
+
+    static func fixedCrossfadePlan(
+        outgoingDuration: TimeInterval,
+        incomingDuration: TimeInterval,
+        requestedDuration: TimeInterval
+    ) -> PlannedTransition {
+        guard outgoingDuration.isFinite, incomingDuration.isFinite,
+              requestedDuration.isFinite,
+              outgoingDuration > 0, incomingDuration > 0, requestedDuration > 0 else {
+            return .plain(.gapless)
+        }
+        let overlap = min(requestedDuration, min(outgoingDuration, incomingDuration) / 2)
+        guard overlap > 0 else { return .plain(.gapless) }
+        return .plain(.crossfade(duration: overlap,
+                                 outPoint: outgoingDuration - overlap,
+                                 inPoint: 0))
     }
 
     /// Sidecar-cached analysis, computing (and persisting) it on a miss.
     private func analysis(for key: EngineAudioCache.Key, fileURL: URL) async -> TrackAnalysis? {
         guard analysisWanted else { return nil }
         if let cached = await AnalysisStore.shared.loadAnalysis(for: key) { return cached }
-        let analyzed = await Task.detached(priority: .utility) {
+        let priority = SettingsManager.shared.automixAnalysisPriority.taskPriority
+        let analyzed = await Task.detached(priority: priority) {
             try? TrackAnalyzer.analyze(fileAt: fileURL)
         }.value
         if let analyzed {
