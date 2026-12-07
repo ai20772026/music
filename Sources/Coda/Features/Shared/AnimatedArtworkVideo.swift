@@ -133,10 +133,14 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             player.actionAtItemEnd = .none
             self.player = player
             itemObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
-                let isReady = item.status == .readyToPlay
                 Task { @MainActor [weak self] in
                     guard let self, self.player?.currentItem === item else { return }
+                    let isReady = item.status == .readyToPlay
                     self.isReady = isReady
+                    guard isReady, self.shouldPlay,
+                          let player = self.player else { return }
+                    player.playImmediately(atRate: 1)
+                    if let videoOutput = self.videoOutput { self.startColorSampling(videoOutput) }
                 }
             }
             endObserver = NotificationCenter.default.addObserver(
@@ -158,9 +162,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         guard let player else { return }
         if shouldPlay {
             guard let item = player.currentItem else { return }
-            let currentTime = player.currentTime()
-            let duration = item.duration
-            if currentTime.isNumeric, duration.isNumeric, CMTimeCompare(currentTime, duration) >= 0 {
+            if isAtEnd(player, item: item) {
                 seekToStartAndPlay(player)
             } else {
                 player.play()
@@ -198,15 +200,24 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             return
         }
 
-        let currentTime = player.currentTime()
-        let duration = item.duration
-        if currentTime.isNumeric, duration.isNumeric, CMTimeCompare(currentTime, duration) >= 0 {
+        if isAtEnd(player, item: item) {
             seekToStartAndPlay(player)
         } else {
             player.playImmediately(atRate: 1)
             if let videoOutput { startColorSampling(videoOutput) }
             verifyResumeAdvances(url: url, player: player, preferredPeakBitRate: preferredPeakBitRate)
         }
+    }
+
+    private func isAtEnd(_ player: AVPlayer, item: AVPlayerItem) -> Bool {
+        let currentTime = player.currentTime()
+        let duration = item.duration
+        guard item.status == .readyToPlay,
+              currentTime.isNumeric,
+              duration.isNumeric,
+              duration.seconds.isFinite,
+              duration.seconds > 0 else { return false }
+        return CMTimeCompare(currentTime, duration) >= 0
     }
 
     func restart(url: URL, shouldPlay: Bool, preferredPeakBitRate: Double) {

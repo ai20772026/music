@@ -52,6 +52,14 @@ struct NowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reducePlayerMotion
     @ScaledMetric(relativeTo: .title3) private var iPadMetadataHeight: CGFloat = 56
     #if os(iOS)
+    @AppStorage(Theme.nowPlayingArtworkBottomFadeEnabledKey) private var artworkBottomFadeEnabled = true
+    @AppStorage(Theme.nowPlayingArtworkBottomFadeIntensityKey) private var artworkBottomFadeIntensity = 0.15
+    @AppStorage(Theme.nowPlayingArtworkBottomFadeBlurKey) private var artworkBottomFadeBlur = 22.0
+    @AppStorage(Theme.nowPlayingArtworkBottomFadeLengthKey) private var artworkBottomFadeLength = 0.36
+    @AppStorage(Theme.nowPlayingArtworkDispersionEnabledKey) private var artworkDispersionEnabled = true
+    @AppStorage(Theme.nowPlayingArtworkDispersionIntensityKey) private var artworkDispersionIntensity = 1.0
+    #endif
+    #if os(iOS)
     @State private var showsSingleColumnLyrics = false
     @State private var loadedArtwork = CachedImageState()
     @State private var loadedArtworkColors: ArtworkColors = .fallback
@@ -93,7 +101,7 @@ struct NowPlayingView: View {
 
                 #if os(iOS)
                 if usesPortraitLayout(size: geo.size) {
-                    if portraitShowsArtwork, portraitArtworkPageFrame.width > 0 {
+                    if artworkBottomFadeEnabled, portraitShowsArtwork, portraitArtworkPageFrame.width > 0 {
                         portraitArtworkBottomFade(size: geo.size, safeAreaInsets: geo.safeAreaInsets)
                     }
                     portraitLayout(size: geo.size, topSafeAreaInset: geo.safeAreaInsets.top)
@@ -720,7 +728,7 @@ struct NowPlayingView: View {
         let topBleed = topPadding + safeAreaInsets.top
         let fullBleedHeight = artworkFrame.height + topBleed + bottomBleed
         let maskedArtworkBottom = topPadding + artworkFrame.maxY + bottomBleed
-        let gradientStart = min(size.height, max(0, maskedArtworkBottom - fullBleedHeight * 0.36))
+        let gradientStart = min(size.height, max(0, maskedArtworkBottom - fullBleedHeight * artworkBottomFadeLength))
         let gradientHeight = max(0, size.height + safeAreaInsets.bottom - gradientStart)
         let edgeColor = portraitArtworkBottomColor ?? colors.secondary
         let dispersionHeight = min(190, max(48, gradientHeight * 0.32))
@@ -728,56 +736,70 @@ struct NowPlayingView: View {
         return ZStack(alignment: .top) {
             LinearGradient(stops: [
                 .init(color: .clear, location: 0),
-                .init(color: edgeColor.opacity(0.10), location: 0.14),
-                .init(color: edgeColor.opacity(0.24), location: 0.42),
-                .init(color: edgeColor.opacity(0.14), location: 0.76),
+                .init(color: edgeColor.opacity(artworkBottomFadeIntensity * 0.4), location: 0.14),
+                .init(color: edgeColor.opacity(artworkBottomFadeIntensity), location: 0.42),
+                .init(color: edgeColor.opacity(artworkBottomFadeIntensity * 0.53), location: 0.76),
                 .init(color: .clear, location: 1)
             ], startPoint: .top, endPoint: .bottom)
-            .blur(radius: 22)
+            .blur(radius: CGFloat(artworkBottomFadeBlur))
 
-            LinearGradient(
-                colors: [.cyan.opacity(0.16), .clear, Color(red: 0.9, green: 0.12, blue: 0.68).opacity(0.18)],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(height: dispersionHeight)
-            .blur(radius: 18)
-            .offset(x: -3, y: dispersionHeight * 0.08)
-            .blendMode(.screen)
-            .mask(alignment: .top) {
-                LinearGradient(stops: [
-                    .init(color: .black, location: 0),
-                    .init(color: .black.opacity(0.55), location: 0.42),
-                    .init(color: .clear, location: 1)
-                ], startPoint: .top, endPoint: .bottom)
+            if artworkDispersionEnabled {
+                LinearGradient(
+                    colors: [
+                        .cyan.opacity(0.16 * artworkDispersionIntensity),
+                        .clear,
+                        Color(red: 0.9, green: 0.12, blue: 0.68).opacity(0.18 * artworkDispersionIntensity)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(height: dispersionHeight)
+                .blur(radius: 18)
+                .offset(x: -3, y: dispersionHeight * 0.08)
+                .blendMode(.screen)
+                .mask(alignment: .top) {
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black.opacity(0.55), location: 0.42),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+
+                LinearGradient(
+                    colors: [
+                        .orange.opacity(0.12 * artworkDispersionIntensity),
+                        .clear,
+                        .blue.opacity(0.15 * artworkDispersionIntensity)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(height: dispersionHeight)
+                .blur(radius: 24)
+                .offset(x: 3, y: dispersionHeight * 0.18)
+                .blendMode(.screen)
+                .mask(alignment: .top) {
+                    LinearGradient(stops: [
+                        .init(color: .black.opacity(0.7), location: 0),
+                        .init(color: .black.opacity(0.4), location: 0.38),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+
+                LinearGradient(
+                    colors: [
+                        .white.opacity(0.12 * artworkDispersionIntensity),
+                        .clear,
+                        .white.opacity(0.04 * artworkDispersionIntensity)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(height: max(3, dispersionHeight * 0.045))
+                .blur(radius: 12)
+                .offset(y: dispersionHeight * 0.12)
+                .blendMode(.screen)
             }
-
-            LinearGradient(
-                colors: [.orange.opacity(0.12), .clear, .blue.opacity(0.15)],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(height: dispersionHeight)
-            .blur(radius: 24)
-            .offset(x: 3, y: dispersionHeight * 0.18)
-            .blendMode(.screen)
-            .mask(alignment: .top) {
-                LinearGradient(stops: [
-                    .init(color: .black.opacity(0.7), location: 0),
-                    .init(color: .black.opacity(0.4), location: 0.38),
-                    .init(color: .clear, location: 1)
-                ], startPoint: .top, endPoint: .bottom)
-            }
-
-            LinearGradient(
-                colors: [.white.opacity(0.12), .clear, .white.opacity(0.04)],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(height: max(3, dispersionHeight * 0.045))
-            .blur(radius: 12)
-            .offset(y: dispersionHeight * 0.12)
-            .blendMode(.screen)
         }
         .frame(height: gradientHeight)
         .mask {
