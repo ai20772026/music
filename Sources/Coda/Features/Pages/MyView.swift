@@ -49,22 +49,7 @@ struct MyView: View {
         GeometryReader { geometry in
             let contentTop = max(0, geometry.frame(in: .global).minY)
             let artworkHeight = pageArtwork.map { geometry.size.width / $0.aspectRatio } ?? 0
-            ScenePreservingScrollView {
-                VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                    if pageArtwork != nil {
-                        Color.clear
-                            .frame(height: artworkHeight)
-                            .accessibilityHidden(true)
-                    }
-                    profileCard
-                    accountCard
-                    libraryActions
-                    PlayerClearanceSpacer()
-                }
-                .padding(.horizontal, phoneLayout.contentInset)
-                .pageHeaderTopPadding(0)
-            }
-            .background(alignment: .top) {
+            ZStack(alignment: .top) {
                 if let pageArtwork {
                     localPageArtworkHeader(
                         image: pageArtwork.image,
@@ -72,7 +57,23 @@ struct MyView: View {
                     )
                     .offset(y: -contentTop)
                 }
+                ScenePreservingScrollView {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                        if pageArtwork != nil {
+                            Color.clear
+                                .frame(height: artworkHeight)
+                                .accessibilityHidden(true)
+                        }
+                        profileCard
+                        accountCard
+                        libraryActions
+                        PlayerClearanceSpacer()
+                    }
+                    .padding(.horizontal, phoneLayout.contentInset)
+                    .pageHeaderTopPadding(0)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onAppear(perform: migratePageArtworkTheme)
         }
         .sheet(isPresented: $showsProfileEditor) {
@@ -464,6 +465,13 @@ private struct LocalProfileEditor: View {
                     Toggle("显示页面照片背景", isOn: $pageArtworkEnabled)
                         .disabled(pageArtworkData.isEmpty)
                         .accessibilityIdentifier("localPageArtworkToggle")
+                        .onChange(of: pageArtworkEnabled) { enabled in
+                            guard enabled, !pageArtworkData.isEmpty else { return }
+                            if !pageArtworkAccentHex.isEmpty {
+                                pageBackgroundColorHex = pageArtworkAccentHex
+                            }
+                            pageBackgroundEnabled = true
+                        }
 
                     PhotosPicker(selection: $selectedPageArtwork, matching: .images) {
                         Label(pageArtworkData.isEmpty ? "选择页面照片" : "更换页面照片", systemImage: "photo")

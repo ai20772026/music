@@ -285,7 +285,7 @@ struct MainWindow: View {
                     variant: 0,
                     size: size
                 )
-                .opacity(0.42)
+                .opacity(0.66)
             }
         }
         .frame(width: size.width, height: size.height)

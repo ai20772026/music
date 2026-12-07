@@ -720,7 +720,7 @@ struct NowPlayingView: View {
         let topBleed = topPadding + safeAreaInsets.top
         let fullBleedHeight = artworkFrame.height + topBleed + bottomBleed
         let maskedArtworkBottom = topPadding + artworkFrame.maxY + bottomBleed
-        let gradientStart = min(size.height, max(0, maskedArtworkBottom - fullBleedHeight * 0.2))
+        let gradientStart = min(size.height, max(0, maskedArtworkBottom - fullBleedHeight * 0.36))
         let gradientHeight = max(0, size.height + safeAreaInsets.bottom - gradientStart)
         let edgeColor = portraitArtworkBottomColor ?? colors.secondary
         let dispersionHeight = min(190, max(48, gradientHeight * 0.32))
@@ -728,11 +728,12 @@ struct NowPlayingView: View {
         return ZStack(alignment: .top) {
             LinearGradient(stops: [
                 .init(color: .clear, location: 0),
-                .init(color: edgeColor.opacity(0.14), location: 0.16),
-                .init(color: edgeColor.opacity(0.30), location: 0.38),
-                .init(color: edgeColor.opacity(0.18), location: 0.72),
+                .init(color: edgeColor.opacity(0.10), location: 0.14),
+                .init(color: edgeColor.opacity(0.24), location: 0.42),
+                .init(color: edgeColor.opacity(0.14), location: 0.76),
                 .init(color: .clear, location: 1)
             ], startPoint: .top, endPoint: .bottom)
+            .blur(radius: 22)
 
             LinearGradient(
                 colors: [.cyan.opacity(0.16), .clear, Color(red: 0.9, green: 0.12, blue: 0.68).opacity(0.18)],
@@ -1524,6 +1525,7 @@ struct NowPlayingView: View {
             if let animatedArtworkURL = artworkStore.animatedArtworkURL {
                 AnimatedArtworkVideo(
                     url: animatedArtworkURL,
+                    isPlaying: player.isPlaying,
                     reloadID: artworkStore.animatedArtworkRevision,
                     fitsFrame: true
                 )
