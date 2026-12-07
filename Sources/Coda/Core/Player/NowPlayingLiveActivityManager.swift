@@ -1,0 +1,105 @@
+#if os(iOS)
+import ActivityKit
+import CodaLiveActivity
+import Foundation
+import OSLog
+
+@MainActor
+@available(iOS 16.1, *)
+final class NowPlayingLiveActivityManager {
+    static let shared = NowPlayingLiveActivityManager()
+
+    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Coda", category: "NowPlayingLiveActivity")
+    private var lastEnqueuedState: NowPlayingActivityAttributes.ContentState?
+    private var operationTask: Task<Void, Never>?
+
+    private init() {}
+
+    func update(
+        trackID: String,
+        title: String,
+        artist: String,
+        album: String,
+        duration: TimeInterval,
+        elapsed: TimeInterval,
+        isPlaying: Bool
+    ) {
+        guard #available(iOS 16.1, *) else { return }
+
+        let state = NowPlayingActivityAttributes.ContentState(
+            trackID: trackID,
+            title: title,
+            artist: artist,
+            album: album,
+            duration: max(0, duration),
+            elapsed: max(0, elapsed),
+            isPlaying: isPlaying,
+            updatedAt: Date()
+        )
+        guard shouldPublish(state) else { return }
+        lastEnqueuedState = state
+        enqueue { [weak self] in
+            await self?.publish(state)
+        }
+    }
+
+    func end() {
+        guard #available(iOS 16.1, *) else { return }
+        lastEnqueuedState = nil
+        enqueue { [weak self] in
+            await self?.finish()
+        }
+    }
+
+    private func shouldPublish(_ state: NowPlayingActivityAttributes.ContentState) -> Bool {
+        guard let previous = lastEnqueuedState else { return true }
+        let metadataChanged = previous.trackID != state.trackID
+            || previous.title != state.title
+            || previous.artist != state.artist
+            || previous.album != state.album
+            || abs(previous.duration - state.duration) >= 1
+        guard !metadataChanged, previous.isPlaying == state.isPlaying else { return true }
+        let expectedElapsed = previous.elapsed
+            + (previous.isPlaying ? state.updatedAt.timeIntervalSince(previous.updatedAt) : 0)
+        return abs(state.elapsed - expectedElapsed) >= 2
+    }
+
+    private func enqueue(_ operation: @escaping @MainActor () async -> Void) {
+        let previous = operationTask
+        operationTask = Task { @MainActor in
+            await previous?.value
+            await operation()
+        }
+    }
+
+    private func publish(_ state: NowPlayingActivityAttributes.ContentState) async {
+        guard #available(iOS 16.1, *) else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            logger.info("Live Activities are disabled")
+            return
+        }
+
+        if let activity = Activity<NowPlayingActivityAttributes>.activities.first {
+            await activity.update(using: state)
+            return
+        }
+
+        do {
+            _ = try Activity.request(
+                attributes: NowPlayingActivityAttributes(),
+                contentState: state,
+                pushType: nil
+            )
+        } catch {
+            logger.error("Could not start Now Playing Live Activity: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func finish() async {
+        guard #available(iOS 16.1, *) else { return }
+        for activity in Activity<NowPlayingActivityAttributes>.activities {
+            await activity.end(using: nil, dismissalPolicy: .immediate)
+        }
+    }
+}
+#endif

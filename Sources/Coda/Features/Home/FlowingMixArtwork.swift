@@ -29,11 +29,16 @@ struct FlowingPaletteArtwork: View {
     let paletteKey: String
     let variant: Int
     var size = CGSize(width: FeaturedCard.width, height: FeaturedCard.height)
+    var showsBaseGradient = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [palette[1], palette[3]], startPoint: .top, endPoint: .bottom)
+            if showsBaseGradient {
+                LinearGradient(colors: [palette[1], palette[3]], startPoint: .top, endPoint: .bottom)
+            } else {
+                palette[1]
+            }
             MixClouds(palette: palette, paletteKey: paletteKey, variant: variant % 2, reduceMotion: reduceMotion)
             LinearGradient(stops: [.init(color: palette[0].opacity(0), location: 0.5), .init(color: palette[2].opacity(0.55), location: 1)],
                            startPoint: .top, endPoint: .bottom)

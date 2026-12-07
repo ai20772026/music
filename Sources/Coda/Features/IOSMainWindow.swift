@@ -845,16 +845,6 @@ public struct IOSMainWindow: View {
 
     public var body: some View {
         presentationRoot
-            .background {
-                if UIDevice.current.userInterfaceIdiom == .phone && pageBackgroundEnabled {
-                    GeometryReader { geometry in
-                        appPageBackground(
-                            baseColor: Theme.LikedMusic.background(resolvedColorScheme),
-                            size: geometry.size
-                        )
-                    }
-                }
-            }
             .environment(\.nowPlayingTransitionNamespace, nowPlayingTransition)
             .modifier(OfflinePlaybackAlert(player: player, onDownloads: { openDestination(.downloaded) }, enabled: !player.showNowPlaying))
             .modifier(MeteredDownloadAlert(enabled: !player.showNowPlaying))
@@ -875,6 +865,11 @@ public struct IOSMainWindow: View {
                 customForegroundColorHex: customForegroundColorHex
             ))
             .preferredColorScheme(settings.appearance.colorScheme)
+            .onOpenURL { url in
+                guard url.scheme?.lowercased() == "coda",
+                      url.host?.lowercased() == "now-playing" else { return }
+                player.showNowPlaying = true
+            }
             // `.preferredColorScheme(nil)` does not reliably hand a fixed theme
             // back to the system; set the windows' own style too.
             .onAppear { Self.applyWindowStyle(settings.appearance) }
@@ -1067,7 +1062,8 @@ public struct IOSMainWindow: View {
                     palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
                     paletteKey: "profile-\(pageBackgroundColorHex)",
                     variant: 0,
-                    size: size
+                    size: size,
+                    showsBaseGradient: false
                 )
             }
         }
@@ -1365,6 +1361,16 @@ public struct IOSMainWindow: View {
     ) -> some View {
         NavigationStack(path: binding(for: tab)) {
             content()
+                .backgroundPreferenceValue(AppPageBackgroundKey.self) { color in
+                    GeometryReader { geometry in
+                        if pageBackgroundEnabled && tab == selectedTab {
+                            appPageBackground(
+                                baseColor: color ?? Theme.LikedMusic.background(resolvedColorScheme),
+                                size: geometry.size
+                            )
+                        }
+                    }
+                }
                 .appDestinations()
         }
         // The title bar goes too; `landscapeBackButton` stands in for its back button.

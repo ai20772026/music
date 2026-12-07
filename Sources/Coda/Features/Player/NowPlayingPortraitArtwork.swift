@@ -48,7 +48,10 @@ struct NowPlayingPortraitArtwork: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: isFullBleed ? 0 : 12, style: .continuous))
+        .clipShape(RoundedRectangle(
+            cornerRadius: isArtworkPage && !isFullBleed ? 12 : 0,
+            style: .continuous
+        ))
         .mask {
             if isFullBleed {
                 LinearGradient(stops: [

@@ -1,4 +1,4 @@
-name: Build unsigned iOS ZIP
+name: Build unsigned iOS IPA
 
 on:
   push:
@@ -51,11 +51,11 @@ jobs:
             IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
-      - name: Package and verify ZIP
+      - name: Package and verify IPA
         run: |
           ARCHIVE="$RUNNER_TEMP/hhy.xcarchive"
           APP="$ARCHIVE/Products/Applications/hhy.app"
-          PACKAGE="$GITHUB_WORKSPACE/合欢乐-$VERSION-$BUILD_NUMBER.zip"
+          PACKAGE="$GITHUB_WORKSPACE/合欢乐-$VERSION-$BUILD_NUMBER.ipa"
           test -d "$ARCHIVE"
           test -d "$APP"
           test -f "$APP/Info.plist"
@@ -69,10 +69,10 @@ jobs:
           /usr/bin/unzip -tq "$PACKAGE"
           /usr/bin/unzip -Z1 "$PACKAGE" | grep -Fxq 'Payload/hhy.app/Info.plist'
 
-      - name: Upload unsigned iOS package
+      - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: 合欢乐-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.build_number }}
-          path: 合欢乐-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.build_number }}.zip
+          name: 合欢乐-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.build_number }}.ipa
+          path: 合欢乐-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.build_number }}.ipa
           if-no-files-found: error
           retention-days: 14

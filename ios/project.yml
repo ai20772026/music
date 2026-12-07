@@ -32,6 +32,8 @@ targets:
       Debug: "../Sources/iOS&iPadOS/Config/Debug.xcconfig"
       Release: "../Sources/iOS&iPadOS/Config/Release.xcconfig"
     dependencies:
+      - target: NowPlayingLiveActivity
+        embed: true
       - package: Coda
         product: CodaCore
     settings:
@@ -41,6 +43,26 @@ targets:
         # silently defeat the CarPlay overlay in Config/Shared.xcconfig. The
         # setting lives there instead, behind $(CODA_ENTITLEMENTS_FILE).
         ENABLE_PREVIEWS: YES
+      configs:
+        Debug:
+          DEVELOPMENT_TEAM: 9ZGVJ862WJ
+        Release:
+          DEVELOPMENT_TEAM: M2DXV97G43
+  NowPlayingLiveActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: "../Sources/CodaLiveActivityWidget/NowPlayingLiveActivityWidget.swift"
+    configFiles:
+      Debug: "../Sources/iOS&iPadOS/Config/LiveActivity.xcconfig"
+      Release: "../Sources/iOS&iPadOS/Config/LiveActivity.xcconfig"
+    dependencies:
+      - package: Coda
+        product: CodaLiveActivity
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSExtension_NSExtensionPointIdentifier: com.apple.widgetkit-extension
       configs:
         Debug:
           DEVELOPMENT_TEAM: 9ZGVJ862WJ

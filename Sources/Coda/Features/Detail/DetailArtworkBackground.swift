@@ -195,10 +195,6 @@ struct DetailArtworkBackground: ViewModifier {
                     .frame(width: size.width, height: size.height)
                     .opacity(0.22)
             }
-            LinearGradient(colors: palette.isDark
-                ? [.black.opacity(0.08), .black.opacity(0.24), .black.opacity(0.40)]
-                : [.white.opacity(0.06), .white.opacity(0.16), .white.opacity(0.30)],
-                startPoint: .top, endPoint: .bottom)
         }
         .frame(width: size.width, height: size.height)
         .clipped()

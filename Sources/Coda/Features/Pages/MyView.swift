@@ -140,22 +140,6 @@ struct MyView: View {
                 .scaledToFill()
                 .frame(width: geometry.size.width, height: height)
                 .clipped()
-                .mask(alignment: .bottom) {
-                    VStack(spacing: 0) {
-                        Color.black
-                            .frame(height: height * 0.58)
-                        LinearGradient(
-                            stops: [
-                                .init(color: .black, location: 0),
-                                .init(color: .black.opacity(0.35), location: 0.52),
-                                .init(color: .clear, location: 1)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: height * 0.42)
-                    }
-                }
         }
         .frame(height: height)
         .allowsHitTesting(false)

@@ -190,6 +190,19 @@ final class NowPlayingManager {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = .playing
         refreshLikeState()
+        #if os(iOS)
+        if #available(iOS 16.1, *) {
+            NowPlayingLiveActivityManager.shared.update(
+                trackID: track.identityKey,
+                title: track.name,
+                artist: track.artistNames,
+                album: track.album.name,
+                duration: duration,
+                elapsed: player?.progress ?? 0,
+                isPlaying: player?.isPlaying ?? true
+            )
+        }
+        #endif
 
         artworkTask?.cancel()
         #if os(iOS)
@@ -243,6 +256,17 @@ final class NowPlayingManager {
         MPNowPlayingInfoCenter.default().playbackState = rate > 0 ? .playing : .paused
         #if os(iOS)
         setAnimatedArtworkPlaying(rate > 0)
+        if #available(iOS 16.1, *), let track = player?.currentTrack {
+            NowPlayingLiveActivityManager.shared.update(
+                trackID: track.identityKey,
+                title: track.name,
+                artist: track.artistNames,
+                album: track.album.name,
+                duration: player?.duration ?? track.duration,
+                elapsed: elapsed,
+                isPlaying: rate > 0
+            )
+        }
         #endif
     }
 
@@ -260,6 +284,11 @@ final class NowPlayingManager {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped
         MPRemoteCommandCenter.shared().likeCommand.isActive = false
+        #if os(iOS)
+        if #available(iOS 16.1, *) {
+            NowPlayingLiveActivityManager.shared.end()
+        }
+        #endif
     }
 
     #if os(iOS)
