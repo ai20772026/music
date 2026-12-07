@@ -757,6 +757,7 @@ private struct SearchTabPicker: View {
         .labelsHidden()
         .padding(.horizontal, Theme.Layout.contentInset)
         .accessibilityIdentifier("searchResultCategoryPicker")
+        .aboveHorizontalScroller()
     }
 }
 

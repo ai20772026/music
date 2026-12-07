@@ -42,13 +42,13 @@ jobs:
 
       - name: Archive unsigned iOS app
         run: |
+          # Keep target-specific deployment versions: app 16.0, Live Activity extension 16.1.
           xcodebuild archive -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/ios-derived-data" \
             -archivePath "$RUNNER_TEMP/hhy.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
             DEVELOPMENT_TEAM= \
-            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
       - name: Package and verify IPA
