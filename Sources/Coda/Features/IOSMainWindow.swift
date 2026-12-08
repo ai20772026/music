@@ -1063,7 +1063,8 @@ public struct IOSMainWindow: View {
                     paletteKey: "profile-\(pageBackgroundColorHex)",
                     variant: 0,
                     size: size,
-                    showsBaseGradient: false
+                    showsBaseGradient: false,
+                    isPageBackground: true
                 )
             }
         }

@@ -30,6 +30,7 @@ struct FlowingPaletteArtwork: View {
     let variant: Int
     var size = CGSize(width: FeaturedCard.width, height: FeaturedCard.height)
     var showsBaseGradient = true
+    var isPageBackground = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -39,9 +40,13 @@ struct FlowingPaletteArtwork: View {
             } else {
                 palette[1]
             }
-            MixClouds(palette: palette, paletteKey: paletteKey, variant: variant % 2, reduceMotion: reduceMotion)
-            LinearGradient(stops: [.init(color: palette[0].opacity(0), location: 0.5), .init(color: palette[2].opacity(0.55), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
+            MixClouds(palette: palette, paletteKey: paletteKey, variant: variant % 2,
+                      reduceMotion: reduceMotion, isPageBackground: isPageBackground)
+            if !isPageBackground {
+                LinearGradient(stops: [.init(color: palette[0].opacity(0), location: 0.5),
+                                       .init(color: palette[2].opacity(0.55), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
         }
         .frame(width: size.width, height: size.height)
         .allowsHitTesting(false)
@@ -53,6 +58,7 @@ private struct MixClouds: PlatformViewRepresentable {
     let paletteKey: String
     let variant: Int
     let reduceMotion: Bool
+    let isPageBackground: Bool
 
     #if os(macOS)
     func makeNSView(context: Context) -> MixCloudsView { MixCloudsView() }
@@ -63,7 +69,8 @@ private struct MixClouds: PlatformViewRepresentable {
     #endif
 
     private func update(_ view: MixCloudsView) {
-        view.update(palette: palette, paletteKey: paletteKey, variant: variant, reduceMotion: reduceMotion)
+        view.update(palette: palette, paletteKey: paletteKey, variant: variant,
+                    reduceMotion: reduceMotion, isPageBackground: isPageBackground)
     }
 }
 
@@ -132,6 +139,7 @@ private final class MixCloudsView: PlatformView {
     private var paletteKey: String?
     private var variant = 0
     private var reduceMotion = false
+    private var isPageBackground = false
     private var flowing = false
     private var observers: Set<AnyCancellable> = []
 
@@ -168,10 +176,13 @@ private final class MixCloudsView: PlatformView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func update(palette: [Color], paletteKey: String, variant: Int, reduceMotion: Bool) {
+    func update(palette: [Color], paletteKey: String, variant: Int, reduceMotion: Bool,
+                isPageBackground: Bool) {
         let artworkChanged = paletteKey != self.paletteKey || variant != self.variant
-        guard artworkChanged || reduceMotion != self.reduceMotion else { return }
+        let layoutChanged = isPageBackground != self.isPageBackground
+        guard artworkChanged || reduceMotion != self.reduceMotion || layoutChanged else { return }
         self.reduceMotion = reduceMotion
+        self.isPageBackground = isPageBackground
         if artworkChanged {
             self.paletteKey = paletteKey
             self.variant = variant
@@ -182,6 +193,8 @@ private final class MixCloudsView: PlatformView {
             CATransaction.commit()
             placeClouds()
             stopFlow()
+        } else if layoutChanged {
+            placeClouds()
         }
         updateFlow()
     }
@@ -213,8 +226,11 @@ private final class MixCloudsView: PlatformView {
         canvas.bounds = design
         canvas.position = CGPoint(x: bounds.midX, y: bounds.midY)
         canvas.transform = CATransform3DMakeScale(scale, scale, 1)
-        for (cloud, layer) in zip(MixCloud.all, clouds) {
-            layer.position = CGPoint(x: design.midX + cloud.offset.x * flip, y: design.midY + cloud.offset.y)
+        for (index, (cloud, layer)) in zip(MixCloud.all, clouds).enumerated() {
+            let y = isPageBackground
+                ? design.minY + (CGFloat(index) + 0.5) / CGFloat(clouds.count) * design.height
+                : design.midY + cloud.offset.y
+            layer.position = CGPoint(x: design.midX + cloud.offset.x * flip, y: y)
             layer.transform = CATransform3DMakeRotation(cloud.degrees * flip * .pi / 180, 0, 0, 1)
         }
         CATransaction.commit()

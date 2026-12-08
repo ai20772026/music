@@ -271,7 +271,8 @@ struct MainWindow: View {
                     paletteKey: "profile-\(pageBackgroundColorHex)",
                     variant: 0,
                     size: size,
-                    showsBaseGradient: false
+                    showsBaseGradient: false,
+                    isPageBackground: true
                 )
             }
         }
