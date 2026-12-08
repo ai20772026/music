@@ -33,6 +33,11 @@ final class MeteredDownloadCenter: ObservableObject {
     private let defaults: UserDefaults
     private init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
+    func presentPlaybackSourcePicker(for track: Track) {
+        guard case nil = playbackSourceRequest else { return }
+        playbackSourceRequest = DownloadSourceRequest(track: track)
+    }
+
     var hasAcceptedNotice: Bool { defaults.bool(forKey: Self.noticeAcceptedKey) }
 
     /// Starts the download right away, or asks first on a metered path. A bulk

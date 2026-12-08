@@ -2018,7 +2018,7 @@ struct NowPlayingTrackMoreMenu: View {
             #if os(macOS)
             showsMorePopover = false
             #endif
-            MeteredDownloadCenter.shared.playbackSourceRequest = DownloadSourceRequest(track: track)
+            MeteredDownloadCenter.shared.presentPlaybackSourcePicker(for: track)
         } label: {
             Label("音源优选", systemImage: "slider.horizontal.3")
         }

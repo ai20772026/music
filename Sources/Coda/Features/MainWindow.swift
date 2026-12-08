@@ -185,6 +185,7 @@ struct MainWindow: View {
         }
         #endif
         .coordinateSpace(name: "mainWindow")
+        .compatHiddenTopScrollEdgeEffect()
         #if os(macOS)
         .background(MainWindowConfigurator(showsNowPlaying: player.showNowPlaying))
         #endif

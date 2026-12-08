@@ -308,6 +308,29 @@ extension View {
         #endif
     }
 
+    @ViewBuilder
+    func compatHiddenTopScrollEdgeEffect() -> some View {
+        #if compiler(>=6.2)
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            self
+        }
+        #elseif os(macOS)
+        if #available(macOS 26.0, *) {
+            scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+        #else
+        self
+        #endif
+    }
+
     /// Native glass on new systems, with the same fallback recipe across devices.
     func compatGlass(interactive: Bool = false, in shape: some Shape) -> some View {
         modifier(CompatibleGlassSurface(shape: shape, interactive: interactive))

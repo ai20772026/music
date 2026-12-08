@@ -201,14 +201,14 @@ private final class MixCloudsView: PlatformView {
     #if os(macOS)
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func layout() { super.layout(); placeClouds() }
+    override func layout() { super.layout(); placeClouds(); updateFlow() }
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); windowChanged() }
     #else
-    override func layoutSubviews() { super.layoutSubviews(); placeClouds() }
+    override func layoutSubviews() { super.layoutSubviews(); placeClouds(); updateFlow() }
     override func didMoveToWindow() { super.didMoveToWindow(); windowChanged() }
     #endif
 
-    /// Leaving the window may drop the animations, so they start anew.
+    /// Window transitions or rehosting can drop layer animations without a new view.
     private func windowChanged() {
         stopFlow()
         updateFlow()
@@ -243,6 +243,9 @@ private final class MixCloudsView: PlatformView {
             return
         }
         let paused = !MainWindowVisibility.shared.isVisible || PlayerService.shared.showNowPlaying
+        if flowing && clouds.contains(where: { $0.animation(forKey: "position.x") == nil }) {
+            stopFlow()
+        }
         if !flowing {
             guard !paused else { return }
             startFlow()

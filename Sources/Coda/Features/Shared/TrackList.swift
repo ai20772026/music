@@ -210,7 +210,7 @@ struct TrackRow: View {
 
     private func waitForContextMenuDismissal() async -> Bool {
         do {
-            try await Task.sleep(for: .milliseconds(250))
+            try await Task.sleep(for: .milliseconds(500))
             return true
         } catch {
             return false
@@ -394,7 +394,7 @@ struct TrackRow: View {
             } else if let version = versions.first(where: { $0.provider == fixedProvider }) {
                 player.play(tracks: [version.item], source: .none)
             } else {
-                ToastCenter.shared.show("固定音源「\(fixedProvider.name)」当前不可用")
+                ToastCenter.shared.show("固定平台「\(fixedProvider.name)」当前不可用")
             }
         }
     }
@@ -658,13 +658,16 @@ struct TrackRow: View {
         if !track.isLocalOnly, track.externalPlugin == nil, track.platformSong?.source != .bilibili {
             TrackDownloadActions(track: track)
         }
-        #if os(iOS)
         let locallySaved = localFavorites.contains(track)
-        Button(action: toggleLocalFavorite) {
-            Label(locallySaved ? "从本地收藏夹移除" : "添加到本地收藏夹",
-                  systemImage: locallySaved ? "bookmark.fill" : "bookmark")
+        if locallySaved {
+            Button(role: .destructive, action: toggleLocalFavorite) {
+                Label("从本地收藏夹移除", systemImage: "bookmark.slash")
+            }
+        } else {
+            Button(action: toggleLocalFavorite) {
+                Label("添加到本地收藏夹", systemImage: "bookmark")
+            }
         }
-        #endif
         Button("下一首播放") {
             guard !track.isLocalOnly else {
                 ToastCenter.shared.show("歌曲未匹配到可播放音源，已保存在本地收藏")
@@ -676,7 +679,7 @@ struct TrackRow: View {
                 return
             }
             guard let fixedTrack = sourcePolicies.preferredTrack(for: track) else {
-                ToastCenter.shared.show("固定音源歌曲信息不可用，请改为自动策略后重试")
+                ToastCenter.shared.show("固定平台歌曲信息不可用，请改为自动策略后重试")
                 return
             }
             player.addToPlayNext(fixedTrack)
@@ -694,7 +697,7 @@ struct TrackRow: View {
             let availableProviders = switchableVersions.map(\.provider)
             let providers = availableProviders.isEmpty ? [track.provider] : availableProviders
             let fixedProvider = sourcePolicies.fixedProvider(for: track)
-            Menu("切换音源") {
+            Menu("平台策略") {
                 Button {
                     Task { @MainActor in
                         guard await waitForContextMenuDismissal() else { return }
@@ -711,7 +714,7 @@ struct TrackRow: View {
                     Button {
                         guard let selectedTrack = switchableVersions.first(where: { $0.provider == provider })?.item
                                 ?? (provider == track.provider ? track : nil) else {
-                            ToastCenter.shared.show("固定音源「\(provider.name)」当前不可用")
+                            ToastCenter.shared.show("固定平台「\(provider.name)」当前不可用")
                             return
                         }
                         Task { @MainActor in
@@ -724,9 +727,9 @@ struct TrackRow: View {
                         }
                     } label: {
                         if fixedProvider == provider {
-                            Label("固定：\(provider.name)", systemImage: "checkmark")
+                            Label("固定平台：\(provider.name)", systemImage: "checkmark")
                         } else {
-                            Text("固定：\(provider.name)")
+                            Text("固定平台：\(provider.name)")
                         }
                     }
                 }
@@ -736,10 +739,10 @@ struct TrackRow: View {
         Button {
             Task { @MainActor in
                 guard await waitForContextMenuDismissal() else { return }
-                PlaybackSourcePickerPresenter.shared.present(track)
+                MeteredDownloadCenter.shared.presentPlaybackSourcePicker(for: track)
             }
         } label: {
-            Label("音源优选…", systemImage: "waveform")
+            Label("切换音源", systemImage: "waveform")
         }
         .disabled(!isCurrentTrack || !isPlayable || needsNetwork)
         #endif
@@ -1106,7 +1109,9 @@ struct TrackListView: View {
     }
 
     private func rows(in range: Range<Int>) -> some View {
-        ForEach(range.map { (index: $0, id: rowIDs?[$0] ?? String(tracks[$0].id)) }, id: \.id) { index, _ in
+        ForEach(range.map {
+            (index: $0, id: rowIDs?[$0] ?? "\(tracks[$0].identityKey):\(tracks[$0].isCloud)")
+        }, id: \.id) { index, _ in
             row(at: index)
         }
     }
