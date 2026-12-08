@@ -143,7 +143,7 @@ actor MiguSongLookup {
         let rawSize = ["asize", "isize", "size", "androidSize"]
             .compactMap { item[$0].flatMap(string) }
             .first
-        let size = rawSize.flatMap { value in
+        let size: String? = rawSize.flatMap { value -> String? in
             guard let bytes = Double(value) else { return nil }
             return formattedSize(bytes)
         }

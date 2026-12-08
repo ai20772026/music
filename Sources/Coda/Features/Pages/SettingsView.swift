@@ -76,7 +76,7 @@ struct SettingsView: View {
                                 .monospacedDigit()
                         }
                     }
-                    .onChange(of: maximumConcurrentDownloads) { _, value in
+                    .onChange(of: maximumConcurrentDownloads) { value in
                         DownloadManager.shared.setMaximumConcurrentDownloads(value)
                     }
                     Text("移动网络下为避免过度使用流量，同时只下载一首")
