@@ -82,6 +82,25 @@ struct NowPlayingArtworkStoreTests {
         #expect(await loaderCalls.callCount() == 1)
     }
 
+    @Test func restartsAnimatedArtworkWhenSameTrackPlaybackWraps() {
+        let store = NowPlayingArtworkStore(player: nil) { _, _ in nil }
+        store.setArtworkNeeded(true)
+        store.update(trackID: 1, artworkURL: nil)
+
+        store.observePlaybackProgress(120, trackID: 1)
+        let revision = store.animatedArtworkRevision
+        store.observePlaybackProgress(0, trackID: 1)
+
+        #expect(store.animatedArtworkRevision == revision + 1)
+
+        store.observePlaybackProgress(0.5, trackID: 1)
+        #expect(store.animatedArtworkRevision == revision + 1)
+
+        store.update(trackID: 2, artworkURL: nil)
+        store.observePlaybackProgress(0, trackID: 2)
+        #expect(store.animatedArtworkRevision == revision + 1)
+    }
+
     @Test func showsCachedArtworkBeforeFullSizeLoaderReturns() async {
         let preview = artwork(color: .systemGreen)
         let calls = ImageLoaderCallSignal()

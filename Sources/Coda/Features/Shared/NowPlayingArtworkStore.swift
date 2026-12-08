@@ -35,6 +35,8 @@ final class NowPlayingArtworkStore: ObservableObject {
     private var album: String?
     private var title: String?
     private var artworkIsNeeded = false
+    private var playbackProgressTrackID: Int?
+    private var lastPlaybackProgress: TimeInterval?
 
     init(
         player: PlayerService?,
@@ -58,6 +60,22 @@ final class NowPlayingArtworkStore: ObservableObject {
                     )
                 }
                 .store(in: &cancellables)
+
+            #if os(iOS)
+            player.clock.$progress
+                .sink { [weak self, weak player] progress in
+                    guard let player else { return }
+                    self?.observePlaybackProgress(progress, trackID: player.currentTrack?.id)
+                }
+                .store(in: &cancellables)
+            #else
+            player.$progress
+                .sink { [weak self, weak player] progress in
+                    guard let player else { return }
+                    self?.observePlaybackProgress(progress, trackID: player.currentTrack?.id)
+                }
+                .store(in: &cancellables)
+            #endif
         }
 
         #if os(iOS)
@@ -87,6 +105,10 @@ final class NowPlayingArtworkStore: ObservableObject {
                 || self.album != album
                 || self.title != title else { return }
 
+        if self.trackID != trackID {
+            playbackProgressTrackID = trackID
+            lastPlaybackProgress = nil
+        }
         cancelArtworkLoad()
         self.trackID = trackID
         self.artworkURL = artworkURL
@@ -104,6 +126,22 @@ final class NowPlayingArtworkStore: ObservableObject {
         }
 
         loadArtworkForCurrentTrack()
+    }
+
+    func observePlaybackProgress(_ progress: TimeInterval, trackID: Int?) {
+        guard self.trackID == trackID else { return }
+        guard playbackProgressTrackID == trackID else {
+            playbackProgressTrackID = trackID
+            lastPlaybackProgress = progress
+            return
+        }
+
+        if artworkIsNeeded,
+           let lastPlaybackProgress,
+           lastPlaybackProgress - progress > 1 {
+            animatedArtworkRevision += 1
+        }
+        lastPlaybackProgress = progress
     }
 
     func setArtworkNeeded(_ artworkIsNeeded: Bool) {
