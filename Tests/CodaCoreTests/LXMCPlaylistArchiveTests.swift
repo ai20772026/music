@@ -119,7 +119,7 @@ struct LXMCPlaylistArchiveTests {
         #expect(track.identityKey == reference.localFavoriteTrack?.identityKey)
     }
 
-    @Test func ignoresLuoXueProviderIDsAndSkipsIncompleteRows() throws {
+    @Test func keepsRecognizedProviderIDsAndSkipsIncompleteRows() throws {
         let sourceBacked = LXMCTrackReference(
             name: "Netease Song",
             singer: "Artist",
@@ -130,12 +130,13 @@ struct LXMCPlaylistArchiveTests {
         let incomplete = LXMCTrackReference(name: "Title only", singer: "")
 
         let track = try #require(sourceBacked.localFavoriteTrack)
-        #expect(track.isLocalOnly)
-        #expect(track.platformSong == nil)
+        #expect(!track.isLocalOnly)
+        #expect(track.platformSong?.source == .netease)
+        #expect(track.id == 12345)
         #expect(incomplete.localFavoriteTrack == nil)
     }
 
-    @Test func ignoresQQIdentifiersUntilTheTrackIsMatched() throws {
+    @Test func preservesQQIdentifiersForDirectPlayback() throws {
         let reference = LXMCTrackReference(
             name: "QQ Song",
             singer: "Artist",
@@ -146,15 +147,16 @@ struct LXMCPlaylistArchiveTests {
 
         let track = try #require(reference.localFavoriteTrack)
 
-        #expect(track.isLocalOnly)
-        #expect(track.platformSong == nil)
+        #expect(!track.isLocalOnly)
+        #expect(track.platformSong?.source == .qq)
+        #expect(track.platformSong?.qqMid == "song-mid")
     }
 }
 
 @Suite("LXMC local favorites import")
 @MainActor
 struct LXMCFavoritesImportTests {
-    @Test func importsAllCompleteRowsAndReportsIncompleteRows() async throws {
+    @Test func importsAllCompleteRowsAndReportsIncompleteRows() throws {
         let storageURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("coda-lxmc-import-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: storageURL) }
@@ -165,97 +167,13 @@ struct LXMCFavoritesImportTests {
             LXMCTrackReference(name: "Incomplete", singer: ""),
         ]
 
-        let summary = try await LXMCPlaylistImporter.addToLocalFavorites(
-            references, store: store, providers: []
-        ) { _, _ in }
+        let summary = try LXMCPlaylistImporter.addToLocalFavorites(references, store: store) { _, _ in }
 
         #expect(summary.imported == 2)
-        #expect(summary.localOnly == 2)
+        #expect(summary.localOnly == 1)
         #expect(summary.skippedIncomplete == 1)
         #expect(store.tracks.count == 2)
         #expect(store.tracks.contains(where: \.isLocalOnly))
-        #expect(summary.failedProviders.isEmpty)
-    }
-
-    @Test func matchesByTitleAndArtistInsteadOfLuoXueSource() async throws {
-        let storageURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("coda-lxmc-match-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: storageURL) }
-        let store = LocalFavoritesStore(storageURL: storageURL)
-        let candidateSong = ProviderSong(
-            id: 21,
-            name: "Matched Song",
-            artists: "Artist A",
-            album: "Album",
-            coverURL: nil,
-            duration: 180,
-            source: .qq,
-            qqMid: "qq-song-mid"
-        )
-        let candidate = Track(
-            id: 21,
-            song: candidateSong,
-            artists: [ArtistRef(id: 1, name: "Artist A")],
-            album: AlbumRef(id: 2, name: "Album", picUrl: nil)
-        )
-        let reference = LXMCTrackReference(name: "Matched Song", singer: "Artist A", id: "123", source: "wy")
-
-        let summary = try await LXMCPlaylistImporter.addToLocalFavorites(
-            [reference],
-            store: store,
-            providers: [.qq, .netease],
-            search: { provider, _, _, _, _ in
-                .init(songs: provider == .qq ? [candidate] : [], albums: nil, artists: nil, playlists: nil,
-                      songCount: nil, albumCount: nil, artistCount: nil, playlistCount: nil)
-            }
-        ) { _, _ in }
-
-        store.reload()
-        let imported = try #require(store.tracks.first)
-        #expect(summary.localOnly == 0)
-        #expect(imported.platformSong?.source == .qq)
-        #expect(imported.localID != nil)
-        #expect(imported.localSourceMatches?.map(\.source) == [.qq])
-    }
-
-    @Test func fixedSourcePolicySurvivesReloadForImportedTracks() throws {
-        let suiteName = "coda-lxmc-source-policy-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let key = "test.track.source.fixedPolicies"
-        let neteaseSong = ProviderSong(
-            id: 31, name: "Song", artists: "Artist", album: "Album",
-            coverURL: nil, duration: 180, source: .netease
-        )
-        let qqSong = ProviderSong(
-            id: 32, name: "Song", artists: "Artist", album: "Album",
-            coverURL: nil, duration: 180, source: .qq, qqMid: "qq-mid"
-        )
-        let localID = "song:artist:album"
-        let imported = Track(
-            id: 31,
-            song: neteaseSong,
-            artists: [ArtistRef(id: 1, name: "Artist")],
-            album: AlbumRef(id: 2, name: "Album", picUrl: nil),
-            localID: localID,
-            localSourceMatches: [neteaseSong, qqSong]
-        )
-        let selected = Track(
-            id: 32,
-            song: qqSong,
-            artists: imported.artists,
-            album: imported.album,
-            localID: localID,
-            localSourceMatches: [neteaseSong, qqSong]
-        )
-
-        try TrackSourcePolicyStore(defaults: defaults, storageKey: key)
-            .setFixed(.qq, for: imported, to: selected)
-        let reloaded = TrackSourcePolicyStore(defaults: defaults, storageKey: key)
-
-        #expect(reloaded.fixedProvider(for: imported) == .qq)
-        #expect(reloaded.preferredTrack(for: imported)?.platformSong?.source == .qq)
-        #expect(reloaded.preferredTrack(for: imported)?.identityKey == imported.identityKey)
-        #expect(reloaded.preferredTrack(for: imported)?.localSourceMatches?.count == 2)
+        #expect(store.tracks.contains(where: { $0.id == 100 }))
     }
 }

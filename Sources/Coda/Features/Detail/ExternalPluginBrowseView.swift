@@ -44,7 +44,7 @@ struct ExternalPluginBrowseView: View {
                 PlayerClearanceSpacer()
             }
         }
-        .pageCanvasBackground()
+        .musicLibraryArtworkBackground(page?.imageURL)
         .musicLibraryNavigationTitle(page?.title ?? reference.title, enabled: true)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

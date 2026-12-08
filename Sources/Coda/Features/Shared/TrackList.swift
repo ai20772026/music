@@ -142,7 +142,6 @@ struct TrackRow: View {
     @State private var tapHighlightTrackID: Int?
     @State private var tapHighlightTask: Task<Void, Never>?
     #endif
-    @State private var showsTrackSourcePicker = false
     @State private var reducingRecommendationIDs: Set<Int> = []
     /// Only this track's download state, so another row's transfer cannot
     /// re-evaluate this body four times a second.
@@ -174,27 +173,7 @@ struct TrackRow: View {
         _downloadState = ObservedObject(wrappedValue: DownloadManager.shared.trackState(for: track.id))
     }
 
-    private var versions: [AggregateSearch.Hit<Track>] {
-        let savedSongs = track.localSourceMatches
-            ?? track.platformSong.map { [$0] }
-            ?? []
-        let savedVersions = savedSongs.compactMap { song -> AggregateSearch.Hit<Track>? in
-            guard let provider = MusicProvider(rawValue: song.source.rawValue) else { return nil }
-            let artists = track.artists.isEmpty
-                ? song.artists.components(separatedBy: " / ").map { ArtistRef(id: 0, name: $0) }
-                : track.artists
-            let album = track.album.name.isEmpty
-                ? AlbumRef(id: 0, name: song.album, picUrl: song.coverURL?.absoluteString)
-                : track.album
-            let version = Track(id: song.id, song: song, artists: artists, album: album,
-                                localID: track.localID, localSourceMatches: track.localSourceMatches)
-            return AggregateSearch.Hit(provider: provider, item: version)
-        }
-        var seen = Set<MusicProvider>()
-        return (savedVersions + (trackVersions[track.id] ?? [])).filter {
-            seen.insert($0.provider).inserted
-        }
-    }
+    private var versions: [AggregateSearch.Hit<Track>] { trackVersions[track.id] ?? [] }
     private var isCurrent: Bool {
         guard let playing = playback.snapshot.trackID else { return false }
         return playing == track.id || versions.contains { $0.item.id == playing }
@@ -205,7 +184,7 @@ struct TrackRow: View {
     private var isPlayable: Bool { !track.isLocalOnly && (playability == .playable || isOffline) }
     private var needsNetwork: Bool { downloadState.needsNetwork }
     private var canChangeFavorite: Bool {
-        guard track.localID == nil else { return false }
+        guard !track.isLocalOnly else { return false }
         #if os(iOS)
         if track.externalPlugin?.kind == .myGo { return true }
         if track.platformSong?.source == .bilibili {
@@ -220,7 +199,7 @@ struct TrackRow: View {
         #endif
     }
     private var canAddToCurrentProviderPlaylist: Bool {
-        guard track.localID == nil else { return false }
+        guard !track.isLocalOnly else { return false }
         #if os(iOS)
         guard track.externalPlugin == nil, track.platformSong?.source != .bilibili else { return false }
         let trackProvider = track.platformSong.flatMap { MusicProvider(rawValue: $0.source.rawValue) } ?? .netease
@@ -297,8 +276,7 @@ struct TrackRow: View {
                 }
             }
 
-            let reason = track.isLocalOnly ? String(localized: "未匹配到可播放音源") : playability.reason
-            if let reason, !isOffline {
+            if let reason = playability.reason, !isOffline {
                 Text(reason)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.tertiary)
@@ -357,13 +335,8 @@ struct TrackRow: View {
             }
         }
         #endif
-        .sheet(isPresented: $showsTrackSourcePicker) {
-            PlaybackSourcePicker.TrackSourcePolicyPicker(track: track)
-                .environmentObject(player)
-        }
         .onChange(of: track.identityKey) { _ in
             hoveredTrackID = nil
-            showsTrackSourcePicker = false
             #if os(iOS)
             presentedSheet = nil
             tapHighlightTask?.cancel()
@@ -392,7 +365,7 @@ struct TrackRow: View {
     #endif
 
     private func playSelectedTrack() {
-        if track.isLocalOnly { onPlay() }
+        if track.isLocalOnly { ToastCenter.shared.show("歌曲未匹配到可播放音源，已保存在本地收藏") }
         else if needsNetwork { ToastCenter.shared.show(String(localized: "此歌曲需要联网播放")) }
         else if isPlayable {
             guard supportsProviderSourcePolicy,
@@ -416,7 +389,7 @@ struct TrackRow: View {
     }
 
     private var supportsProviderSourcePolicy: Bool {
-        track.externalPlugin == nil && track.platformSong?.source != .bilibili
+        !track.isLocalOnly && track.externalPlugin == nil && track.platformSong?.source != .bilibili
     }
 
     private func toggleLocalFavorite() {
@@ -436,7 +409,7 @@ struct TrackRow: View {
             artworkImage
         }
         .buttonStyle(PressableButtonStyle(pressScale: 0.92))
-        .disabled(!isPlayable && !track.isLocalOnly)
+        .disabled(!isPlayable)
         .accessibilityLabel("播放：\(track.name)")
         #else
         if track.album.id != 0, !track.album.name.isEmpty {
@@ -666,9 +639,6 @@ struct TrackRow: View {
     @ViewBuilder
     private var contextMenuItems: some View {
         Button("播放") { playSelectedTrack() }
-        if track.isLocalOnly {
-            Text("尚未匹配到音源；点按播放可尝试匹配")
-        }
         if !track.isLocalOnly, track.externalPlugin == nil, track.platformSong?.source != .bilibili {
             TrackDownloadActions(track: track)
         }
@@ -680,6 +650,10 @@ struct TrackRow: View {
         }
         #endif
         Button("下一首播放") {
+            guard !track.isLocalOnly else {
+                ToastCenter.shared.show("歌曲未匹配到可播放音源，已保存在本地收藏")
+                return
+            }
             guard supportsProviderSourcePolicy,
                   sourcePolicies.fixedProvider(for: track) != nil else {
                 player.addToPlayNext(track)
@@ -691,21 +665,66 @@ struct TrackRow: View {
             }
             player.addToPlayNext(fixedTrack)
         }
-        if supportsProviderSourcePolicy && (sourceControlsEnabled || versions.count > 1) {
-            if sourceControlsEnabled {
-                Button {
-                    showsTrackSourcePicker = true
-                } label: {
-                    Label("切换音源…", systemImage: "waveform")
+        if sourceControlsEnabled && supportsProviderSourcePolicy {
+            if versions.count > 1 {
+                Menu("切换平台") {
+                    ForEach(versions, id: \.provider) { version in
+                        Button(version.provider.name) {
+                            player.play(tracks: [version.item], source: .none, honorsSourcePolicy: false)
+                        }
+                    }
                 }
             }
-            platformSwitchMenu
+            let availableProviders = versions.reduce(into: [MusicProvider]()) { result, version in
+                if !result.contains(version.provider) { result.append(version.provider) }
+            }
+            let providers = availableProviders.isEmpty ? [track.provider] : availableProviders
+            let fixedProvider = sourcePolicies.fixedProvider(for: track)
+            Menu("音源策略") {
+                Button {
+                    sourcePolicies.setAutomatic(for: track)
+                } label: {
+                    if fixedProvider == nil {
+                        Label("自动", systemImage: "checkmark")
+                    } else {
+                        Text("自动")
+                    }
+                }
+                ForEach(providers, id: \.self) { provider in
+                    Button {
+                        guard let selectedTrack = versions.first(where: { $0.provider == provider })?.item
+                                ?? (provider == track.provider ? track : nil) else {
+                            ToastCenter.shared.show("固定音源「\(provider.name)」当前不可用")
+                            return
+                        }
+                        do {
+                            try sourcePolicies.setFixed(provider, for: track, to: selectedTrack)
+                        } catch {
+                            ToastCenter.shared.show(error.localizedDescription)
+                        }
+                    } label: {
+                        if fixedProvider == provider {
+                            Label("固定：\(provider.name)", systemImage: "checkmark")
+                        } else {
+                            Text("固定：\(provider.name)")
+                        }
+                    }
+                }
+            }
+        } else if versions.count > 1 {
+            Menu("切换平台") {
+                ForEach(versions, id: \.provider) { version in
+                    Button(version.provider.name) {
+                        player.play(tracks: [version.item], source: .none, honorsSourcePolicy: false)
+                    }
+                }
+            }
         }
         #if os(iOS)
         Button {
             presentedSheet = .playbackSource(track)
         } label: {
-            Label("音质优选…", systemImage: "waveform")
+            Label("切换音源…", systemImage: "waveform")
         }
         .disabled(!isCurrentTrack || !isPlayable || needsNetwork)
         #endif
@@ -783,64 +802,6 @@ struct TrackRow: View {
         if let url = track.musicShareURL {
             ShareLink(item: url) {
                 Text("分享")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var platformSwitchMenu: some View {
-        let providers = sourceControlsEnabled
-            ? PlaybackPlatforms.shared.providers(for: track)
-            : versions.map(\.provider)
-        let fixedProvider = sourcePolicies.fixedProvider(for: track)
-        Menu("切换平台") {
-            Button {
-                sourcePolicies.setAutomatic(for: track)
-                onPlay()
-            } label: {
-                if fixedProvider == nil {
-                    Label("自动", systemImage: "checkmark")
-                } else {
-                    Text("自动")
-                }
-            }
-            ForEach(Array(Set(providers)).sorted { $0.rawValue < $1.rawValue }, id: \.self) { provider in
-                Button {
-                    selectPlatform(provider)
-                } label: {
-                    if fixedProvider == provider {
-                        Label("固定：\(provider.name)", systemImage: "checkmark")
-                    } else {
-                        Text("固定：\(provider.name)")
-                    }
-                }
-            }
-        }
-    }
-
-    private func selectPlatform(_ provider: MusicProvider) {
-        let selectedTrack = versions.first(where: { $0.provider == provider })?.item
-            ?? (provider == track.provider && !track.isLocalOnly ? track : nil)
-        if let selectedTrack {
-            do {
-                try sourcePolicies.setFixed(provider, for: track, to: selectedTrack)
-                onPlay()
-            } catch {
-                ToastCenter.shared.show(error.localizedDescription)
-            }
-            return
-        }
-
-        Task { @MainActor in
-            do {
-                let selectedTrack = try await PlaybackPlatforms.shared.version(of: track, on: provider)
-                try sourcePolicies.setFixed(provider, for: track, to: selectedTrack)
-                onPlay()
-            } catch is CancellationError {
-            } catch PlaybackPlatforms.Failure.notFound {
-                ToastCenter.shared.show(String(localized: "\(provider.name)没有找到这首歌"))
-            } catch {
-                ToastCenter.shared.show(error.localizedDescription)
             }
         }
     }
@@ -1083,10 +1044,6 @@ struct TrackListView: View {
     private let player = PlayerService.shared
     var libraryLayout = MusicLibraryTrackLayout()
 
-    static func rowIdentity(for track: Track) -> String {
-        track.identityKey
-    }
-
     private var showsColumnSeparator: Bool {
         libraryLayout.usesPanel && style == .likedMusic && columns == 2 && tracks.count > 1
     }
@@ -1134,7 +1091,7 @@ struct TrackListView: View {
     }
 
     private func rows(in range: Range<Int>) -> some View {
-        ForEach(range.map { (index: $0, id: rowIDs?[$0] ?? Self.rowIdentity(for: tracks[$0])) }, id: \.id) { index, _ in
+        ForEach(range.map { (index: $0, id: rowIDs?[$0] ?? String(tracks[$0].id)) }, id: \.id) { index, _ in
             row(at: index)
         }
     }

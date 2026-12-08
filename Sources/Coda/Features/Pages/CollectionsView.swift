@@ -82,7 +82,7 @@ struct CollectionsView: View {
         Group {
             if showsFlow { flow } else { wall }
         }
-        .background(Color.clear)
+        .background(trackLayout.background)
         .musicLibraryNavigationTitle(String(localized: "我的收藏"), enabled: false)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

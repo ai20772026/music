@@ -4,20 +4,13 @@ import Foundation
 import Security
 
 enum MusicProvider: String, Codable, CaseIterable, Identifiable {
-    case netease, qq, kugou, qishui, bodian, migu
+    case netease, qq, kugou, qishui, bodian
     var id: String { rawValue }
     var supportsFavoriteChanges: Bool { supports(.favoriteChanges) }
     /// NetEase's playlistChanges covers track edits only; renaming is wired per platform.
     var supportsPlaylistRename: Bool { self != .netease && supports(.playlistChanges) }
     var name: String {
-        switch self {
-        case .netease: return "云村"
-        case .qq: return "鹅语"
-        case .kugou: return "犬秀"
-        case .qishui: return "蒸汽"
-        case .bodian: return "渴望"
-        case .migu: return "蘑菇"
-        }
+        switch self { case .netease: return "云村"; case .qq: return "鹅语"; case .kugou: return "犬秀"; case .qishui: return "蒸汽"; case .bodian: return "颠簸" }
     }
 }
 

@@ -21,7 +21,7 @@
 
 - 本机开发部署使用 `bash Scripts/deploy-mac-dev.sh debug`；使用固定的 Apple Development 证书签名，不得对安装副本使用 ad-hoc（`codesign --sign -`）签名，以免每次构建改变钥匙串授权身份。多证书时通过 `CODA_DEV_SIGN_IDENTITY` 指定；证书不可用时保留原安装并报告，不降级为临时签名。
 - 每次完成影响 Mac 客户端的代码修改后，默认构建、打包并覆盖替换 `/Applications/Coda Dev.app`，无需再次询问；不得仅交付构建目录中的应用。用户当次另有要求时，以用户要求为准。
-- 保留开发版应用标识 `wow.caicai.coda.dev`、应用显示名称 `hhy Dev` 及现有用户数据；安装路径仍为 `/Applications/Coda Dev.app`，不卸载应用、不清除偏好或资料目录，不覆盖正式版。
+- 保留开发版应用标识 `wow.caicai.coda.dev`、应用名称 `Coda Dev` 及现有用户数据，不卸载应用、不清除偏好或资料目录，不覆盖正式版。
 - 必须在构建成功后执行替换。打包产物若使用正式版标识，应仅在部署副本中改为开发版标识与名称，重新签名并验证，不为本机部署修改项目默认配置。
 - 替换前检查开发版是否正在运行；若正在运行，先正常退出，替换成功后重新打开开发版，使本次修改生效；若原本未运行则不自动启动。
 - 检查安装后的应用标识、签名及可执行文件是否与本次构建一致，明确报告替换结果；构建或替换失败时保留已有应用并说明原因。
@@ -42,7 +42,7 @@
 参考命令（在项目根目录执行，先 `set -a; source .env.local; set +a`）：
 
 ```sh
-xcodebuild -project ios/CodaIOS.xcodeproj -scheme hhy -configuration Debug -destination "generic/platform=iOS" -derivedDataPath /tmp/coda-device-build -allowProvisioningUpdates DEVELOPMENT_TEAM=$CODA_DEVELOPMENT_TEAM PRODUCT_BUNDLE_IDENTIFIER=wow.caicai.coda.dev2 'INFOPLIST_KEY_CFBundleDisplayName=hhy Dev' build
+xcodebuild -project ios/CodaIOS.xcodeproj -scheme CodaIOS -configuration Debug -destination "generic/platform=iOS" -derivedDataPath /tmp/coda-device-build -allowProvisioningUpdates DEVELOPMENT_TEAM=$CODA_DEVELOPMENT_TEAM PRODUCT_BUNDLE_IDENTIFIER=wow.caicai.coda.dev2 'INFOPLIST_KEY_CFBundleDisplayName=Coda Dev' build
 python3 Scripts/deploy-ipad-network.py /tmp/coda-device-build/Build/Products/Debug-iphoneos/hhy.app
 ```
 

@@ -38,21 +38,6 @@ struct TrackSourcePolicyStoreTests {
         }
     }
 
-    @Test func fixedAudioSourcePersistsAndCanBeReset() throws {
-        let suiteName = "TrackSourcePolicyStoreTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let original = track(id: 42, source: .netease)
-        let pin = CustomSourcePin(sourceID: "source-a", sourceName: "音源甲", platform: "wy", token: "flac")
-
-        try TrackSourcePolicyStore(defaults: defaults).setFixedSource(pin, for: original)
-
-        let restored = TrackSourcePolicyStore(defaults: defaults)
-        #expect(restored.fixedSource(for: original) == pin)
-        try restored.setAutomaticSource(for: original)
-        #expect(restored.fixedSource(for: original) == nil)
-    }
-
     private func track(id: Int, source: ProviderSongSource) -> Track {
         let song = ProviderSong(id: id, name: "song", artists: "artist", album: "album",
                                 coverURL: nil, duration: 60, source: source)

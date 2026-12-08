@@ -45,8 +45,7 @@ final class PlaybackPlatforms: ObservableObject {
     /// Every ranked platform is asked at once and the answer follows the order.
     func preferredVersion(of track: Track) async -> Track? {
         guard !track.isCloud else { return nil }
-        let providers = preferredProviders(for: track)
-        let candidates = track.isLocalOnly ? providers : Self.ranked(above: track.provider, in: providers)
+        let candidates = Self.ranked(above: track.provider, in: preferredProviders(for: track))
         guard !candidates.isEmpty else { return nil }
         let ownPlays = canPlay(track)
         let lookups = candidates.map { provider in
@@ -85,7 +84,7 @@ final class PlaybackPlatforms: ObservableObject {
 
     /// Throws `notFound` when the platform answered without this song.
     func version(of track: Track, on provider: MusicProvider) async throws -> Track {
-        if provider == track.provider && !track.isLocalOnly { return track }
+        if provider == track.provider { return track }
         let key = Key(provider: provider, trackID: track.id)
         if let match = matches[key] { return match }
         if missing.contains(key) { throw Failure.notFound }
@@ -97,9 +96,7 @@ final class PlaybackPlatforms: ObservableObject {
             let match = try await lookup.value
             matches[key] = match
             // Coming back returns to the very song that was left.
-            if !track.isLocalOnly {
-                matches[Key(provider: track.provider, trackID: match.id)] = track
-            }
+            matches[Key(provider: track.provider, trackID: match.id)] = track
             return match
         } catch Failure.notFound {
             missing.insert(key)
@@ -109,18 +106,10 @@ final class PlaybackPlatforms: ObservableObject {
 
     /// Matched exactly as search results are merged: another recording is worse than none.
     private func search(_ track: Track, on provider: MusicProvider) async throws -> Track {
-        guard track.isLocalOnly || SearchIdentity.song(track) != nil else { throw Failure.notFound }
+        guard let identity = SearchIdentity.song(track) else { throw Failure.notFound }
         let keyword = [track.name, track.artists.first?.name ?? ""].joined(separator: " ")
         let found = try await fetch(provider, keyword, .songs, 30, 0).songs ?? []
-        let same = found.filter { candidate in
-            if track.isLocalOnly {
-                return LXMCTrackReference(name: track.name, singer: track.artistNames)
-                    .matches(candidate)
-            }
-            guard let identity = SearchIdentity.song(track),
-                  let candidateIdentity = SearchIdentity.song(candidate) else { return false }
-            return identity.matches(candidateIdentity)
-        }
+        let same = found.filter { SearchIdentity.song($0).map(identity.matches) == true }
         guard let match = same.first(where: canPlay) ?? same.first else { throw Failure.notFound }
         return match
     }

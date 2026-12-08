@@ -223,7 +223,7 @@ struct CustomSourcesSection: View {
             }
             .modifier(AccountActionStyle())
             if presentation.isImporting { ProgressView("正在导入音源…") }
-            Text("hhy 不提供、也不推荐任何音源，导入的脚本及其访问的服务由你自行选择并承担责任，请遵守所在地法律法规。下载功能只使用这里启用的音源，下载内容仅供个人学习和欣赏，请勿传播。")
+            Text("合欢乐不提供、也不推荐任何音源，导入的脚本及其访问的服务由你自行选择并承担责任，请遵守所在地法律法规。下载功能只使用这里启用的音源，下载内容仅供个人学习和欣赏，请勿传播。")
                 .font(Theme.Typography.caption)
                 .foregroundStyle(.secondary)
         } label: {
@@ -463,7 +463,7 @@ struct CustomSourcesSection: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private static let platformNames = ["wy": "云村", "tx": "鹅语", "kg": "犬秀", "kw": "渴望", "mg": "蘑菇"]
+    private static let platformNames = ["wy": "云村", "tx": "鹅语", "kg": "犬秀", "kw": "酷我", "mg": "咪咕"]
 
     /// "云村、鹅语 · 最高 flac".
     static func capabilitySummary(_ capabilities: [String: [String]]?) -> String? {

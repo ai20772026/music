@@ -80,8 +80,8 @@ with tempfile.TemporaryDirectory(prefix='.coda-dev-', dir='/Applications') as te
     plist = staged + '/Contents/Info.plist'
     with open(plist, 'rb') as stream:
         info = plistlib.load(stream)
-    info.update(CFBundleIdentifier=bundle_id, CFBundleName='hhy Dev',
-                CFBundleDisplayName='hhy Dev')
+    info.update(CFBundleIdentifier=bundle_id, CFBundleName='Coda Dev',
+                CFBundleDisplayName='Coda Dev')
     with open(plist, 'wb') as stream:
         plistlib.dump(info, stream)
     run('codesign', '--force', '--deep', '--sign', identity, staged)
@@ -121,6 +121,6 @@ with tempfile.TemporaryDirectory(prefix='.coda-dev-', dir='/Applications') as te
         raise
     if was_running:
         run('open', destination)
-    print('Installed hhy Dev; identifier, certificate signature and executable verified.')
+    print('Installed Coda Dev; identifier, certificate signature and executable verified.')
     print(requirement.strip())
 PY

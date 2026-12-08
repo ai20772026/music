@@ -124,9 +124,7 @@ final class BilibiliIOSAPI {
     private let session: URLSession
     private(set) var cookie: String
     private var pendingQR: BilibiliQR?
-    private var verifiedLoginCache: (
-        cookie: String, accountID: Int64, nickname: String, avatarURL: String?, verifiedAt: Date
-    )?
+    private var verifiedLoginCache: (cookie: String, accountID: Int64, nickname: String, verifiedAt: Date)?
     private var passportCookie = ""
     private var searchVisitorCookie = ""
     private var searchSessionCreatedAt: Date?
@@ -152,13 +150,11 @@ final class BilibiliIOSAPI {
 
     var isLoggedIn: Bool { !cookie.isEmpty }
 
-    func verifiedLogin() async throws -> (
-        accountID: Int64, nickname: String, avatarURL: String?, cookie: String
-    )? {
+    func verifiedLogin() async throws -> (accountID: Int64, nickname: String, cookie: String)? {
         guard !cookie.isEmpty else { return nil }
         if let cached = verifiedLoginCache, cached.cookie == cookie,
            Date().timeIntervalSince(cached.verifiedAt) < 600 {
-            return (cached.accountID, cached.nickname, cached.avatarURL, cookie)
+            return (cached.accountID, cached.nickname, cookie)
         }
         let profile = try await request("/x/web-interface/nav")
         guard let data = profile["data"] as? [String: Any],
@@ -167,9 +163,8 @@ final class BilibiliIOSAPI {
             throw BilibiliAPIError.notLoggedIn
         }
         let nickname = Self.string(data["uname"])
-        let avatarURL = Self.webURL(data["face"])?.absoluteString
-        verifiedLoginCache = (cookie, accountID, nickname, avatarURL, Date())
-        return (accountID, nickname, avatarURL, cookie)
+        verifiedLoginCache = (cookie, accountID, nickname, Date())
+        return (accountID, nickname, cookie)
     }
 
     func importLogin(cookie importedCookie: String, expectedAccountID: Int64) async throws {
@@ -186,12 +181,11 @@ final class BilibiliIOSAPI {
                   let nickname = data["uname"] as? String else {
                 throw BilibiliAPIError.notLoggedIn
             }
-            let avatarURL = Self.webURL(data["face"])?.absoluteString
             try clearPendingQR()
             guard ProviderCredentialDefaults.shared.set(["cookie": importedCookie], forKey: Self.credentialKey) else {
                 throw MusicProviderError.storage(ProviderCredentialDefaults.shared.lastError ?? -1)
             }
-            verifiedLoginCache = (importedCookie, expectedAccountID, nickname, avatarURL, Date())
+            verifiedLoginCache = (importedCookie, expectedAccountID, nickname, Date())
             wbiSaltCache = nil
         } catch {
             cookie = previousCookie
@@ -244,12 +238,11 @@ final class BilibiliIOSAPI {
                       let nickname = data["uname"] as? String else {
                     throw BilibiliAPIError.notLoggedIn
                 }
-                let avatarURL = Self.webURL(data["face"])?.absoluteString
                 try clearPendingQR()
                 guard ProviderCredentialDefaults.shared.set(["cookie": value], forKey: Self.credentialKey) else {
                     throw MusicProviderError.storage(ProviderCredentialDefaults.shared.lastError ?? -1)
                 }
-                verifiedLoginCache = (value, accountID, nickname, avatarURL, Date())
+                verifiedLoginCache = (value, accountID, nickname, Date())
                 wbiSaltCache = nil
             } catch {
                 cookie = previousCookie

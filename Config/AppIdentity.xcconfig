@@ -1,5 +1,5 @@
 // Shared product identity. Do not put signing credentials in this file.
-CODA_APP_NAME = hhy
+CODA_APP_NAME = 合欢乐
 CODA_BUNDLE_IDENTIFIER = com.hhlz.hhy
 CODA_DEVELOPMENT_BUNDLE_IDENTIFIER = wow.caicai.coda.dev
 CODA_REPOSITORY = Wow-CaiCai/Coda

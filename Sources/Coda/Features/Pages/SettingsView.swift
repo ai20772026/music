@@ -58,42 +58,6 @@ struct SettingsView: View {
                     .accessibilityHint("自定义音源提供更高音质时自动切换")
                 }
 
-                Section("播放规则") {
-                    Text("播放规则暂不启用，当前继续使用默认播放与回退行为。")
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                #if os(iOS)
-                Section("FLChan_HD") {
-                    Toggle(isOn: $settings.flChanHDEnabled) {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                            Text("播放页角色动画")
-                            Text("角色随播放节拍切换动作；拖动角色播放 Held 动画")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityLabel("FLChan_HD 角色动画")
-
-                    HStack {
-                        Text("节拍阈值")
-                        Spacer()
-                        Text(String(format: "%.2f", settings.flChanBeatThreshold))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                    Slider(
-                        value: $settings.flChanBeatThreshold,
-                        in: SettingsManager.flChanBeatThresholdRange,
-                        step: 0.05
-                    )
-                    .disabled(!settings.flChanHDEnabled)
-                    .accessibilityLabel("节拍阈值")
-                    .accessibilityValue(String(format: "%.2f", settings.flChanBeatThreshold))
-                }
-                #endif
-
                 Section("个性化") {
                     Toggle("图片流体页面背景", isOn: $pageBackgroundEnabled)
                         .disabled(pageArtworkData.isEmpty)
@@ -105,10 +69,6 @@ struct SettingsView: View {
                     } else if pageBackgroundEnabled {
                         ColorPicker("应用页面颜色", selection: pageBackgroundColor, supportsOpacity: false)
                         Text("以此颜色为基调生成平台账户卡片风格的流体背景")
-                            .font(Theme.Typography.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("关闭自定义背景时保留系统页面底色，流动色云仍显示")
                             .font(Theme.Typography.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -202,8 +162,8 @@ struct SettingsView: View {
             #endif
         }
         .pageFormStyle()
-        .scrollContentBackground(.hidden)
-        .listRowBackground(Color.clear)
+        .scrollContentBackground(pageBackgroundEnabled ? .hidden : .automatic)
+        .listRowBackground(pageBackgroundEnabled ? Color.clear : nil)
         .nativeTabBarScrolling()
         .filePickerHost(fileImporter)
         #if os(iOS)

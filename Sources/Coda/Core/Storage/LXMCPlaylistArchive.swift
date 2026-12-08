@@ -37,7 +37,7 @@ struct LXMCTrackReference: Equatable, Sendable {
             .components(separatedBy: CharacterSet(charactersIn: "/、,，;；&|"))
             .map(Self.normalized)
             .filter { !$0.isEmpty }
-        guard !wantedArtists.isEmpty else { return false }
+        guard !wantedArtists.isEmpty else { return true }
         return track.artists.contains { artist in
             let candidate = Self.normalized(artist.name)
             return wantedArtists.contains { $0 == candidate || $0.contains(candidate) || candidate.contains($0) }
@@ -45,10 +45,6 @@ struct LXMCTrackReference: Equatable, Sendable {
     }
 
     var localFavoriteTrack: Track? {
-        localFavoriteTrack(matchedSongs: [])
-    }
-
-    func localFavoriteTrack(matchedSongs: [ProviderSong]) -> Track? {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, hasCompleteInformation else { return nil }
         let artists = singer
@@ -57,19 +53,12 @@ struct LXMCTrackReference: Equatable, Sendable {
             .filter { !$0.isEmpty }
             .map { ArtistRef(id: 0, name: $0) }
         let album = AlbumRef(id: 0, name: meta.albumName ?? "", picUrl: meta.picURL)
-        let matches = matchedSongs.reduce(into: [ProviderSong]()) { result, song in
-            guard !result.contains(where: { $0.source == song.source }) else { return }
-            result.append(song)
-        }
-        if let song = matches.first(where: { $0.fee == 0 }) ?? matches.first {
-            let orderedMatches = [song] + matches.filter { $0.source != song.source }
+        if let song = providerSong(title: title) {
             return Track(
                 id: song.id,
                 song: song,
                 artists: artists,
-                album: album,
-                localID: localIdentity,
-                localSourceMatches: orderedMatches
+                album: album
             )
         }
         return Track(
@@ -102,13 +91,8 @@ struct LXMCTrackReference: Equatable, Sendable {
                 : sourceID
             if !localID.isEmpty { return localID }
         }
-        let artist = Self.normalized(singer)
-        if artist.isEmpty, let sourceID { return "\(source):\(sourceID)" }
-        return [
-            Self.normalized(name),
-            artist,
-            Self.normalized(meta.albumName ?? "")
-        ].joined(separator: ":")
+        if let sourceID { return "\(source):\(sourceID)" }
+        return "\(source):\(name):\(singer):\(meta.albumName ?? "")"
     }
 
     private static func normalized(_ value: String) -> String {
@@ -116,6 +100,44 @@ struct LXMCTrackReference: Equatable, Sendable {
             .filter { $0.isLetter || $0.isNumber }
     }
 
+    private func providerSong(title: String) -> ProviderSong? {
+        let source = source?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let url = meta.picURL.flatMap { URL(string: $0) }
+        let numericID = [id, meta.id, meta.songID]
+            .compactMap { value in value.flatMap { Int($0) } }
+            .first(where: { $0 > 0 })
+            ?? ExternalPluginTrackReference.localTrackID(pluginID: "lxmc-local", remoteID: localIdentity)
+        let artistNames = singer
+            .components(separatedBy: CharacterSet(charactersIn: "/、,，;；&|"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " / ")
+        let albumName = meta.albumName ?? ""
+        let duration = TimeInterval(durationMS ?? 0) / 1000
+
+        switch source {
+        case "wy", "netease":
+            guard let trackID = LXMCPlaylistArchive.neteaseTrackID(for: self) else { return nil }
+            return ProviderSong(id: trackID, name: title, artists: artistNames, album: albumName,
+                                coverURL: url, duration: duration, source: .netease)
+        case "tx", "qq":
+            let mid = [meta.strMediaMid, id, meta.songID, meta.id]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty && !$0.lowercased().hasPrefix("local:") }
+            guard let mid else { return nil }
+            return ProviderSong(id: numericID, name: title, artists: artistNames, album: albumName,
+                                coverURL: url, duration: duration, source: .qq, qqMid: mid)
+        case "kg", "kugou":
+            let hash = [meta.hash, id, meta.songID]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty && !$0.lowercased().hasPrefix("local:") }
+            guard let hash else { return nil }
+            return ProviderSong(id: numericID, name: title, artists: artistNames, album: albumName,
+                                coverURL: url, duration: duration, source: .kugou, kugouHash: hash)
+        default:
+            return nil
+        }
+    }
 }
 
 struct LXMCTrackMetadata: Equatable, Sendable {
@@ -436,11 +458,6 @@ enum LXMCPlaylistArchive {
                     metadata["hash"] = hash
                     if let albumAudioID = song.kugouAlbumAudioId { metadata["albumAudioId"] = albumAudioID }
                 }
-            case .migu:
-                source = "mg"
-                songID = song.migu?.songID ?? String(song.id)
-                metadata["songmid"] = song.migu?.songID
-                metadata["copyrightId"] = song.migu?.copyrightID
             case .qishui, .bodian, .bilibili:
                 source = song.source.rawValue
                 songID = String(song.id)
@@ -463,7 +480,6 @@ struct LXMCImportSummary: Sendable {
     let imported: Int
     let localOnly: Int
     let skippedIncomplete: Int
-    let failedProviders: [MusicProvider]
 }
 
 enum LXMCPlaylistImportError: LocalizedError {
@@ -478,63 +494,15 @@ enum LXMCPlaylistImportError: LocalizedError {
 }
 
 enum LXMCPlaylistImporter {
-    private struct SearchResult: Sendable {
-        let provider: MusicProvider
-        let song: ProviderSong?
-        let failed: Bool
-    }
-
     @MainActor
     static func addToLocalFavorites(
         _ tracks: [LXMCTrackReference],
         store: LocalFavoritesStore,
-        providers: [MusicProvider] = MusicProvider.allCases.filter { $0.supports(.searchSongs) },
-        search: @escaping AggregateSearch.Fetch = AggregateSearch.request,
         progress: @escaping @MainActor (Int, Int) -> Void
-    ) async throws -> LXMCImportSummary {
+    ) throws -> LXMCImportSummary {
         var localTracks: [Track] = []
-        var failedProviders = Set<MusicProvider>()
         for (index, reference) in tracks.enumerated() {
-            if let baseTrack = reference.localFavoriteTrack {
-                let keyword = [reference.name, reference.singer]
-                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .filter { !$0.isEmpty }
-                    .joined(separator: " ")
-                let results: [SearchResult]
-                if reference.singer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    results = []
-                } else {
-                    results = await withTaskGroup(of: SearchResult.self) { group in
-                        for provider in providers {
-                            group.addTask { @MainActor in
-                                do {
-                                    let result = try await search(provider, keyword, .songs, 30, 0)
-                                    let song = (result.songs ?? []).first(where: reference.matches)?.platformSong
-                                    return SearchResult(provider: provider, song: song, failed: false)
-                                } catch is CancellationError {
-                                    return SearchResult(provider: provider, song: nil, failed: false)
-                                } catch {
-                                    return SearchResult(provider: provider, song: nil, failed: true)
-                                }
-                            }
-                        }
-
-                        var completed: [SearchResult] = []
-                        for await result in group { completed.append(result) }
-                        return completed
-                    }
-                }
-                failedProviders.formUnion(results.filter(\.failed).map(\.provider))
-                let matchedSongs = results.sorted {
-                    (providers.firstIndex(of: $0.provider) ?? providers.endIndex)
-                        < (providers.firstIndex(of: $1.provider) ?? providers.endIndex)
-                }.compactMap(\.song)
-                if let track = reference.localFavoriteTrack(matchedSongs: matchedSongs) {
-                    localTracks.append(track)
-                } else {
-                    localTracks.append(baseTrack)
-                }
-            }
+            if let track = reference.localFavoriteTrack { localTracks.append(track) }
             progress(index + 1, tracks.count)
         }
         guard !localTracks.isEmpty else { throw LXMCPlaylistImportError.noCompleteTracks }
@@ -542,8 +510,7 @@ enum LXMCPlaylistImporter {
         return LXMCImportSummary(
             imported: localTracks.count,
             localOnly: localTracks.filter(\.isLocalOnly).count,
-            skippedIncomplete: tracks.count - localTracks.count,
-            failedProviders: providers.filter { failedProviders.contains($0) }
+            skippedIncomplete: tracks.count - localTracks.count
         )
     }
 }

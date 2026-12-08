@@ -2,7 +2,8 @@ import Foundation
 
 /// The user's imported custom sources, as one unblock source. Each enabled
 /// script is tried in list order; within a script, the track's own platform
-/// goes first (with its own song ID), then NetEase, QQ Music and KuGou.
+/// goes first (with its own song ID), then NetEase, QQ Music and KuGou, whose
+/// song IDs Coda can find by search.
 struct CustomUnblockSource: UnblockSource {
     let id = AudioSourceID.custom
 
@@ -142,7 +143,7 @@ struct CustomUnblockSource: UnblockSource {
         case "wy": return MusicProvider.netease.name
         case "tx": return MusicProvider.qq.name
         case "kg": return MusicProvider.kugou.name
-        case "kw": return MusicProvider.bodian.name
+        case "kw": return String(localized: "酷我音乐")
         default: return platform
         }
     }
@@ -166,7 +167,6 @@ struct CustomUnblockSource: UnblockSource {
         case .kugou: "kg"
         case .bodian: "kw"
         case .qishui: nil
-        case .migu: nil
         }
         let order = (own.map { [$0] } ?? []) + searchablePlatforms.filter { $0 != own }
         return order.filter { declared[$0] != nil }

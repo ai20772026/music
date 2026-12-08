@@ -39,46 +39,6 @@ import Testing
                                               order: false, loudness: false))
     }
 
-    // MARK: - Manual crossfade
-
-    @Test func fixedCrossfadeCanRunWithoutSmartAutoMix() {
-        #expect(PlayerService.transitionsWanted(smartEnabled: false, crossfadeSeconds: 0) == false)
-        #expect(PlayerService.transitionsWanted(smartEnabled: false, crossfadeSeconds: 5))
-        #expect(PlayerService.transitionsWanted(smartEnabled: true, crossfadeSeconds: 0))
-    }
-
-    @Test func fixedCrossfadeUsesRequestedLengthAndEndsAtTrackBoundary() {
-        let planned = PlayerService.fixedCrossfadePlan(
-            outgoingDuration: 180, incomingDuration: 150, requestedDuration: 8
-        )
-        guard case .crossfade(let duration, let outPoint, let inPoint) = planned.plan else {
-            Issue.record("Expected a fixed crossfade")
-            return
-        }
-        #expect(duration == 8)
-        #expect(outPoint == 172)
-        #expect(inPoint == 0)
-    }
-
-    @Test func fixedCrossfadeIsBoundedByShortTrackAndRejectsUnknownDurations() {
-        let bounded = PlayerService.fixedCrossfadePlan(
-            outgoingDuration: 10, incomingDuration: 6, requestedDuration: 12
-        )
-        guard case .crossfade(let duration, let outPoint, _) = bounded.plan else {
-            Issue.record("Expected a bounded crossfade")
-            return
-        }
-        #expect(duration == 3)
-        #expect(outPoint == 7)
-        let unknownDuration = PlayerService.fixedCrossfadePlan(
-            outgoingDuration: 0, incomingDuration: 120, requestedDuration: 5
-        )
-        guard case .gapless = unknownDuration.plan else {
-            Issue.record("Expected gapless playback without a known duration")
-            return
-        }
-    }
-
     // MARK: - The one queue-order control
 
     @Test func theShuffleButtonCyclesThroughAllThreeOrders() {

@@ -33,7 +33,6 @@ struct LocalFavoritesStoreTests {
         try restored.toggle(qqTrack)
         #expect(!restored.contains(qqTrack))
         #expect(restored.contains(kugouTrack))
-        #expect(TrackListView.rowIdentity(for: qqTrack) != TrackListView.rowIdentity(for: kugouTrack))
     }
 
     @Test func reloadCanRecoverFromInvalidStoredData() throws {

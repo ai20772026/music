@@ -255,7 +255,7 @@ struct IOSMiniPlayerBar: View {
 
                 // The compact inline accessory has room for the title only.
                 if !presentation.isInline {
-                    Text(player.currentTrack?.artistNames ?? "hhy")
+                    Text(player.currentTrack?.artistNames ?? "合欢乐")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

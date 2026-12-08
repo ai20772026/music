@@ -1,17 +1,4 @@
-/* hhy — English localization. Keys are the Simplified Chinese source strings. */
-
-/* Embedded web sign-in */
-"使用内嵌网页登录" = "Sign in in embedded browser";
-"该平台暂不支持内嵌网页登录，请使用二维码" = "Embedded web sign-in is not available for this platform. Please use the QR code.";
-"网页登录超时，请重试" = "Web sign-in timed out. Try again.";
-"请在网页中完成登录，检测到登录状态后会自动继续" = "Finish signing in on the page. The sign-in will continue automatically.";
-"登录%@" = "Sign in to %@";
-"登录插件：%@" = "Sign in to plugin: %@";
-"此网页使用独立临时会话。登录后，只会将 %@ 的 Cookie 提供给插件 %@。" = "This page uses a separate temporary session. After sign-in, only cookies for %@ are shared with plugin %@.";
-"登录状态会在本机验证，网页关闭后清除临时会话。" = "The sign-in is verified on this device. The temporary session is cleared when the page closes.";
-"后退" = "Back";
-"前进" = "Forward";
-"网页登录已取消" = "Web sign-in was cancelled";
+/* 合欢乐 — English localization. Keys are the Simplified Chinese source strings. */
 
 /* Sidebar & navigation */
 "推荐" = "Home";
@@ -372,14 +359,6 @@
 
 /* AutoMix settings (macOS) */
 "让歌曲丝滑衔接，让听感更流畅" = "Seamless transitions for smoother listening";
-"普通交叉淡出" = "Standard Crossfade";
-"智能过渡关闭时使用固定淡出时长；设为关闭则保持无缝衔接。" = "Used when smart transitions are off; turn it off for gapless playback.";
-"分析调度偏好" = "Analysis Scheduling";
-"仅调整音频分析任务的调度优先级，不改变转场算法或音质。" = "Changes analysis task priority only; it does not change transitions or audio quality.";
-"后台优先" = "Background";
-"均衡" = "Balanced";
-"快速分析" = "Prioritize Speed";
-"%d 秒" = "%d sec";
 "自动过渡" = "Automatic Transitions";
 "智能顺序" = "Smart Order";
 "按歌曲契合度排序，会增加网络用量。" = "Orders songs for a better match; uses more data.";
@@ -453,12 +432,6 @@
 "更多下载操作" = "More Download Actions";
 "无法读取下载" = "Unable to Load Downloads";
 "还没有下载歌曲" = "No Downloaded Songs";
-"导出" = "Export";
-"请先选择已下载歌曲" = "Select downloaded songs first.";
-"找不到“%@”的已下载音频" = "Couldn’t find downloaded audio for “%@”.";
-"已导出 %lld 首歌曲" = "Exported %lld songs to Files.";
-"无法导出所选下载：%@" = "Unable to export the selected downloads: %@";
-"无法清理导出临时文件：%@" = "Unable to clean up temporary export files: %@";
 
 // Storage settings
 "存储空间" = "Storage";
@@ -476,8 +449,8 @@
 "可用" = "Available";
 "正在计算存储空间…" = "Calculating storage…";
 "暂时无法读取设备容量" = "Device capacity is unavailable";
-"hhy 占用" = "hhy Storage";
-"已统计的 hhy 占用" = "Measured hhy Storage";
+"合欢乐占用" = "合欢乐 Storage";
+"已统计的合欢乐占用" = "Measured 合欢乐 Storage";
 "部分存储信息不可用" = "Some storage information is unavailable";
 "应用数据" = "App Data";
 "应用、歌词、离线封面与账号资料。" = "App, lyrics, offline artwork, and account details.";
@@ -551,7 +524,7 @@
 "同步目录不可用" = "Sync folder unavailable";
 "等待 iCloud 下载" = "Waiting for iCloud download";
 "同步数据损坏" = "Sync data is damaged";
-"同步数据需要更新版本的 hhy" = "Sync data requires a newer version of hhy";
+"同步数据需要更新版本的合欢乐" = "Sync data requires a newer version of 合欢乐";
 "接续需要登录同一云村账号" = "Sign in to the same 云村 account to continue playback";
 "iCloud 账号已更改" = "iCloud account changed";
 
@@ -595,9 +568,9 @@
 "版本发布" = "Releases";
 "开源" = "Open Source";
 "开源许可与致谢" = "Open Source Licenses & Acknowledgements";
-"hhy 以 GNU AGPL v3.0 开源，使用并参考了多个开源项目。" = "hhy is open source under the GNU AGPL v3.0. It uses and references several open-source projects.";
+"合欢乐以 GNU AGPL v3.0 开源，使用并参考了多个开源项目。" = "合欢乐 is open source under the GNU AGPL v3.0. It uses and references several open-source projects.";
 "免责声明" = "Disclaimer";
-"hhy 是非官方的第三方客户端，与各音乐平台无关。音乐内容与数据均来自当前选择的音乐平台，版权归原权利人所有。" = "hhy is an unofficial third-party client and is not affiliated with any music platform. Music and data come from the currently selected platform; all rights belong to their respective owners.";
+"合欢乐是非官方的第三方客户端，与各音乐平台无关。音乐内容与数据均来自当前选择的音乐平台，版权归原权利人所有。" = "合欢乐 is an unofficial third-party client and is not affiliated with any music platform. Music and data come from the currently selected platform; all rights belong to their respective owners.";
 "许可证" = "Licenses";
 "LGPL 引用的通用条款" = "General terms referenced by the LGPL";
 "第三方声明" = "Third-Party Notices";
@@ -634,7 +607,7 @@
 "播放过渡采样、调试记录与登录诊断，仅用于排查问题。" = "Transition captures, debug traces, and sign-in diagnostics, used only for troubleshooting.";
 "已下载歌曲的索引、歌词与封面，删除下载时一并移除。" = "Index, lyrics, and artwork for downloaded songs, removed along with the downloads.";
 "登录凭据、账号信息与设备标识，退出登录后删除。" = "Sign-in credentials, account info, and device identifier, removed when you sign out.";
-"hhy 程序本身，卸载应用后释放。" = "hhy itself, freed when the app is uninstalled.";
+"合欢乐程序本身，卸载应用后释放。" = "合欢乐 itself, freed when the app is uninstalled.";
 "偏好设置、播放队列与临时文件。" = "Preferences, playback queue, and temporary files.";
 "存储明细" = "Storage Details";
 "歌曲缓存上限" = "Song Cache Limit";
@@ -656,7 +629,7 @@
 "脚本不支持可匹配的平台" = "The script supports no platform this song can be matched on";
 "返回的不是音频文件" = "The address is not an audio file";
 "返回的播放地址无效" = "The stream address is invalid";
-"酷我音乐" = "Desire";
+"酷我音乐" = "Kuwo Music";
 "音频引擎无法启动" = "The audio engine could not start";
 "音频数据无法解析（%@）" = "The audio data could not be parsed (%@)";
 "音频无法播放" = "The audio could not be played";
@@ -726,8 +699,8 @@
 "自定义音源未能提供此歌曲：%@" = "Custom sources couldn’t provide this song: %@";
 "下载说明" = "About Downloads";
 "同意并下载" = "Agree and Download";
-"hhy 不内置、不提供也不推荐任何音源，下载的音频只来自你自行导入的自定义音源。歌曲版权归权利人所有，下载内容仅供个人学习和欣赏，请勿传播；音源的合法性由你自行负责。" = "hhy includes, provides and recommends no sources; downloaded audio comes only from custom sources you import yourself. Songs belong to their rights holders. Downloads are for personal study and enjoyment only; do not redistribute them. You are responsible for the legality of your sources.";
-"hhy 不提供、也不推荐任何音源，导入的脚本及其访问的服务由你自行选择并承担责任，请遵守所在地法律法规。下载功能只使用这里启用的音源，下载内容仅供个人学习和欣赏，请勿传播。" = "hhy provides and recommends no sources. You choose, and are responsible for, the scripts you import and the services they reach; follow the laws where you live. Downloads use only the sources enabled here, for personal study and enjoyment only; do not redistribute them.";
+"合欢乐不内置、不提供也不推荐任何音源，下载的音频只来自你自行导入的自定义音源。歌曲版权归权利人所有，下载内容仅供个人学习和欣赏，请勿传播；音源的合法性由你自行负责。" = "合欢乐 includes, provides and recommends no sources; downloaded audio comes only from custom sources you import yourself. Songs belong to their rights holders. Downloads are for personal study and enjoyment only; do not redistribute them. You are responsible for the legality of your sources.";
+"合欢乐不提供、也不推荐任何音源，导入的脚本及其访问的服务由你自行选择并承担责任，请遵守所在地法律法规。下载功能只使用这里启用的音源，下载内容仅供个人学习和欣赏，请勿传播。" = "合欢乐 provides and recommends no sources. You choose, and are responsible for, the scripts you import and the services they reach; follow the laws where you live. Downloads use only the sources enabled here, for personal study and enjoyment only; do not redistribute them.";
 
 // Landscape Cover Flow
 "云盘" = "Cloud";
@@ -749,7 +722,7 @@
 "下载此版本" = "Download this version";
 "重新查询" = "Check Again";
 "下载…" = "Download…";
-"咪咕音乐" = "Mushroom";
+"咪咕音乐" = "Migu Music";
 "音源「%@」已被删除" = "The source “%@” was removed.";
 "未在该平台找到这首歌" = "Song not found on this platform";
 "音源加载失败：%@" = "Couldn’t load the source: %@";
@@ -758,8 +731,6 @@
 /* Playback source picker */
 "音源优选" = "Best Source";
 "播放时自动优选" = "Pick Best Source Automatically";
-"播放规则" = "Playback Rules";
-"播放规则暂不启用，当前继续使用默认播放与回退行为。" = "Playback rules are not enabled yet; the existing default playback and fallback behavior remains in use.";
 "切换到最佳音源" = "Switch to Best Source";
 "自动优选" = "Automatic";
 "开启后，每首歌开始播放时比对官方音源与自定义音源，自定义音源能提供更高音质时自动切换；已下载的歌曲不受影响。" = "When on, each song is compared across the official source and your custom sources as it starts, and moves to a custom source that offers higher quality. Downloaded songs are not affected.";
@@ -802,31 +773,3 @@
 "请求过于频繁，请稍后重试" = "Too many requests. Please retry later.";
 "音源服务器出错，请稍后重试" = "The source server had an error. Please retry later.";
 "返回的不是音频，请更换音源" = "The source didn’t return audio. Try another source.";
-"切换音源" = "Switch Source";
-"切换音源…" = "Switch Source…";
-"自动匹配" = "Automatic Matching";
-"可用音源" = "Available Sources";
-"正在匹配 %@…" = "Matching %@…";
-"没有启用的自定义音源" = "No custom sources are enabled";
-"没有找到匹配的自定义音源" = "No matching custom sources found";
-"手动固定后，这首歌会优先使用所选音源；选择“自动”恢复默认匹配与回退。" = "After pinning a source, this song will prefer it. Choose “Automatic” to restore default matching and fallback.";
-"尚未匹配到音源；点按播放可尝试匹配" = "No source matched yet. Tap Play to try matching.";
-"未匹配到可播放音源" = "No playable source matched";
-"固定：%@" = "Pinned: %@";
-"固定音源歌曲信息不可用，请改为自动策略后重试" = "The pinned platform track is unavailable. Switch to Automatic and try again.";
-"正在按歌名和歌手匹配未匹配的歌曲" = "Matching unlinked songs by title and artist";
-"没有可播放的本地收藏歌曲" = "No playable songs in Local Favorites";
-"固定音源偏好读取失败：%@" = "Could not read pinned platform preferences: %@";
-"固定播放源读取失败：%@" = "Could not read pinned playback sources: %@";
-"播放页角色动画" = "Now Playing Character Animation";
-"角色随播放节拍切换动作；拖动角色播放 Held 动画" = "The character moves to the beat; drag it to play the Held animation.";
-"FLChan_HD 角色动画" = "FLChan_HD character animation";
-"节拍阈值" = "Beat Threshold";
-"缩小角色" = "Zoom character out";
-"放大角色" = "Zoom character in";
-"选择角色动作" = "Choose character animation";
-"FLChan_HD 加载失败：%@" = "Couldn’t load FLChan_HD: %@";
-"未知错误" = "Unknown error";
-"找不到 FLChan_HD 动画图片" = "Couldn’t find the FLChan_HD sprite sheet";
-"找不到 FLChan_HD 动作列表" = "Couldn’t find the FLChan_HD action list";
-"FLChan_HD 动作列表为空" = "The FLChan_HD action list is empty";

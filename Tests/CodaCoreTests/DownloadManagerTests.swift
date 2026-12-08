@@ -149,27 +149,6 @@ struct DownloadManagerTests {
         #expect(try await h.persistence.load().jobs.first?.status == .complete)
     }
 
-    @Test func exportsVerifiedDownloadsAndRemovesTheTemporaryCopies() async throws {
-        let h = try DownloadHarness()
-        defer { h.close() }
-        await h.enqueue()
-        try await waitForDownload { h.transport.started.count == 1 }
-        try h.transport.finish(h.transport.started[0])
-        try await waitForDownload { h.manager.downloadedTracks.count == 1 }
-
-        let beforeExport = try await h.store.availableRecords(accountScope: DownloadManager.scope, trackID: h.track.id)
-        let lastPlayedBeforeExport = beforeExport.first?.lastPlayed
-        let batch = try await h.manager.prepareExportBatch(tracks: [h.track])
-        #expect(batch.files.count == 1)
-        #expect(batch.files[0].lastPathComponent == "Offline fixture.mp3")
-        #expect(try Data(contentsOf: batch.files[0]) == h.fixture.data)
-        let afterExport = try await h.store.availableRecords(accountScope: DownloadManager.scope, trackID: h.track.id)
-        #expect(afterExport.first?.lastPlayed == lastPlayedBeforeExport)
-
-        try await h.manager.discardExportBatch(batch.id)
-        #expect(!FileManager.default.fileExists(atPath: batch.files[0].path))
-    }
-
     @Test func restoringPublishesAndPersistsReconciledDownloads() async throws {
         let h = try DownloadHarness()
         defer { h.close() }

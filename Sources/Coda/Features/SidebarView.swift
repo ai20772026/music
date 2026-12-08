@@ -210,7 +210,7 @@ struct SidebarView: View {
         }
         .disabled(accountManager.isSwitching)
         .accessibilityLabel("管理启用的账号")
-        .accessibilityValue(Text("hhy，\(platformCount)"))
+        .accessibilityValue(Text("合欢乐，\(platformCount)"))
         .accessibilityIdentifier("sidebarPlatformMenu")
         .popover(isPresented: $showAccountSwitcher, arrowEdge: .bottom) { accountSwitcher }
         .task(id: "\(accountManager.currentID ?? "guest")|\(currentAccount?.credentials.hashValue ?? 0)") {
@@ -280,7 +280,7 @@ struct SidebarView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(verbatim: "hhy")
+                    Text(verbatim: "合欢乐")
                         .font(.system(size: identityTextSize, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -547,7 +547,8 @@ struct AccountDetailsView: View {
     var body: some View {
         Group {
             if rankingOnly ? account.profile != nil : aggregate.hasLibrary {
-                ProfileDetailPage {
+                ProfileDetailPage(artworkBackdropURL: rankingOnly ? account.profile?.avatarUrl : libraryEntries.first?.avatarURL,
+                                  usesArtworkBackdrop: true) {
                     if !rankingOnly {
                         libraryHeader
                             .padding(.horizontal, layout.contentInset)
@@ -567,7 +568,7 @@ struct AccountDetailsView: View {
                 .accessibilityIdentifier("accountProfileScroll")
             } else {
                 #if os(iOS)
-                ProfileDetailPage {
+                ProfileDetailPage(usesArtworkBackdrop: true) {
                     PlaylistDetailHero(artworkURL: nil, title: String(localized: "音乐库"),
                                            subtitle: String(localized: "登录\(account.provider.name)"), avatarURL: nil,
                                            metadataText: String(localized: "同步我喜欢的音乐、歌单与收藏"),

@@ -104,7 +104,6 @@ enum PlaybackSourceResolver {
 
     /// Asks the track's own platform.
     static func official(_ track: Track) async -> Official {
-        guard !track.isLocalOnly else { return Official(data: nil, error: nil) }
         if track.externalPlugin != nil {
             return Official(error: ExternalPluginRuntime.RuntimeError.unsupported("官方平台音源"))
         }
@@ -142,8 +141,7 @@ enum PlaybackSourceResolver {
     ///   it; pass a failed one to go straight to the other sources.
     static func resolve(_ track: Track, official known: Official? = nil,
                         excluding excluded: Set<AudioSourceID> = [],
-                        purpose: UnblockResolver.Purpose = .playback,
-                        fixedCustomSource: CustomSourcePin? = nil) async -> Resolution {
+                        purpose: UnblockResolver.Purpose = .playback) async -> Resolution {
         if let reference = track.externalPlugin {
             do {
                 let stream = try await ExternalPluginRegistry.store(for: reference.kind).resolveStream(
@@ -158,26 +156,6 @@ enum PlaybackSourceResolver {
                     url: nil,
                     failure: PlaybackFailure(platform: reference.sourceName,
                                              official: PlaybackFailure.describe(error)))
-            }
-        }
-        if let fixedCustomSource {
-            do {
-                let stream = try await CustomUnblockSource.resolve(track: track, pin: fixedCustomSource)
-                return Resolution(
-                    url: stream.url,
-                    unblock: stream,
-                    attemptedSources: [.custom],
-                    failure: PlaybackFailure(platform: platformName(track), official: nil)
-                )
-            } catch {
-                return Resolution(
-                    attemptedSources: [.custom],
-                    failure: PlaybackFailure(
-                        platform: platformName(track),
-                        official: nil,
-                        sources: [.init(source: .custom, reason: PlaybackFailure.describe(error))]
-                    )
-                )
             }
         }
         let official: Official
@@ -200,14 +178,12 @@ enum PlaybackSourceResolver {
     }
 
     static func platformName(_ track: Track) -> String {
-        if track.isLocalOnly { return String(localized: "自动匹配") }
         if let reference = track.externalPlugin { return reference.sourceName }
         if track.platformSong?.source == .bilibili { return "碧丽" }
         return (track.platformSong.flatMap { MusicProvider(rawValue: $0.source.rawValue) } ?? .netease).name
     }
 
     private static func reason(_ official: Official, url: URL?, track: Track) -> String? {
-        if track.isLocalOnly { return String(localized: "未匹配到可播放音源") }
         if let error = official.error { return PlaybackFailure.describe(error) }
         if official.data?.freeTrialInfo != nil { return String(localized: "仅提供试听片段") }
         guard url == nil else { return nil }

@@ -1,8 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Frame capture cadence follows BitChord's CanvasArtworkPlayer.
 import AVFoundation
-import CoreGraphics
-import CoreImage
 import QuartzCore
 import SwiftUI
 
@@ -23,21 +19,15 @@ struct AnimatedArtworkVideo: View {
     var preferredPeakBitRate: Double = 0
     var restartOnForeground = false
     var onBottomColorChange: ((Color) -> Void)?
-    var onFrameCapture: ((CGImage) -> Void)?
 
     private var shouldPlay: Bool {
         isPlaying && !reduceMotion && applicationIsActive
     }
 
-    private var shouldShowVideo: Bool {
-        playback.hasRenderedFrame || (onFrameCapture == nil && playback.isReady)
-    }
-
     var body: some View {
         Group {
-            if shouldShowVideo, let player = playback.player {
+            if playback.isReady, let player = playback.player {
                 AnimatedArtworkPlayerLayer(player: player, fitsFrame: fitsFrame)
-                    .transition(.opacity)
             } else {
                 Color.clear
             }
@@ -47,26 +37,18 @@ struct AnimatedArtworkVideo: View {
             let isActive = UIApplication.shared.applicationState == .active
             applicationIsActive = isActive
             playback.configure(url: url, fallbackURL: fallbackURL, shouldPlay: isPlaying && !reduceMotion && isActive,
-                               preferredPeakBitRate: preferredPeakBitRate,
-                               capturesArtworkFrames: onFrameCapture != nil)
+                               preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: url) { value in
             playback.configure(url: value, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
-                               preferredPeakBitRate: preferredPeakBitRate,
-                               capturesArtworkFrames: onFrameCapture != nil)
+                               preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: fallbackURL) { value in
             playback.updateFallbackURL(value)
         }
         .onChange(of: reloadID) { _ in
             playback.restart(url: url, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
-                             preferredPeakBitRate: preferredPeakBitRate,
-                             capturesArtworkFrames: onFrameCapture != nil)
-        }
-        .onChange(of: playback.sampledFrameRevision) { _ in
-            if let frame = playback.sampledFrame {
-                onFrameCapture?(frame)
-            }
+                             preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: playback.sampledBottomColor) { color in
             if let color { onBottomColorChange?(color) }
@@ -101,7 +83,7 @@ struct AnimatedArtworkVideo: View {
             resumeForActiveApplication()
         }
         .onDisappear { playback.stop() }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: shouldShowVideo)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: playback.isReady)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -112,8 +94,7 @@ struct AnimatedArtworkVideo: View {
         let shouldPlay = isPlaying && !reduceMotion
         if restartOnForeground && !wasActive {
             playback.restart(url: url, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
-                             preferredPeakBitRate: preferredPeakBitRate,
-                             capturesArtworkFrames: onFrameCapture != nil)
+                             preferredPeakBitRate: preferredPeakBitRate)
         } else {
             playback.resume(url: url, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
                             preferredPeakBitRate: preferredPeakBitRate)
@@ -130,10 +111,7 @@ struct AnimatedArtworkVideo: View {
 private final class AnimatedArtworkPlayback: ObservableObject {
     @Published private(set) var player: AVPlayer?
     @Published private(set) var isReady = false
-    @Published private(set) var hasRenderedFrame = false
     @Published private(set) var sampledBottomColor: Color?
-    @Published private(set) var sampledFrame: CGImage?
-    @Published private(set) var sampledFrameRevision = 0
 
     private var currentURL: URL?
     private var endObserver: NSObjectProtocol?
@@ -146,26 +124,8 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private var seekGeneration = 0
     private var sampledVideoFrameCount = 0
     private var shouldPlay = false
-    private var capturesArtworkFrames = false
-    private var lastFrameCaptureTime = 0.0
-    private static let frameContext = CIContext(options: [.cacheIntermediates: false])
 
-    private static func thumbnailFrame(in pixelBuffer: CVPixelBuffer) -> CGImage? {
-        let image = CIImage(cvPixelBuffer: pixelBuffer)
-        let longestEdge = max(image.extent.width, image.extent.height)
-        guard longestEdge > 0 else { return nil }
-        let scale = min(1, 128 / longestEdge)
-        let thumbnail = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        return frameContext.createCGImage(thumbnail, from: thumbnail.extent.integral)
-    }
-
-    func configure(
-        url: URL,
-        fallbackURL: URL?,
-        shouldPlay: Bool,
-        preferredPeakBitRate: Double,
-        capturesArtworkFrames: Bool
-    ) {
+    func configure(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
         if currentURL != url {
             stop()
             currentURL = url
@@ -196,8 +156,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                             url: fallbackURL,
                             fallbackURL: nil,
                             shouldPlay: self.shouldPlay,
-                            preferredPeakBitRate: preferredPeakBitRate,
-                            capturesArtworkFrames: self.capturesArtworkFrames
+                            preferredPeakBitRate: preferredPeakBitRate
                         )
                         return
                     }
@@ -220,7 +179,6 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         } else {
             self.fallbackURL = fallbackURL
         }
-        self.capturesArtworkFrames = capturesArtworkFrames
         setPlaying(shouldPlay)
     }
 
@@ -259,14 +217,12 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         let activeFallbackURL = activeURL == url ? fallbackURL : nil
         guard let player, let item = player.currentItem else {
             restart(url: activeURL, fallbackURL: activeFallbackURL, shouldPlay: true,
-                    preferredPeakBitRate: preferredPeakBitRate,
-                    capturesArtworkFrames: capturesArtworkFrames)
+                    preferredPeakBitRate: preferredPeakBitRate)
             return
         }
         guard item.status != .failed else {
             restart(url: activeURL, fallbackURL: activeFallbackURL, shouldPlay: true,
-                    preferredPeakBitRate: preferredPeakBitRate,
-                    capturesArtworkFrames: capturesArtworkFrames)
+                    preferredPeakBitRate: preferredPeakBitRate)
             return
         }
 
@@ -302,17 +258,10 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         return CMTimeCompare(currentTime, duration) >= 0
     }
 
-    func restart(
-        url: URL,
-        fallbackURL: URL?,
-        shouldPlay: Bool,
-        preferredPeakBitRate: Double,
-        capturesArtworkFrames: Bool
-    ) {
+    func restart(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
         stop()
         configure(url: url, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
-                  preferredPeakBitRate: preferredPeakBitRate,
-                  capturesArtworkFrames: capturesArtworkFrames)
+                  preferredPeakBitRate: preferredPeakBitRate)
     }
 
     private func verifyResumeAdvances(
@@ -337,8 +286,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                 url: url,
                 fallbackURL: fallbackURL,
                 shouldPlay: true,
-                preferredPeakBitRate: preferredPeakBitRate,
-                capturesArtworkFrames: capturesArtworkFrames
+                preferredPeakBitRate: preferredPeakBitRate
             )
         }
     }
@@ -353,16 +301,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                    let buffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil),
                    let color = Self.bottomColor(in: buffer) {
                     self.sampledVideoFrameCount += 1
-                    self.hasRenderedFrame = true
                     self.sampledBottomColor = color
-                    let now = CACurrentMediaTime()
-                    if self.capturesArtworkFrames,
-                       (self.sampledFrame == nil || now - self.lastFrameCaptureTime >= 3),
-                       let frame = Self.thumbnailFrame(in: buffer) {
-                        self.sampledFrame = frame
-                        self.sampledFrameRevision += 1
-                        self.lastFrameCaptureTime = now
-                    }
                 }
                 do { try await Task.sleep(nanoseconds: 600_000_000) }
                 catch { return }
@@ -428,7 +367,6 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         player?.replaceCurrentItem(with: nil)
         player = nil
         isReady = false
-        hasRenderedFrame = false
         itemObservation = nil
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
@@ -437,10 +375,6 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         currentURL = nil
         fallbackURL = nil
         shouldPlay = false
-        capturesArtworkFrames = false
-        lastFrameCaptureTime = 0
-        sampledFrame = nil
-        sampledFrameRevision += 1
     }
 }
 

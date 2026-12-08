@@ -629,7 +629,6 @@ final class BilibiliAccountPresentation: ObservableObject {
     @Published private(set) var isEnabled: Bool
     @Published private(set) var orderIndex: Int
     @Published private(set) var accountName: String?
-    @Published private(set) var avatarURL: String?
     @Published var errorMessage: String?
 
     private static let enabledKey = "bilibili.account.enabled"
@@ -669,14 +668,11 @@ final class BilibiliAccountPresentation: ObservableObject {
         guard BilibiliIOSAPI.shared.isLoggedIn else {
             isLoggedIn = false
             accountName = nil
-            avatarURL = nil
             return
         }
         isLoggedIn = true
         do {
-            let profile = try await BilibiliIOSAPI.shared.verifiedLogin()
-            accountName = profile?.nickname
-            avatarURL = profile?.avatarURL
+            accountName = try await BilibiliIOSAPI.shared.verifiedLogin()?.nickname
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -697,7 +693,6 @@ final class BilibiliAccountPresentation: ObservableObject {
             isEnabled = true
             defaults.set(true, forKey: Self.enabledKey)
             accountName = nickname
-            await refresh()
             notifyAccountStateChanged()
         } catch {
             errorMessage = error.localizedDescription
@@ -710,7 +705,6 @@ final class BilibiliAccountPresentation: ObservableObject {
             AccountStore.shared.resetBilibiliFavoriteStatus()
             isLoggedIn = false
             accountName = nil
-            avatarURL = nil
             await syncService.synchronizeNow(publishing: [.bilibiliLogin])
             notifyAccountStateChanged()
         } catch {
@@ -727,12 +721,10 @@ final class BilibiliAccountPresentation: ObservableObject {
 struct BilibiliAccountCard: View {
     let isLoggedIn: Bool
     let accountName: String?
-    var avatarURL: String?
     var isEnabled = true
 
     var body: some View {
         HStack(spacing: 10) {
-            avatar
             VStack(alignment: .leading, spacing: 4) {
                 Text("碧丽")
                     .font(.system(size: 14, weight: .bold))
@@ -778,31 +770,6 @@ struct BilibiliAccountCard: View {
         }
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
-
-    private var avatar: some View {
-        Group {
-            if isLoggedIn {
-                CachedAsyncImage(url: avatarURL.flatMap(URL.init(string:))) {
-                    ZStack {
-                        Circle().fill(.white.opacity(0.25))
-                        Text(String((accountName ?? "碧").prefix(1)))
-                            .font(.system(size: 16, weight: .semibold))
-                    }
-                }
-            } else {
-                ZStack {
-                    Circle().fill(.white.opacity(0.15))
-                    Circle().strokeBorder(.white.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                    Image(systemName: "person.fill")
-                        .font(.system(size: 17))
-                        .opacity(0.85)
-                }
-            }
-        }
-        .frame(width: 40, height: 40)
-        .clipShape(Circle())
-        .overlay(Circle().strokeBorder(.white.opacity(isLoggedIn ? 0.9 : 0.6), lineWidth: 1.5))
-    }
 }
 
 struct BilibiliAccountManagementRows: View {
@@ -821,7 +788,6 @@ struct BilibiliAccountManagementRows: View {
             BilibiliAccountCard(
                 isLoggedIn: presentation.isLoggedIn,
                 accountName: presentation.accountName,
-                avatarURL: presentation.avatarURL,
                 isEnabled: presentation.isEnabled
             )
         }

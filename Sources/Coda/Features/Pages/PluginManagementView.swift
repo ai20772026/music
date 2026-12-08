@@ -8,18 +8,6 @@ private struct ExternalPluginSignInPrompt: Identifiable {
     let text: String
 }
 
-private enum PluginSignInPresentation: Identifiable {
-    case prompt(ExternalPluginSignInPrompt)
-    case web(EmbeddedWebSignInRequest)
-
-    var id: String {
-        switch self {
-        case .prompt(let prompt): "prompt:\(prompt.id.uuidString)"
-        case .web(let request): "web:\(request.id)"
-        }
-    }
-}
-
 private struct ExternalPluginSignInPromptSheet: View {
     let prompt: ExternalPluginSignInPrompt
     @Environment(\.dismiss) private var dismiss
@@ -114,7 +102,7 @@ struct PluginManagementView: View {
             } header: {
                 Text(kind.title)
             } footer: {
-                Text("已启用的插件会参与歌曲搜索与播放。MyGo 支持独立登录、扫码提示、内嵌网页登录和收藏；当前不支持多文件 import 和 MusicFree 第三方 require。请只安装你信任的来源。")
+                Text("已启用的插件会参与歌曲搜索与播放。MyGo 支持独立登录、扫码提示和收藏；当前不支持内嵌网页登录、多文件 import 和 MusicFree 第三方 require。请只安装你信任的来源。")
             }
 
             if kind == .myGo {
@@ -424,7 +412,7 @@ struct PluginManagementView: View {
         @State private var isLoadingLiked = false
         @State private var mediaURL = ""
         @State private var isImportingMedia = false
-        @State private var signInPresentation: PluginSignInPresentation?
+        @State private var signInPrompt: ExternalPluginSignInPrompt?
         @State private var accountError: String?
 
         @ObservedObject private var store: ExternalPluginStore
@@ -592,42 +580,12 @@ struct PluginManagementView: View {
                       let raw = notification.userInfo?["prompt"] as? String,
                       let data = raw.data(using: .utf8),
                       let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-                signInPresentation = .prompt(ExternalPluginSignInPrompt(
+                signInPrompt = ExternalPluginSignInPrompt(
                     qr: value["qr"] as? String,
-                    text: value["text"] as? String ?? ""))
+                    text: value["text"] as? String ?? "")
             }
-            .onReceive(NotificationCenter.default.publisher(for: .externalPluginWebSignInRequested)) { notification in
-                guard let request = notification.object as? EmbeddedWebSignInRequest,
-                      request.pluginID == plugin.id else { return }
-                signInPresentation = .web(request)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .externalPluginWebSignInCancelled)) { notification in
-                guard let request = notification.object as? EmbeddedWebSignInRequest,
-                      request.pluginID == plugin.id,
-                      case .web(let active) = signInPresentation,
-                      active.id == request.id else { return }
-                signInPresentation = nil
-            }
-            .sheet(item: $signInPresentation) { presentation in
-                switch presentation {
-                case .prompt(let prompt):
-                    ExternalPluginSignInPromptSheet(prompt: prompt)
-                case .web(let request):
-                    EmbeddedWebSignInSheet(
-                        request: request,
-                        onComplete: { cookie in
-                            store.completeWebSignIn(request, cookie: cookie)
-                            signInPresentation = nil
-                        },
-                        onCancel: { message in
-                            store.completeWebSignIn(
-                                request,
-                                error: message ?? "网页登录已取消"
-                            )
-                            signInPresentation = nil
-                        }
-                    )
-                }
+            .sheet(item: $signInPrompt) { prompt in
+                ExternalPluginSignInPromptSheet(prompt: prompt)
             }
         }
 
@@ -637,7 +595,7 @@ struct PluginManagementView: View {
             accountError = nil
             defer {
                 isSigningIn = false
-                signInPresentation = nil
+                signInPrompt = nil
             }
             do {
                 if accountLabel == "未登录" {

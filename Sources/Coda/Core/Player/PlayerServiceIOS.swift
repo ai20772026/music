@@ -1245,13 +1245,12 @@ final class PlayerService: ObservableObject {
                               followsPlatformOrder: Bool = true, appliesSourcePolicy: Bool = true) {
         let requestedTrack = track
         let sourcePolicies = TrackSourcePolicyStore.shared
-        let fixedCustomSource = sourcePolicies.fixedSource(for: requestedTrack)
         let supportsProviderPolicy = requestedTrack.externalPlugin == nil
             && requestedTrack.platformSong?.source != .bilibili
         let fixedTrack = appliesSourcePolicy && supportsProviderPolicy
             ? sourcePolicies.preferredTrack(for: requestedTrack) : nil
         let track = fixedTrack ?? requestedTrack
-        let followsPlatformOrder = followsPlatformOrder && fixedTrack == nil && fixedCustomSource == nil
+        let followsPlatformOrder = followsPlatformOrder && fixedTrack == nil
         let effectiveLocalLease = fixedTrack?.identityKey == requestedTrack.identityKey ? localLease : nil
         if let fixedTrack {
             func fixedVersion(_ candidate: Track) -> Track {
@@ -1330,8 +1329,7 @@ final class PlayerService: ObservableObject {
                 return
             }
             guard generation == resolveGeneration else { return }
-            await resolveAndLoad(track, generation: generation, localLease: effectiveLocalLease,
-                                 fixedCustomSource: fixedCustomSource, resumeAt: resumeAt)
+            await resolveAndLoad(track, generation: generation, localLease: effectiveLocalLease, resumeAt: resumeAt)
         }
         trackResolution = (generation, resolution)
         Task {
@@ -1344,28 +1342,23 @@ final class PlayerService: ObservableObject {
     ///   of the same file.
     private func resolveAndLoad(_ track: Track, generation: Int,
                                 localLease: OfflinePlaybackLease? = nil,
-                                fixedCustomSource: CustomSourcePin? = nil,
                                 skipsLocalCopies: Bool = false,
                                 resumeAt: TimeInterval = 0) async {
         let settings = SettingsManager.shared
-        let fixedCustomSource = fixedCustomSource ?? TrackSourcePolicyStore.shared.fixedSource(for: track)
         // Resolve the real highest tier before choosing a local cache key. A
         // lower-tier prefetch must never silently override "always highest".
         // Qishui decrypts a whole file per request, so it is asked only once nothing local plays.
         var official: PlaybackSourceResolver.Official?
-        if fixedCustomSource == nil, settings.alwaysHighestAudioQuality, networkState.connected,
-           track.platformSong?.source != .qishui {
+        if settings.alwaysHighestAudioQuality, networkState.connected, track.platformSong?.source != .qishui {
             official = await PlaybackSourceResolver.official(track)
             guard generation == resolveGeneration else { return }
         }
         let quality = official?.data?.resolvedAudioQuality?.rawValue ?? official?.data?.level ?? settings.preferredPlaybackQuality.rawValue
         let isExternalStream = track.externalPlugin != nil || track.platformSong?.source == .bilibili
-        let cacheEnabled = SettingsManager.shared.enableAudioCache && !skipsLocalCopies
-            && !isExternalStream && fixedCustomSource == nil
+        let cacheEnabled = SettingsManager.shared.enableAudioCache && !skipsLocalCopies && !isExternalStream
 
         // A downloaded copy beats the network, and is all there is without one.
-        if fixedCustomSource == nil, !skipsLocalCopies,
-           let lease = await acquireOfflineLease(for: track, generation: generation, reusing: localLease, preferredQuality: quality) {
+        if !skipsLocalCopies, let lease = await acquireOfflineLease(for: track, generation: generation, reusing: localLease, preferredQuality: quality) {
             await playOfflineFile(lease, for: track, generation: generation, resumeAt: resumeAt)
             return
         }
@@ -1413,19 +1406,12 @@ final class PlayerService: ObservableObject {
         }
 
         let answer: PlaybackSourceResolver.Official
-        if let official {
-            answer = official
-        } else if fixedCustomSource != nil {
-            answer = PlaybackSourceResolver.Official(data: nil, error: nil)
-        } else {
-            answer = await PlaybackSourceResolver.official(track)
-        }
+        if let official { answer = official } else { answer = await PlaybackSourceResolver.official(track) }
         guard generation == resolveGeneration else { return }
         if answer.isConnectivityFailure {
             // A download covers a request that died on the network. Anything
             // else goes on to the other sources, then the cache.
-            if fixedCustomSource == nil,
-               let lease = await acquireOfflineLease(for: track, generation: generation, anyQuality: true) {
+            if let lease = await acquireOfflineLease(for: track, generation: generation, anyQuality: true) {
                 await playOfflineFile(lease, for: track, generation: generation, resumeAt: resumeAt)
                 return
             }
@@ -1440,10 +1426,7 @@ final class PlayerService: ObservableObject {
 
         // The same chain for every platform: its own stream, then imported
         // sources and the other platforms, then the cache or a preview.
-        guard let resolution = await openResolvedSource(
-            track, official: answer, generation: generation, resumeAt: resumeAt,
-            fixedCustomSource: fixedCustomSource
-        ) else { return }
+        guard let resolution = await openResolvedSource(track, official: answer, generation: generation, resumeAt: resumeAt) else { return }
         guard let url = resolution.url else {
             if cacheEnabled, await loadFallbackCache(
                 for: track,
@@ -1477,14 +1460,11 @@ final class PlayerService: ObservableObject {
         official: PlaybackSourceResolver.Official,
         generation: Int,
         requiresActivePlayback: Bool = false,
-        resumeAt: TimeInterval = 0,
-        fixedCustomSource: CustomSourcePin? = nil
+        resumeAt: TimeInterval = 0
     ) async -> PlaybackSourceResolver.Resolution? {
         while true {
             guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
-            let resolution = await PlaybackSourceResolver.resolve(
-                track, official: official, excluding: attemptedUnblockSources,
-                fixedCustomSource: fixedCustomSource)
+            let resolution = await PlaybackSourceResolver.resolve(track, official: official, excluding: attemptedUnblockSources)
             guard generation == resolveGeneration, !requiresActivePlayback || isPlaying else { return nil }
             attemptedUnblockSources.formUnion(resolution.attemptedSources)
             noteFailure(resolution.failure)
@@ -1503,16 +1483,8 @@ final class PlayerService: ObservableObject {
                                                generation: generation, resumeAt: resumeAt)
             if openingUnblockGeneration == generation { openingUnblockGeneration = nil }
             guard case .failed = result else { return nil }
-            let reason = engine.error.map(PlaybackFailure.describe) ?? String(localized: "音频无法播放")
-            noteFailure(source: unblocked.id, reason: reason)
-            if fixedCustomSource != nil {
-                return PlaybackSourceResolver.Resolution(
-                    attemptedSources: resolution.attemptedSources,
-                    failure: PlaybackFailure(platform: PlaybackSourceResolver.platformName(track),
-                                             official: nil,
-                                             sources: [.init(source: .custom, reason: reason)])
-                )
-            }
+            noteFailure(source: unblocked.id, reason: engine.error.map(PlaybackFailure.describe)
+                        ?? String(localized: "音频无法播放"))
             currentUnblockSourceID = nil
             unblockSource = nil
             externalQualityTitle = nil

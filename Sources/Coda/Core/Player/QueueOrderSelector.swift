@@ -631,8 +631,7 @@ final class QueueOrderSelector {
                                  source: "netease", fileExtension: ext)
         guard let local = try? await EngineAudioCache.shared.download(from: remote, key: key)
         else { return .refused("download failed") }
-        let priority = SettingsManager.shared.automixAnalysisPriority.taskPriority
-        guard let analyzed = await Task.detached(priority: priority, operation: {
+        guard let analyzed = await Task.detached(priority: .utility, operation: {
             try? TrackAnalyzer.analyze(fileAt: local)
         }).value else { return .refused("analysis failed") }
         await AnalysisStore.shared.storeAnalysis(analyzed, for: key)

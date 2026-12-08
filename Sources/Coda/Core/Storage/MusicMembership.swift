@@ -19,8 +19,8 @@ enum MusicMembership: String, Codable {
     var displayName: String {
         switch self {
         case .qishuiVIP: return "蒸汽会员"
-        case .bodianVIP: return "渴望会员"
-        case .bodianBigVIP: return "渴望大会员"
+        case .bodianVIP: return "颠簸会员"
+        case .bodianBigVIP: return "颠簸大会员"
         default: return rawValue
         }
     }

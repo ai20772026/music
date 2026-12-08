@@ -33,7 +33,7 @@ struct ArtistDetailView: View {
     }
 
     var body: some View {
-        ProfileDetailPage {
+        ProfileDetailPage(artworkBackdropURL: artist?.picUrl, usesArtworkBackdrop: true) {
             if let artist {
                 profileHeader(artist)
                 if !hotSongs.isEmpty {
@@ -89,19 +89,6 @@ struct ArtistDetailView: View {
                         .buttonStyle(.interactiveCard)
                     }
                 }
-            }
-            if let description = artist?.briefDesc,
-               !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-                    Text("关于 \(artist?.name ?? "歌手")")
-                        .font(.title3.weight(.semibold))
-                    Text(description)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, layout.contentInset)
-                .frame(maxWidth: 760, alignment: .leading)
             }
             PlayerClearanceSpacer()
         }
@@ -195,11 +182,17 @@ struct ArtistDetailView: View {
 
     @ViewBuilder
     private func profileHeader(_ artist: ArtistSummary) -> some View {
-        ArtistDetailHero(
+        detailHeader(artist)
+    }
+
+    private func detailHeader(_ artist: ArtistSummary) -> some View {
+        PlaylistDetailHero(
             artworkURL: artist.picUrl,
             title: artist.name,
             subtitle: artist.alias.isEmpty ? String(localized: "歌手") : artist.alias.joined(separator: " / "),
-            metadataText: provider == .netease ? "\(artist.musicSize) 首歌曲 · \(artist.albumSize) 张专辑" : "\(hotSongs.count) 首热门歌曲"
+            avatarURL: nil,
+            metadataText: provider == .netease ? "\(artist.musicSize) 首歌曲 · \(artist.albumSize) 张专辑" : "\(hotSongs.count) 首热门歌曲",
+            circularArtwork: true, showsAvatar: false
         ) {
             detailActions(artist)
         }
@@ -268,56 +261,6 @@ struct ArtistDetailView: View {
 
     private var loadingHeader: some View {
         MusicLibraryHeaderSkeleton(circularCover: true)
-    }
-}
-
-private struct ArtistDetailHero<Actions: View>: View {
-    var phoneLayout = PhonePageLayout()
-    let artworkURL: String?
-    let title: String
-    let subtitle: String
-    let metadataText: String
-    @ViewBuilder var actions: () -> Actions
-
-    private var height: CGFloat { phoneLayout.isEnabled ? 360 : 460 }
-
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            CachedAsyncImage(url: artworkURL?.resizedImageURL(1536), animated: false)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            LinearGradient(stops: [
-                .init(color: .clear, location: 0),
-                .init(color: .clear, location: 0.44),
-                .init(color: .black.opacity(0.28), location: 0.72),
-                .init(color: .black.opacity(0.82), location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-                .allowsHitTesting(false)
-            VStack(spacing: Theme.Spacing.small) {
-                Text(title)
-                    .font(.system(size: phoneLayout.isEnabled ? 36 : 52, weight: .bold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.78)
-                    .accessibilityAddTraits(.isHeader)
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.78))
-                    .lineLimit(1)
-                Text(metadataText)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .lineLimit(1)
-                actions()
-                    .environment(\.colorScheme, .dark)
-                    .padding(.top, Theme.Spacing.small)
-            }
-            .padding(.horizontal, Theme.Layout.contentInset)
-            .padding(.bottom, Theme.Spacing.section)
-            .frame(maxWidth: .infinity)
-        }
-        .frame(height: height)
-        .clipped()
     }
 }
 

@@ -43,7 +43,7 @@ jobs:
       - name: Archive unsigned iOS app
         run: |
           # Keep target-specific deployment versions: app 16.0, Live Activity extension 16.1.
-          xcodebuild archive -workspace ios/CodaIOS.xcworkspace -scheme hhy \
+          xcodebuild archive -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/ios-derived-data" \
             -archivePath "$RUNNER_TEMP/hhy.xcarchive" \
@@ -55,7 +55,7 @@ jobs:
         run: |
           ARCHIVE="$RUNNER_TEMP/hhy.xcarchive"
           APP="$ARCHIVE/Products/Applications/hhy.app"
-          PACKAGE="$GITHUB_WORKSPACE/合欢乐.$VERSION-$BUILD_NUMBER.ipa"
+          PACKAGE="$GITHUB_WORKSPACE/合欢乐-$VERSION-$BUILD_NUMBER.ipa"
           test -d "$ARCHIVE"
           test -d "$APP"
           test -f "$APP/Info.plist"
@@ -72,7 +72,7 @@ jobs:
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: 合欢乐.${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.build_number }}.ipa
-          path: 合欢乐.${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.build_number }}.ipa
+          name: 合欢乐-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.build_number }}.ipa
+          path: 合欢乐-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.build_number }}.ipa
           if-no-files-found: error
           retention-days: 14

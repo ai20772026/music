@@ -16,10 +16,6 @@ struct DownloadedMusicView: View {
     @State private var confirmRemoval = false
     @State private var pendingRemoval: Set<Int> = []
     @State private var isRemoving = false
-    #if os(iOS)
-    @State private var isPreparingExport = false
-    @StateObject private var exportController = DownloadedAudioExportController()
-    #endif
 
     init(collectionID: String? = nil) {
         self.collectionID = collectionID
@@ -77,7 +73,7 @@ struct DownloadedMusicView: View {
         // NavigationStack keeps its previous page behind this destination.
         // Give the music page a surface so transparent scroll content cannot
         // show the previous list through a saved-collection page.
-        .pageCanvasBackground()
+        .musicLibraryArtworkBackground(tracks.first?.album.picUrl)
         .musicLibraryNavigationTitle(collection?.name ?? String(localized: "已下载"), enabled: trackLayout.usesPanel)
         #if os(iOS)
         .navigationBarTitleDisplayMode(trackLayout.usesPanel || collectionID != nil ? .inline : .large)
@@ -124,11 +120,6 @@ struct DownloadedMusicView: View {
             }
             .keyboardShortcut("a", modifiers: .command)
             .accessibilityIdentifier("select-all-downloads")
-            #if os(iOS)
-            Button("导出") { exportSelection(tracks: tracks) }
-                .disabled(selectedIDs.isEmpty || isRemoving || isPreparingExport || exportController.isExporting)
-                .accessibilityIdentifier("export-selected-downloads")
-            #endif
             Button("移除下载", role: .destructive) {
                 pendingRemoval = selectedIDs.intersection(ids)
                 confirmRemoval = true
@@ -142,44 +133,6 @@ struct DownloadedMusicView: View {
         .padding(.horizontal, Theme.Layout.contentInset)
         .pageHeaderTopPadding(Theme.Spacing.control)
     }
-
-    #if os(iOS)
-    private func exportSelection(tracks: [Track]) {
-        let selected = tracks.filter { selectedIDs.contains($0.id) }
-        guard !selected.isEmpty, !isPreparingExport, !exportController.isExporting else { return }
-        isPreparingExport = true
-        Task {
-            do {
-                let batch = try await downloads.prepareExportBatch(tracks: selected)
-                do {
-                    try exportController.present(batch) { count in
-                        if let count {
-                            ToastCenter.shared.show(String(format: String(localized: "已导出 %lld 首歌曲"), Int64(count)))
-                        }
-                        Task {
-                            do { try await downloads.discardExportBatch(batch.id) }
-                            catch {
-                                ToastCenter.shared.show(String(format: String(localized: "无法清理导出临时文件：%@"),
-                                                              error.localizedDescription))
-                            }
-                        }
-                    }
-                } catch {
-                    do { try await downloads.discardExportBatch(batch.id) }
-                    catch {
-                        ToastCenter.shared.show(String(format: String(localized: "无法清理导出临时文件：%@"),
-                                                      error.localizedDescription))
-                    }
-                    throw error
-                }
-            } catch {
-                ToastCenter.shared.show(String(format: String(localized: "无法导出所选下载：%@"),
-                                              error.localizedDescription))
-            }
-            isPreparingExport = false
-        }
-    }
-    #endif
 
     private func removeSelection() {
         let ids = pendingRemoval

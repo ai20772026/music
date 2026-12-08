@@ -217,7 +217,7 @@ struct PlaylistDetailView: View {
             .id("playlistTop")
         }
         .loadingCrossfade(model.isLoading)
-        .pageCanvasBackground()
+        .modifier(DetailArtworkBackground(artworkURL: displayedDetail?.coverURL))
         .musicLibraryNavigationTitle(displayedDetail?.name ?? String(localized: "歌单"), enabled: true)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -442,8 +442,8 @@ struct PlaylistDetailView: View {
                 if hasSecurityScope { url.stopAccessingSecurityScopedResource() }
             }
             let references = try LXMCPlaylistArchive.decode(fileAt: url)
-            ToastCenter.shared.show("正在匹配音源并导入 \(references.count) 首歌曲")
-            let summary = try await LXMCPlaylistImporter.addToLocalFavorites(
+            ToastCenter.shared.show("正在导入 \(references.count) 首歌曲到本地收藏")
+            let summary = try LXMCPlaylistImporter.addToLocalFavorites(
                 references,
                 store: LocalFavoritesStore.shared
             ) { completed, total in
@@ -452,11 +452,8 @@ struct PlaylistDetailView: View {
                 }
             }
             ToastCenter.shared.show(
-                "导入完成：\(summary.imported - summary.localOnly) 首已匹配音源，\(summary.localOnly) 首未匹配但已保留信息，\(summary.skippedIncomplete) 首信息不完整已跳过"
+                "导入完成：\(summary.imported) 首已加入本地收藏，\(summary.localOnly) 首未匹配音源但已保留信息，\(summary.skippedIncomplete) 首信息不完整已跳过"
             )
-            if !summary.failedProviders.isEmpty {
-                ToastCenter.shared.show("部分音源搜索失败：\(summary.failedProviders.map(\.name).joined(separator: "、"))")
-            }
         } catch {
             ToastCenter.shared.show("导入失败：\(error.localizedDescription)")
         }

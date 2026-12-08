@@ -164,17 +164,6 @@ actor OfflineStore {
 
     func acquire(accountScope: String, trackID: Int, preferredQuality: String,
                  allowLowerQuality: Bool = true) throws -> OfflinePlaybackLease? {
-        try acquire(accountScope: accountScope, trackID: trackID, preferredQuality: preferredQuality,
-                    allowLowerQuality: allowLowerQuality, updatesLastPlayed: true)
-    }
-
-    func acquireForExport(accountScope: String, trackID: Int, preferredQuality: String) throws -> OfflinePlaybackLease? {
-        try acquire(accountScope: accountScope, trackID: trackID, preferredQuality: preferredQuality,
-                    allowLowerQuality: true, updatesLastPlayed: false)
-    }
-
-    private func acquire(accountScope: String, trackID: Int, preferredQuality: String,
-                         allowLowerQuality: Bool, updatesLastPlayed: Bool) throws -> OfflinePlaybackLease? {
         let db = try preparedDatabase()
         let records = try playbackRecords(accountScope: accountScope, trackID: trackID, preferredQuality: preferredQuality)
         let qualities = AudioQuality.allCases.map(\.rawValue)
@@ -184,10 +173,8 @@ actor OfflineStore {
                       let stored = qualities.firstIndex(of: candidate.descriptor.identity.quality), stored >= requested else { continue }
             }
             guard var record = try availableRecord(candidate, database: db) else { continue }
-            if updatesLastPlayed {
-                record.lastPlayed = Date()
-                try db.save(record)
-            }
+            record.lastPlayed = Date()
+            try db.save(record)
             let token = UUID()
             leases[token] = record.id
             return OfflinePlaybackLease(token: token, descriptor: record.descriptor, url: audioURL(record))

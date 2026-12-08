@@ -64,11 +64,7 @@ let package = Package(
             ],
             path: "Sources/Coda",
             exclude: ["Resources"],
-            resources: [
-                .copy("Features/Home/QishuiModeIcons"),
-                .copy("Core/API/QishuiVerificationAssets"),
-                .copy("Features/Player/FLChan_HD"),
-            ],
+            resources: [.copy("Features/Home/QishuiModeIcons"), .copy("Core/API/QishuiVerificationAssets")],
             swiftSettings: [
                 .swiftLanguageMode(.v5),
             ]

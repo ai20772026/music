@@ -404,43 +404,22 @@ private final class CoverZoomMotion: NSObject, UIGestureRecognizerDelegate {
     func open(completion: @escaping () -> Void) {
         guard let surface else { completion(); return }
         surface.layoutIfNeeded()
-        guard !reduceMotion else {
-            settleOpen()
+        defer {
             pan?.isEnabled = true
             completion()
+        }
+        if reduceMotion {
+            settleOpen()
             return
         }
-
-        let source = collapsedGeometry(of: surface)
-        guard source.fades else {
-            surface.transform = .identity
-            surface.mask = nil
-            surface.alpha = 0
-            let animator = UIViewPropertyAnimator(duration: 0.22, curve: .easeOut) {
-                surface.alpha = 1
-            }
-            run(animator) { _ in
-                self.settleOpen()
-                self.pan?.isEnabled = true
-                completion()
-            }
-            return
-        }
-
-        apply(source, to: surface)
-        surface.alpha = 0.12
-        let animator = UIViewPropertyAnimator(
-            duration: 0,
-            timingParameters: Self.spring(response: 0.42, dampingFraction: 1)
-        )
-        animator.addAnimations {
-            self.apply(.expanded(surface.bounds), to: surface)
+        surface.transform = .identity
+        surface.mask = nil
+        surface.alpha = 0
+        let animator = UIViewPropertyAnimator(duration: 0.22, curve: .easeOut) {
             surface.alpha = 1
         }
-        run(animator) { _ in
-            self.settleOpen()
-            self.pan?.isEnabled = true
-            completion()
+        run(animator) { position in
+            if position == .end { self.settleOpen() }
         }
     }
 
@@ -697,7 +676,9 @@ enum CoverRotation {
 /// its content already has the final layout, and the transparent cover would
 /// show the page underneath at the corners. This embedded controller receives
 /// the system's rotation callbacks and, for the length of the rotation only,
-/// puts a dark square behind the transparent cover.
+/// puts a snapshot of the player's own background behind the cover, scaled to
+/// fill a square on the screen's long side. UIKit keeps it centered, so it
+/// covers both orientations without being resized or rendered a second time.
 private struct CoverRotationBackdrop: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ controller: Controller, context: Context) {}
@@ -725,8 +706,8 @@ private struct CoverRotationBackdrop: UIViewControllerRepresentable {
             super.viewWillTransition(to: size, with: coordinator)
             coordinator.animate(alongsideTransition: { [weak self] _ in
                 // The cover already has its final layout, but UIKit also gives
-                // the cover and child layers frame animations from the old
-                // size. Drop them:
+                // the cover and the native views inside it (such as the Metal
+                // background) frame animations from the old size. Drop them:
                 // the content keeps its final size and only the cover's center
                 // follows the turning window, so everything stays centered.
                 guard let surface = self?.coverSurface else { return }
@@ -745,7 +726,10 @@ private struct CoverRotationBackdrop: UIViewControllerRepresentable {
         }
 
         private func showBackdrop() {
-            guard let surface = coverSurface, let container = surface.superview else { return }
+            guard let surface = coverSurface, let container = surface.superview,
+                  let background = Self.firstView(of: FluidBackgroundNativeView.self, in: surface),
+                  background.bounds.width > 0, background.bounds.height > 0,
+                  let snapshot = background.snapshotView(afterScreenUpdates: false) else { return }
             backdrop?.removeFromSuperview()
             let screen = container.window?.screen.bounds.size ?? UIScreen.main.bounds.size
             let side = max(screen.width, screen.height)
@@ -756,6 +740,11 @@ private struct CoverRotationBackdrop: UIViewControllerRepresentable {
             square.backgroundColor = .black
             square.isUserInteractionEnabled = false
             square.accessibilityElementsHidden = true
+            // Aspect-fill the square with the current background.
+            let scale = side / min(background.bounds.width, background.bounds.height)
+            snapshot.center = CGPoint(x: side / 2, y: side / 2)
+            snapshot.transform = CGAffineTransform(scaleX: scale, y: scale)
+            square.addSubview(snapshot)
             container.insertSubview(square, belowSubview: surface)
             backdrop = square
         }
@@ -782,6 +771,13 @@ private struct CoverRotationBackdrop: UIViewControllerRepresentable {
             settleDescendants(of: surface.layer)
         }
 
+        private static func firstView<T: UIView>(of type: T.Type, in root: UIView) -> T? {
+            if let match = root as? T { return match }
+            for child in root.subviews {
+                if let match = firstView(of: type, in: child) { return match }
+            }
+            return nil
+        }
     }
 }
 
@@ -849,17 +845,6 @@ public struct IOSMainWindow: View {
 
     public var body: some View {
         presentationRoot
-            .background {
-                if UIDevice.current.userInterfaceIdiom != .pad {
-                    GeometryReader { geometry in
-                        appPageBackground(
-                            baseColor: Theme.LikedMusic.background(resolvedColorScheme),
-                            size: geometry.size
-                        )
-                    }
-                    .ignoresSafeArea(.container)
-                }
-            }
             .environment(\.nowPlayingTransitionNamespace, nowPlayingTransition)
             .modifier(OfflinePlaybackAlert(player: player, onDownloads: { openDestination(.downloaded) }, enabled: !player.showNowPlaying))
             .modifier(MeteredDownloadAlert(enabled: !player.showNowPlaying))
@@ -881,7 +866,7 @@ public struct IOSMainWindow: View {
             ))
             .preferredColorScheme(settings.appearance.colorScheme)
             .onOpenURL { url in
-                guard ["hhy", "coda"].contains(url.scheme?.lowercased() ?? ""),
+                guard url.scheme?.lowercased() == "coda",
                       url.host?.lowercased() == "now-playing" else { return }
                 player.showNowPlaying = true
             }
@@ -893,6 +878,10 @@ public struct IOSMainWindow: View {
             .environment(\.openDestination, openDestination)
             .modifier(PlaybackLifecycle())
             .modifier(ScreenAwake(enabled: settings.keepNowPlayingAwake && player.showNowPlaying))
+            .task {
+                // Prepare independently of authentication/download setup and page transitions.
+                _ = await ArtworkFlowRenderer.prepared()
+            }
             .task {
                 await DownloadManager.shared.start()
                 await account.bootstrap()
@@ -1068,20 +1057,18 @@ public struct IOSMainWindow: View {
     private func appPageBackground(baseColor: Color, size: CGSize) -> some View {
         ZStack {
             baseColor
-            FlowingPaletteArtwork(
-                palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
-                paletteKey: "profile-\(pageBackgroundColorHex)",
-                variant: 0,
-                size: size,
-                showsGradient: false,
-                showsBaseColor: pageBackgroundEnabled
-            )
-            .opacity(pageBackgroundEnabled ? 1 : 0.55)
+            if pageBackgroundEnabled {
+                FlowingPaletteArtwork(
+                    palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
+                    paletteKey: "profile-\(pageBackgroundColorHex)",
+                    variant: 0,
+                    size: size,
+                    showsBaseGradient: false
+                )
+            }
         }
         .frame(width: size.width, height: size.height)
         .ignoresSafeArea(.container)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     private func nowPlayingPresentation(
@@ -1097,7 +1084,6 @@ public struct IOSMainWindow: View {
                 .environmentObject(account)
                 .environmentObject(settings)
         }
-        .modifier(NowPlayingZoomDestination(namespace: nowPlayingTransition))
         .modifier(NowPlayingLoginPresenter())
         // The cover sits above the root overlay, so it shows toasts itself.
         .modifier(ToastOverlay())
@@ -1161,7 +1147,6 @@ public struct IOSMainWindow: View {
         .onChange(of: selectedTab) { tab in
             if nativeTab != tab { nativeTab = tab }
         }
-        .background(Color.clear)
     }
     #endif
 
@@ -1376,10 +1361,18 @@ public struct IOSMainWindow: View {
     ) -> some View {
         NavigationStack(path: binding(for: tab)) {
             content()
+                .backgroundPreferenceValue(AppPageBackgroundKey.self) { color in
+                    GeometryReader { geometry in
+                        if pageBackgroundEnabled && tab == selectedTab {
+                            appPageBackground(
+                                baseColor: color ?? Theme.LikedMusic.background(resolvedColorScheme),
+                                size: geometry.size
+                            )
+                        }
+                    }
+                }
                 .appDestinations()
         }
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .background(Color.clear)
         // The title bar goes too; `landscapeBackButton` stands in for its back button.
         .environment(\.phoneLandscapeChrome, isPhoneLandscape)
     }
@@ -1627,19 +1620,6 @@ private struct ScreenAwake: ViewModifier {
 
 private enum NowPlayingTransitionID {
     static let surface = "now-playing-surface"
-}
-
-private struct NowPlayingZoomDestination: ViewModifier {
-    let namespace: Namespace.ID
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.navigationTransition(.zoom(sourceID: NowPlayingTransitionID.surface, in: namespace))
-        } else {
-            content
-        }
-    }
 }
 
 /// Login requested from the player must be presented by the player itself:

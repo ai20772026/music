@@ -374,7 +374,6 @@ final class PlayerService: ObservableObject {
     private var networkState = DownloadNetworkState.unknown
     private var networkObservation: AnyCancellable?
     private var queueOrderSettingsObservation: AnyCancellable?
-    private var transitionSettingsObservation: AnyCancellable?
     /// Set by an automatic advance and consumed by `startPlaying`: a song that
     /// turns out to be missing offline is skipped rather than reported.
     private var pendingAutoAdvance = false
@@ -511,17 +510,6 @@ final class PlayerService: ObservableObject {
             // @Published emits before assignment; reconcile after both values are stored.
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.reconcileQueueOrderAvailability() }
-        transitionSettingsObservation = settings.$automixEnabled
-            .combineLatest(settings.$automixTransitionsEnabled,
-                           settings.$automixCrossfadeSeconds)
-            .map { automixEnabled, transitionsEnabled, crossfadeSeconds in
-                (automixEnabled && transitionsEnabled, crossfadeSeconds)
-            }
-            .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 }
-            .dropFirst()
-            // @Published emits before assignment; recompute after settings settle.
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.replanArmedTransition() }
     }
 
     /// Set while the user drags the seek bar so the time observer doesn't fight the thumb.
@@ -553,8 +541,7 @@ final class PlayerService: ObservableObject {
             reorderForAutoMix(keeping: startTrack)
             currentIndex = 0
         }
-        startPlaying(activeQueue[currentIndex], followsPlatformOrder: honorsSourcePolicy,
-                     appliesSourcePolicy: honorsSourcePolicy)
+        startPlaying(activeQueue[currentIndex])
         qishuiContinuation.reset()
     }
 
@@ -1441,28 +1428,7 @@ final class PlayerService: ObservableObject {
     ///   the user or by the account order, so the song plays as given.
     private func startPlaying(_ track: Track,
                               localLease: OfflinePlaybackLease? = nil, resumeAt: TimeInterval = 0,
-                              followsPlatformOrder: Bool = true, appliesSourcePolicy: Bool = true) {
-        let requestedTrack = track
-        let sourcePolicies = TrackSourcePolicyStore.shared
-        let fixedCustomSource = sourcePolicies.fixedSource(for: requestedTrack)
-        let fixedTrack = appliesSourcePolicy
-            && requestedTrack.externalPlugin == nil
-            && requestedTrack.platformSong?.source != .bilibili
-            ? sourcePolicies.preferredTrack(for: requestedTrack) : nil
-        let track = fixedTrack ?? requestedTrack
-        let followsPlatformOrder = followsPlatformOrder && fixedTrack == nil && fixedCustomSource == nil
-        let effectiveLocalLease = fixedTrack?.identityKey == requestedTrack.identityKey ? localLease : nil
-        if let fixedTrack {
-            func fixedVersion(_ candidate: Track) -> Track {
-                guard let preferred = sourcePolicies.preferredTrack(for: candidate),
-                      preferred.identityKey == fixedTrack.identityKey else { return candidate }
-                return preferred
-            }
-            queue = queue.map(fixedVersion)
-            shuffledQueue = shuffledQueue.map(fixedVersion)
-            autoMixQueue = autoMixQueue.map(fixedVersion)
-            playNextList = playNextList.map(fixedVersion)
-        }
+                              followsPlatformOrder: Bool = true) {
         fmLoadID = nil
         cancelQishuiFeedLoad()
         qishuiFeedDrained = false
@@ -1540,8 +1506,7 @@ final class PlayerService: ObservableObject {
                 return
             }
             guard generation == resolveGeneration else { return }
-            await resolveAndLoad(track, generation: generation, localLease: effectiveLocalLease,
-                                 fixedCustomSource: fixedCustomSource, resumeAt: resumeAt)
+            await resolveAndLoad(track, generation: generation, localLease: localLease, resumeAt: resumeAt)
         }
         trackResolution = (generation, resolution)
         Task {
@@ -1566,14 +1531,12 @@ final class PlayerService: ObservableObject {
     private func resolveSource(for track: Track,
                                excluding excludedSources: Set<AudioSourceID> = [],
                                purpose: UnblockResolver.Purpose = .playback,
-                               fixedCustomSource: CustomSourcePin? = nil,
                                official: PlaybackSourceResolver.Official? = nil,
                                onFailure: ((PlaybackFailure) -> Void)? = nil) async -> ResolvedSource? {
         let quality = SettingsManager.shared.audioQuality.rawValue
         let isNetease = track.provider == .netease
         let resolution = await PlaybackSourceResolver.resolve(
-            track, official: official, excluding: excludedSources, purpose: purpose,
-            fixedCustomSource: fixedCustomSource)
+            track, official: official, excluding: excludedSources, purpose: purpose)
         onFailure?(resolution.failure)
         let data = resolution.data
         let unblock = resolution.unblock
@@ -1686,20 +1649,17 @@ final class PlayerService: ObservableObject {
     }
 
     private func resolveAndLoad(_ track: Track, generation: Int,
-                                localLease: OfflinePlaybackLease? = nil,
-                                fixedCustomSource: CustomSourcePin? = nil, resumeAt: TimeInterval = 0,
+                                localLease: OfflinePlaybackLease? = nil, resumeAt: TimeInterval = 0,
                                 official: PlaybackSourceResolver.Official? = nil) async {
         let settings = SettingsManager.shared
-        let fixedCustomSource = fixedCustomSource ?? TrackSourcePolicyStore.shared.fixedSource(for: track)
         let resolveHighestFirst = settings.alwaysHighestAudioQuality
-            && track.provider == .netease && !usesOfflineQueue && fixedCustomSource == nil
+            && track.provider == .netease && !usesOfflineQueue
         // "Always highest" needs to know what the highest is before choosing
         // a local copy. Only the track's own platform is asked: the other
         // sources (imported scripts included) wait until nothing local plays.
         // Qishui decrypts a whole file per request, so it is never asked here.
         var official = official
         if official == nil, settings.alwaysHighestAudioQuality, !usesOfflineQueue,
-           fixedCustomSource == nil,
            track.platformSong?.source != .qishui {
             official = await PlaybackSourceResolver.official(track)
             guard generation == resolveGeneration else { return }
@@ -1708,7 +1668,7 @@ final class PlayerService: ObservableObject {
         var failure: PlaybackFailure?
         // Compare downloads with the highest resolved stream. A complete
         // download can also cover a refused request or a trial.
-        if fixedCustomSource == nil, let lease = await acquireOfflineLease(for: track, generation: generation, reusing: localLease,
+        if let lease = await acquireOfflineLease(for: track, generation: generation, reusing: localLease,
                 anyQuality: resolveHighestFirst && fullOnlineQuality == nil,
                 preferredQuality: resolveHighestFirst ? (fullOnlineQuality ?? AudioQuality.hires.rawValue) : nil) {
             playLocalFile(lease.url, lease: lease, for: track, generation: generation, from: resumeAt)
@@ -1717,8 +1677,7 @@ final class PlayerService: ObservableObject {
         guard generation == resolveGeneration else { return }
         // A cached copy good enough for the wanted tier plays without asking
         // the network at all.
-        if !usesOfflineQueue, fixedCustomSource == nil,
-           let cached = await cachedSource(for: track, official: official) {
+        if !usesOfflineQueue, let cached = await cachedSource(for: track, official: official) {
             guard generation == resolveGeneration else { return }
             if await playCached(cached, for: track, generation: generation, resumeAt: resumeAt) { return }
             guard generation == resolveGeneration else { return }
@@ -1734,8 +1693,7 @@ final class PlayerService: ObservableObject {
             unavailableOffline(track, generation: generation)
             return
         }
-        let resolved = await resolveSource(for: track, excluding: attemptedUnblockSources,
-                                           fixedCustomSource: fixedCustomSource, official: official,
+        let resolved = await resolveSource(for: track, excluding: attemptedUnblockSources, official: official,
                                            onFailure: { failure = $0 })
         guard generation == resolveGeneration else { return }
         if let resolved { attemptedUnblockSources.formUnion(resolved.attemptedUnblockSources) }
@@ -1743,7 +1701,7 @@ final class PlayerService: ObservableObject {
         guard let resolved else {
             // Nothing online plays it: any cached copy, whatever its tier,
             // beats a skip.
-            if fixedCustomSource == nil, let cached = await cachedSource(for: track, anyQuality: true) {
+            if let cached = await cachedSource(for: track, anyQuality: true) {
                 guard generation == resolveGeneration else { return }
                 if await playCached(cached, for: track, generation: generation, resumeAt: resumeAt) { return }
             }
@@ -2305,13 +2263,6 @@ final class PlayerService: ObservableObject {
 
     private func planTransition(for next: PrefetchedNext) -> PlannedTransition {
         guard transitionsWanted else { return .plain(.gapless) }
-        guard smartTransitionsWanted else {
-            return Self.fixedCrossfadePlan(
-                outgoingDuration: duration,
-                incomingDuration: next.track.duration,
-                requestedDuration: TimeInterval(SettingsManager.shared.automixCrossfadeSeconds)
-            )
-        }
         if currentAnalysis == nil || next.analysis == nil {
             // Analyses not ready (first listen, current track still
             // streaming): a plain crossfade still beats a hard cut.
@@ -3091,44 +3042,15 @@ final class PlayerService: ObservableObject {
     /// and the transitions sub-switch, and nothing else — an analysis computed
     /// for the loudness trim must not quietly buy a crossfade.
     private var transitionsWanted: Bool {
-        return Self.transitionsWanted(
-            smartEnabled: smartTransitionsWanted,
-            crossfadeSeconds: SettingsManager.shared.automixCrossfadeSeconds
-        )
-    }
-
-    private var smartTransitionsWanted: Bool {
-        let settings = SettingsManager.shared
-        return settings.automixEnabled && settings.automixTransitionsEnabled
-    }
-
-    static func transitionsWanted(smartEnabled: Bool, crossfadeSeconds: Int) -> Bool {
-        smartEnabled || crossfadeSeconds > 0
-    }
-
-    static func fixedCrossfadePlan(
-        outgoingDuration: TimeInterval,
-        incomingDuration: TimeInterval,
-        requestedDuration: TimeInterval
-    ) -> PlannedTransition {
-        guard outgoingDuration.isFinite, incomingDuration.isFinite,
-              requestedDuration.isFinite,
-              outgoingDuration > 0, incomingDuration > 0, requestedDuration > 0 else {
-            return .plain(.gapless)
-        }
-        let overlap = min(requestedDuration, min(outgoingDuration, incomingDuration) / 2)
-        guard overlap > 0 else { return .plain(.gapless) }
-        return .plain(.crossfade(duration: overlap,
-                                 outPoint: outgoingDuration - overlap,
-                                 inPoint: 0))
+        return SettingsManager.shared.automixEnabled
+            && SettingsManager.shared.automixTransitionsEnabled
     }
 
     /// Sidecar-cached analysis, computing (and persisting) it on a miss.
     private func analysis(for key: EngineAudioCache.Key, fileURL: URL) async -> TrackAnalysis? {
         guard analysisWanted else { return nil }
         if let cached = await AnalysisStore.shared.loadAnalysis(for: key) { return cached }
-        let priority = SettingsManager.shared.automixAnalysisPriority.taskPriority
-        let analyzed = await Task.detached(priority: priority) {
+        let analyzed = await Task.detached(priority: .utility) {
             try? TrackAnalyzer.analyze(fileAt: fileURL)
         }.value
         if let analyzed {

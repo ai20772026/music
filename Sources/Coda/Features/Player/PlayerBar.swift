@@ -63,7 +63,7 @@ private struct DockedPlayerBar: View {
                         .frame(height: 18)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(player.currentTrack?.artistNames ?? "hhy")
+                    Text(player.currentTrack?.artistNames ?? "合欢乐")
                         .font(Theme.Typography.secondary)
                         .frame(height: 16)
                         .foregroundStyle(.secondary)
@@ -272,10 +272,10 @@ private struct PlayerFavoriteButtonBody: View {
             if track.platformSong?.source == .bilibili {
                 return BilibiliAccountPresentation.shared.canUseAccount
             }
-            let trackProvider = account.provider(for: track)
+            let trackProvider = track.platformSong.flatMap { MusicProvider(rawValue: $0.source.rawValue) } ?? .netease
             return track.externalPlugin == nil
-                && trackProvider.supportsFavoriteChanges
-                && (!track.isLocalOnly || trackProvider == account.provider)
+                && trackProvider == account.provider
+                && account.provider.supportsFavoriteChanges
             #else
             return account.provider(for: track).supportsFavoriteChanges
             #endif

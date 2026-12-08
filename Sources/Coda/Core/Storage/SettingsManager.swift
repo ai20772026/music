@@ -106,30 +106,6 @@ enum LyricsAnnotation: String, CaseIterable, Identifiable {
     }
 }
 
-enum AutoMixAnalysisPriority: String, CaseIterable, Identifiable, Hashable {
-    case efficient
-    case balanced
-    case performance
-
-    var id: String { rawValue }
-
-    var taskPriority: TaskPriority {
-        switch self {
-        case .efficient: .background
-        case .balanced: .utility
-        case .performance: .userInitiated
-        }
-    }
-
-    var displayName: String {
-        switch self {
-        case .efficient: String(localized: "后台优先")
-        case .balanced: String(localized: "均衡")
-        case .performance: String(localized: "快速分析")
-        }
-    }
-}
-
 @MainActor
 final class SettingsManager: ObservableObject {
     static let shared = SettingsManager()
@@ -156,8 +132,6 @@ final class SettingsManager: ObservableObject {
         #if os(macOS)
         static let automix = "settings.automixEnabled"
         static let automixTransitions = "settings.automixTransitions"
-        static let automixCrossfadeSeconds = "settings.automixCrossfadeSeconds"
-        static let automixAnalysisPriority = "settings.automixAnalysisPriority"
         static let automixOrder = "settings.automixOrder"
         static let loudnessCompensation = "settings.loudnessCompensation"
         static let audioCacheLimit = "settings.audioCacheLimit"
@@ -168,8 +142,6 @@ final class SettingsManager: ObservableObject {
         static let mixWithOtherApps = "settings.mixWithOtherApps"
         static let shakeToRotate = "settings.shakeToRotate"
         static let animatedArtworkEnabled = "settings.animatedArtworkEnabled"
-        static let flChanHDEnabled = "settings.flChanHDEnabled"
-        static let flChanBeatThreshold = "settings.flChanBeatThreshold"
         #endif
         static let desktopLyricsCentered = "settings.desktopLyricsCentered"
         static let nowPlayingArtworkBackdrop = "settings.nowPlayingArtworkBackdrop"
@@ -302,28 +274,6 @@ final class SettingsManager: ObservableObject {
         }
     }
 
-    /// Fixed manual crossfade when smart transitions are off. Zero keeps
-    /// gapless playback. Smart AutoMix continues to make its own cue decisions.
-    @Published var automixCrossfadeSeconds: Int {
-        didSet {
-            let normalized = min(max(automixCrossfadeSeconds, 0), 12)
-            if normalized != automixCrossfadeSeconds {
-                automixCrossfadeSeconds = normalized
-                return
-            }
-            UserDefaults.standard.set(normalized, forKey: Keys.automixCrossfadeSeconds)
-        }
-    }
-
-    /// Scheduler priority for background track analysis; it changes when the
-    /// work runs, not the analysis algorithms or the resulting transition.
-    @Published var automixAnalysisPriority: AutoMixAnalysisPriority {
-        didSet {
-            UserDefaults.standard.set(automixAnalysisPriority.rawValue,
-                                      forKey: Keys.automixAnalysisPriority)
-        }
-    }
-
     /// The `.autoMix` queue order — reorder the queue by how well the seams
     /// come out. It scores candidates, which means downloading tracks the
     /// listener has not asked for yet, so it is off by default even under an
@@ -380,24 +330,6 @@ final class SettingsManager: ObservableObject {
     /// Fetch Apple Music's animated artwork using the current song's metadata.
     @Published var animatedArtworkEnabled: Bool {
         didSet { UserDefaults.standard.set(animatedArtworkEnabled, forKey: Keys.animatedArtworkEnabled) }
-    }
-
-    @Published var flChanHDEnabled: Bool {
-        didSet { UserDefaults.standard.set(flChanHDEnabled, forKey: Keys.flChanHDEnabled) }
-    }
-
-    static let flChanBeatThresholdRange = 1.05...2.5
-
-    @Published var flChanBeatThreshold: Double {
-        didSet {
-            let range = Self.flChanBeatThresholdRange
-            let normalized = min(max(flChanBeatThreshold, range.lowerBound), range.upperBound)
-            guard normalized == flChanBeatThreshold else {
-                flChanBeatThreshold = normalized
-                return
-            }
-            UserDefaults.standard.set(normalized, forKey: Keys.flChanBeatThreshold)
-        }
     }
     #endif
 
@@ -470,11 +402,6 @@ final class SettingsManager: ObservableObject {
         automixEnabled = defaults.object(forKey: Keys.automix) as? Bool ?? false
         automixTransitionsEnabled =
             defaults.object(forKey: Keys.automixTransitions) as? Bool ?? true
-        automixCrossfadeSeconds = min(
-            max(defaults.object(forKey: Keys.automixCrossfadeSeconds) as? Int ?? 0, 0), 12
-        )
-        automixAnalysisPriority = defaults.string(forKey: Keys.automixAnalysisPriority)
-            .flatMap(AutoMixAnalysisPriority.init(rawValue:)) ?? .balanced
         automixOrderEnabled = defaults.object(forKey: Keys.automixOrder) as? Bool ?? false
         loudnessCompensationEnabled =
             defaults.object(forKey: Keys.loudnessCompensation) as? Bool ?? true
@@ -487,12 +414,6 @@ final class SettingsManager: ObservableObject {
         mixWithOtherApps = defaults.bool(forKey: Keys.mixWithOtherApps)
         shakeToRotate = defaults.bool(forKey: Keys.shakeToRotate)
         animatedArtworkEnabled = defaults.object(forKey: Keys.animatedArtworkEnabled) as? Bool ?? true
-        flChanHDEnabled = defaults.object(forKey: Keys.flChanHDEnabled) as? Bool ?? false
-        let storedFLChanThreshold = defaults.object(forKey: Keys.flChanBeatThreshold) as? Double ?? 1.35
-        flChanBeatThreshold = min(
-            max(storedFLChanThreshold, Self.flChanBeatThresholdRange.lowerBound),
-            Self.flChanBeatThresholdRange.upperBound
-        )
         #endif
         desktopLyricsCentered = defaults.object(forKey: Keys.desktopLyricsCentered) as? Bool ?? false
         nowPlayingArtworkBackdropEnabled = defaults.object(

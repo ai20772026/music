@@ -113,15 +113,7 @@ final class AudioSpectrum {
         let sink = SpectrumStore()
         store = sink
         tapState = .tapped
-        #if os(iOS)
-        let beatAnalyzer = FLChanBeatAnalyzer.shared
-        return { buffer in
-            sink.ingest(buffer)
-            beatAnalyzer.ingest(buffer)
-        }
-        #else
         return { buffer in sink.ingest(buffer) }
-        #endif
     }
 
     #endif

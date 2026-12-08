@@ -15,7 +15,7 @@ struct AppAboutInfo {
             (info[key] as? String).map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
         }
         self.repository = repository
-        name = value("CFBundleDisplayName") ?? value("CFBundleName") ?? "hhy"
+        name = value("CFBundleDisplayName") ?? value("CFBundleName") ?? "合欢乐"
         version = value("CFBundleShortVersionString") ?? "dev"
         build = value("CFBundleVersion") ?? "—"
         commit = value("CodaGitCommit").flatMap { $0 == "unknown" ? nil : $0 }

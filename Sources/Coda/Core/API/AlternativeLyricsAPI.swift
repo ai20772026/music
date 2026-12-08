@@ -14,7 +14,7 @@ enum LyricsSource: String, CaseIterable, Identifiable {
         case .qqMusic: return "鹅语"
         case .kugou: return "犬秀"
         case .qishui: return "蒸汽"
-        case .bodian: return "渴望"
+        case .bodian: return "颠簸"
         case .lrclib: return "LRCLIB"
         }
     }

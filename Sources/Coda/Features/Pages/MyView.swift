@@ -50,31 +50,25 @@ struct MyView: View {
             let contentTop = geometry.frame(in: .global).minY
             let artworkTopInset = pageArtworkTopInset ?? max(0, contentTop)
             let artworkHeight = pageArtwork.map { geometry.size.width / $0.aspectRatio } ?? 0
-            ZStack(alignment: .top) {
-                if let pageArtwork {
-                    localPageArtworkHeader(
-                        image: pageArtwork.image,
-                        height: artworkHeight + artworkTopInset
-                    )
-                    .offset(y: -contentTop)
-                }
-                ScenePreservingScrollView {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                        if pageArtwork != nil {
-                            Color.clear
-                                .frame(height: artworkHeight)
-                                .accessibilityHidden(true)
-                        }
-                        profileCard
-                        accountCard
-                        libraryActions
-                        PlayerClearanceSpacer()
+            ScenePreservingScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                    if let pageArtwork {
+                        localPageArtworkHeader(
+                            image: pageArtwork.image,
+                            height: artworkHeight + artworkTopInset
+                        )
+                        .padding(.horizontal, -phoneLayout.contentInset)
+                        .offset(y: -artworkTopInset)
+                        .padding(.bottom, -artworkTopInset)
                     }
-                    .padding(.horizontal, phoneLayout.contentInset)
-                    .pageHeaderTopPadding(0)
+                    profileCard
+                    accountCard
+                    libraryActions
+                    PlayerClearanceSpacer()
                 }
+                .padding(.horizontal, phoneLayout.contentInset)
+                .pageHeaderTopPadding(0)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onAppear {
                 pageArtworkTopInset = max(0, geometry.frame(in: .global).minY)
                 migratePageArtworkTheme()
@@ -97,7 +91,7 @@ struct MyView: View {
         }
         .filePickerHost(lxmcFilePicker)
         .fileExporter(isPresented: $isExporting, document: exportDocument, contentType: .plainText,
-                      defaultFilename: "hhy-本地收藏") { result in
+                      defaultFilename: "合欢乐-本地收藏") { result in
             switch result {
             case .success:
                 ToastCenter.shared.show("本地收藏已导出")
@@ -146,14 +140,6 @@ struct MyView: View {
                 .scaledToFill()
                 .frame(width: geometry.size.width, height: height)
                 .clipped()
-                .mask {
-                    LinearGradient(stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: 0.58),
-                        .init(color: .black.opacity(0.35), location: 0.80),
-                        .init(color: .clear, location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
-                }
         }
         .frame(height: height)
         .allowsHitTesting(false)
@@ -217,7 +203,6 @@ struct MyView: View {
                     BilibiliAccountCard(
                         isLoggedIn: true,
                         accountName: bilibiliAccount.accountName,
-                        avatarURL: bilibiliAccount.avatarURL,
                         isEnabled: bilibiliAccount.isEnabled
                     )
                 }
@@ -304,8 +289,8 @@ struct MyView: View {
 
         do {
             let contents = try LXMCPlaylistArchive.decodeContents(fileAt: url)
-            ToastCenter.shared.show("正在匹配音源并导入 \(contents.tracks.count) 首歌曲")
-            let summary = try await LXMCPlaylistImporter.addToLocalFavorites(
+            ToastCenter.shared.show("正在导入 \(contents.tracks.count) 首歌曲到本地收藏")
+            let summary = try LXMCPlaylistImporter.addToLocalFavorites(
                 contents.tracks,
                 store: localTracks
             ) { completed, total in
@@ -314,11 +299,8 @@ struct MyView: View {
                 }
             }
             ToastCenter.shared.show(
-                "导入完成：\(summary.imported - summary.localOnly) 首已匹配音源，\(summary.localOnly) 首未匹配但已保留信息，\(summary.skippedIncomplete) 首信息不完整已跳过"
+                "导入完成：\(summary.imported) 首已加入本地收藏，\(summary.localOnly) 首未匹配音源但已保留信息，\(summary.skippedIncomplete) 首信息不完整已跳过"
             )
-            if !summary.failedProviders.isEmpty {
-                ToastCenter.shared.show("部分音源搜索失败：\(summary.failedProviders.map(\.name).joined(separator: "、"))")
-            }
         } catch {
             ToastCenter.shared.show("导入失败：\(error.localizedDescription)")
         }
