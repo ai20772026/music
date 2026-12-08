@@ -413,8 +413,8 @@ final class AccountStore: ObservableObject {
     private func toggleBilibiliLike(_ reference: BilibiliTrackReference) async {
         guard BilibiliAccountPresentation.shared.canUseAccount else {
             ToastCenter.shared.show(BilibiliIOSAPI.shared.isLoggedIn
-                ? "请先在设置中启用碧丽账号"
-                : "请先在设置中登录碧丽")
+                ? "请先在设置中启用比站账号"
+                : "请先在设置中登录比站")
             return
         }
         guard pendingBilibiliLikes.insert(reference.aid).inserted else { return }
@@ -431,7 +431,7 @@ final class AccountStore: ObservableObject {
             libraryRevision += 1
             NowPlayingManager.shared.refreshLikeState()
         } catch {
-            ToastCenter.shared.show("碧丽收藏失败：\(error.localizedDescription)")
+            ToastCenter.shared.show("比站收藏失败：\(error.localizedDescription)")
         }
     }
     #endif

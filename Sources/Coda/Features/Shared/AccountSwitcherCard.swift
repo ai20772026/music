@@ -40,6 +40,41 @@ struct AccountCardIdentity {
     }
 }
 
+struct MusicAccountAvatar: View {
+    let avatarURL: String?
+    let nickname: String
+    var isGuest = false
+    var size: CGFloat = 40
+
+    private var imageURL: URL? {
+        guard let avatarURL, !avatarURL.isEmpty else { return nil }
+        return URL(string: avatarURL.hasPrefix("//") ? "https:\(avatarURL)" : avatarURL)
+    }
+
+    var body: some View {
+        Group {
+            if isGuest {
+                ZStack {
+                    Circle().fill(.white.opacity(0.15))
+                    Circle().strokeBorder(.white.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    Image(systemName: "person.fill").font(.system(size: size * 0.425)).opacity(0.85)
+                }
+            } else {
+                CachedAsyncImage(url: imageURL) {
+                    ZStack {
+                        Circle().fill(.white.opacity(0.25))
+                        Text(String(nickname.prefix(1)))
+                            .font(.system(size: size * 0.4, weight: .semibold))
+                    }
+                }
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 /// An account or signed-out platform as a horizontal card: the sidebar
 /// switcher and settings account management both list these.
 struct SwitcherCard: View {
@@ -102,24 +137,12 @@ struct SwitcherCard: View {
 
     @ViewBuilder
     private var avatar: some View {
-        if identity.isGuest {
-            ZStack {
-                Circle().fill(.white.opacity(0.15))
-                Circle().strokeBorder(.white.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                Image(systemName: "person.fill").font(.system(size: 17)).opacity(0.85)
-            }
-            .frame(width: Self.avatarSize, height: Self.avatarSize)
-        } else {
-            CachedAsyncImage(url: identity.avatarURL.flatMap { $0.isEmpty ? nil : URL(string: $0) }) {
-                ZStack {
-                    Circle().fill(.white.opacity(0.25))
-                    Text(String(identity.nickname.prefix(1))).font(.system(size: 16, weight: .semibold))
-                }
-            }
-            .frame(width: Self.avatarSize, height: Self.avatarSize)
-            .clipShape(Circle())
-            .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
-        }
+        MusicAccountAvatar(
+            avatarURL: identity.avatarURL,
+            nickname: identity.nickname,
+            isGuest: identity.isGuest,
+            size: Self.avatarSize
+        )
     }
 }
 

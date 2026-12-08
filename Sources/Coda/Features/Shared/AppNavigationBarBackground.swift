@@ -250,16 +250,15 @@ private struct AppNavigationBarBackground: ViewModifier {
 }
 
 #if os(iOS)
-/// Keep the system bar transparent on older releases; UIKit still owns layout,
-/// titles, buttons, scroll-edge transitions and the back gesture.
+/// Clear the system bar background while UIKit still owns layout, titles,
+/// scroll-edge transitions and the back gesture.
 private struct PhoneNavigationBackground: ViewModifier {
     let backgroundColor: Color?
     var phoneLayout = PhonePageLayout()
     @ViewBuilder
     func body(content: Content) -> some View {
         if phoneLayout.isEnabled {
-            if #available(iOS 26.0, *) { content }
-            else { content.background(LegacyPhoneNavigationBackground(backgroundColor: backgroundColor)) }
+            content.background(LegacyPhoneNavigationBackground(backgroundColor: backgroundColor))
         } else { content }
     }
 }

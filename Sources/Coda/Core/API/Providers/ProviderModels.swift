@@ -73,8 +73,8 @@ enum ProviderSongSource: String, Codable, Sendable {
         case .qq: return "鹅语"
         case .kugou: return "犬秀"
         case .qishui: return "蒸汽"
-        case .bodian: return "颠簸"
-        case .bilibili: return "碧丽"
+        case .bodian: return "冰点"
+        case .bilibili: return "比站"
         }
     }
 

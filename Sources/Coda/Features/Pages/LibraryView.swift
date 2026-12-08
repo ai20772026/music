@@ -111,7 +111,7 @@ struct LibraryView: View {
     private var profileMoreActions: some View {
         #if os(iOS)
         Button { openPhoneShortcut(.bilibili, requiresLogin: false) } label: {
-            Text("碧丽")
+            Text("比站")
         }
         #endif
         Button { openDestination(.accountManagement) } label: {

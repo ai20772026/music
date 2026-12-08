@@ -576,7 +576,7 @@ struct PlatformLoginPanel: View {
                 isBusy = false
                 selection = .bilibili
             } label: {
-                Text("碧丽")
+                Text("比站")
                     .font(.caption2.weight(selected ? .semibold : .regular))
                     .lineLimit(1)
                     .foregroundStyle(selected ? Theme.accent : .secondary)
@@ -587,7 +587,7 @@ struct PlatformLoginPanel: View {
                     .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("碧丽")
+            .accessibilityLabel("比站")
             .accessibilityAddTraits(selected ? .isSelected : [])
             #endif
         }
@@ -601,7 +601,7 @@ struct PlatformLoginPanel: View {
         case .qq: return "鹅语"
         case .kugou: return "犬秀"
         case .qishui: return "蒸汽"
-        case .bodian: return "颠簸"
+        case .bodian: return "冰点"
         }
     }
 }

@@ -140,6 +140,17 @@ struct MyView: View {
                 .scaledToFill()
                 .frame(width: geometry.size.width, height: height)
                 .clipped()
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.72),
+                            .init(color: .clear, location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
         }
         .frame(height: height)
         .allowsHitTesting(false)
@@ -203,6 +214,7 @@ struct MyView: View {
                     BilibiliAccountCard(
                         isLoggedIn: true,
                         accountName: bilibiliAccount.accountName,
+                        avatarURL: bilibiliAccount.accountAvatarURL,
                         isEnabled: bilibiliAccount.isEnabled
                     )
                 }

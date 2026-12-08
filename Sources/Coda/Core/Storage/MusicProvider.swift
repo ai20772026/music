@@ -10,7 +10,7 @@ enum MusicProvider: String, Codable, CaseIterable, Identifiable {
     /// NetEase's playlistChanges covers track edits only; renaming is wired per platform.
     var supportsPlaylistRename: Bool { self != .netease && supports(.playlistChanges) }
     var name: String {
-        switch self { case .netease: return "云村"; case .qq: return "鹅语"; case .kugou: return "犬秀"; case .qishui: return "蒸汽"; case .bodian: return "颠簸" }
+        switch self { case .netease: return "云村"; case .qq: return "鹅语"; case .kugou: return "犬秀"; case .qishui: return "蒸汽"; case .bodian: return "冰点" }
     }
 }
 

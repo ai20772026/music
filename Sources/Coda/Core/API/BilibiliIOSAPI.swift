@@ -101,12 +101,12 @@ enum BilibiliAPIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidResponse: return "碧丽返回了无法识别的数据"
+        case .invalidResponse: return "比站返回了无法识别的数据"
         case .invalidLoginResponse(let status):
-            return "碧丽登录接口返回了非预期响应（HTTP \(status)）；请刷新二维码后重试"
-        case .api(let code, let message): return "碧丽请求失败（\(code)）：\(message)"
-        case .invalidVideo: return "请提供有效的碧丽 BV 号或视频链接"
-        case .notLoggedIn: return "请先登录碧丽账号"
+            return "比站登录接口返回了非预期响应（HTTP \(status)）；请刷新二维码后重试"
+        case .api(let code, let message): return "比站请求失败（\(code)）：\(message)"
+        case .invalidVideo: return "请提供有效的比站 BV 号或视频链接"
+        case .notLoggedIn: return "请先登录比站账号"
         case .noAudio: return "此视频没有可播放的音频流"
         case .previewOnly: return "此视频仅提供试看，无法完整播放"
         }
@@ -124,7 +124,8 @@ final class BilibiliIOSAPI {
     private let session: URLSession
     private(set) var cookie: String
     private var pendingQR: BilibiliQR?
-    private var verifiedLoginCache: (cookie: String, accountID: Int64, nickname: String, verifiedAt: Date)?
+    private var verifiedLoginCache: (cookie: String, accountID: Int64, nickname: String,
+                                     avatarURL: String?, verifiedAt: Date)?
     private var passportCookie = ""
     private var searchVisitorCookie = ""
     private var searchSessionCreatedAt: Date?
@@ -150,11 +151,11 @@ final class BilibiliIOSAPI {
 
     var isLoggedIn: Bool { !cookie.isEmpty }
 
-    func verifiedLogin() async throws -> (accountID: Int64, nickname: String, cookie: String)? {
+    func verifiedLogin() async throws -> (accountID: Int64, nickname: String, avatarURL: String?, cookie: String)? {
         guard !cookie.isEmpty else { return nil }
         if let cached = verifiedLoginCache, cached.cookie == cookie,
            Date().timeIntervalSince(cached.verifiedAt) < 600 {
-            return (cached.accountID, cached.nickname, cookie)
+            return (cached.accountID, cached.nickname, cached.avatarURL, cookie)
         }
         let profile = try await request("/x/web-interface/nav")
         guard let data = profile["data"] as? [String: Any],
@@ -163,8 +164,10 @@ final class BilibiliIOSAPI {
             throw BilibiliAPIError.notLoggedIn
         }
         let nickname = Self.string(data["uname"])
-        verifiedLoginCache = (cookie, accountID, nickname, Date())
-        return (accountID, nickname, cookie)
+        let avatar = Self.string(data["face"])
+        let avatarURL = avatar.isEmpty ? nil : avatar
+        verifiedLoginCache = (cookie, accountID, nickname, avatarURL, Date())
+        return (accountID, nickname, avatarURL, cookie)
     }
 
     func importLogin(cookie importedCookie: String, expectedAccountID: Int64) async throws {
@@ -185,7 +188,9 @@ final class BilibiliIOSAPI {
             guard ProviderCredentialDefaults.shared.set(["cookie": importedCookie], forKey: Self.credentialKey) else {
                 throw MusicProviderError.storage(ProviderCredentialDefaults.shared.lastError ?? -1)
             }
-            verifiedLoginCache = (importedCookie, expectedAccountID, nickname, Date())
+            let avatar = Self.string(data["face"])
+            let avatarURL = avatar.isEmpty ? nil : avatar
+            verifiedLoginCache = (importedCookie, expectedAccountID, nickname, avatarURL, Date())
             wbiSaltCache = nil
         } catch {
             cookie = previousCookie
@@ -242,7 +247,9 @@ final class BilibiliIOSAPI {
                 guard ProviderCredentialDefaults.shared.set(["cookie": value], forKey: Self.credentialKey) else {
                     throw MusicProviderError.storage(ProviderCredentialDefaults.shared.lastError ?? -1)
                 }
-                verifiedLoginCache = (value, accountID, nickname, Date())
+                let avatar = Self.string(data["face"])
+                let avatarURL = avatar.isEmpty ? nil : avatar
+                verifiedLoginCache = (value, accountID, nickname, avatarURL, Date())
                 wbiSaltCache = nil
             } catch {
                 cookie = previousCookie

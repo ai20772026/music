@@ -288,7 +288,7 @@ final class SearchSession: ObservableObject {
             switch self {
             case .all: return String(localized: "综合")
             case .platform(let provider): return provider.shortName
-            case .bilibili: return "碧丽"
+            case .bilibili: return "比站"
             case .plugin(let kind, let id):
                 return AppPlatformRegistry.all().first {
                     $0.source == .plugin(kind, id)

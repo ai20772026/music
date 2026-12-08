@@ -71,12 +71,12 @@ struct BilibiliPlatformSearchResultsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
             if !supportsVideoResults {
-                Text("碧丽目前支持视频搜索")
+                Text("比站目前支持视频搜索")
                     .font(Theme.Typography.secondary)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 72)
             } else if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                EmptyStateView(icon: "magnifyingglass", title: "搜索碧丽视频")
+                EmptyStateView(icon: "magnifyingglass", title: "搜索比站视频")
                     .frame(maxWidth: .infinity, minHeight: 140)
             } else {
                 if model.entries.isEmpty, model.isLoading {
@@ -585,7 +585,7 @@ struct BilibiliView: View {
                     }
                 }
             }
-            .navigationTitle("碧丽")
+            .navigationTitle("比站")
             .navigationBarTitleDisplayMode(.inline)
             .task {
                 await model.load()
@@ -629,6 +629,7 @@ final class BilibiliAccountPresentation: ObservableObject {
     @Published private(set) var isEnabled: Bool
     @Published private(set) var orderIndex: Int
     @Published private(set) var accountName: String?
+    @Published private(set) var accountAvatarURL: String?
     @Published var errorMessage: String?
 
     private static let enabledKey = "bilibili.account.enabled"
@@ -668,11 +669,14 @@ final class BilibiliAccountPresentation: ObservableObject {
         guard BilibiliIOSAPI.shared.isLoggedIn else {
             isLoggedIn = false
             accountName = nil
+            accountAvatarURL = nil
             return
         }
         isLoggedIn = true
         do {
-            accountName = try await BilibiliIOSAPI.shared.verifiedLogin()?.nickname
+            let profile = try await BilibiliIOSAPI.shared.verifiedLogin()
+            accountName = profile?.nickname
+            accountAvatarURL = profile?.avatarURL
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -693,6 +697,8 @@ final class BilibiliAccountPresentation: ObservableObject {
             isEnabled = true
             defaults.set(true, forKey: Self.enabledKey)
             accountName = nickname
+            accountAvatarURL = nil
+            await refresh()
             notifyAccountStateChanged()
         } catch {
             errorMessage = error.localizedDescription
@@ -705,6 +711,7 @@ final class BilibiliAccountPresentation: ObservableObject {
             AccountStore.shared.resetBilibiliFavoriteStatus()
             isLoggedIn = false
             accountName = nil
+            accountAvatarURL = nil
             await syncService.synchronizeNow(publishing: [.bilibiliLogin])
             notifyAccountStateChanged()
         } catch {
@@ -721,20 +728,26 @@ final class BilibiliAccountPresentation: ObservableObject {
 struct BilibiliAccountCard: View {
     let isLoggedIn: Bool
     let accountName: String?
+    let avatarURL: String?
     var isEnabled = true
 
     var body: some View {
         HStack(spacing: 10) {
+            MusicAccountAvatar(
+                avatarURL: avatarURL,
+                nickname: accountName ?? "",
+                isGuest: !isLoggedIn
+            )
             VStack(alignment: .leading, spacing: 4) {
-                Text("碧丽")
+                Text("比站")
                     .font(.system(size: 14, weight: .bold))
                 HStack(spacing: 6) {
                     StatusDot(
                         color: isLoggedIn && isEnabled ? .green : .white.opacity(0.75),
                         help: isLoggedIn ? (isEnabled ? "已登录" : "已关闭") : "未登录",
                         accessibilityLabel: isLoggedIn
-                            ? (isEnabled ? "碧丽已登录" : "碧丽已关闭")
-                            : "碧丽未登录"
+                            ? (isEnabled ? "比站已登录" : "比站已关闭")
+                            : "比站未登录"
                     )
                     Text(isLoggedIn ? accountName ?? (isEnabled ? "已登录" : "已关闭") : "未登录")
                         .font(.system(size: 12))
@@ -788,6 +801,7 @@ struct BilibiliAccountManagementRows: View {
             BilibiliAccountCard(
                 isLoggedIn: presentation.isLoggedIn,
                 accountName: presentation.accountName,
+                avatarURL: presentation.accountAvatarURL,
                 isEnabled: presentation.isEnabled
             )
         }
@@ -799,7 +813,7 @@ struct BilibiliAccountManagementRows: View {
                     presentation.toggleEnabled()
                 }
             } else {
-                Button("登录碧丽", systemImage: "person.badge.plus") {
+                Button("登录比站", systemImage: "person.badge.plus") {
                     presentation.showsQRLogin = true
                 }
             }
@@ -819,7 +833,7 @@ struct BilibiliAccountManagementRows: View {
             }
         }
         .accessibilityLabel(presentation.isLoggedIn
-            ? "碧丽，\(presentation.accountName ?? "已登录")" : "碧丽，未登录")
+            ? "比站，\(presentation.accountName ?? "已登录")" : "比站，未登录")
         .accessibilityValue(presentation.isLoggedIn
             ? (presentation.isEnabled ? "已启用" : "已关闭") : "未登录")
         .accessibilityHint(isReordering
@@ -869,7 +883,7 @@ struct BilibiliAccountPresenter: ViewModifier {
                     Task { await presentation.completeLogin() }
                 }
             }
-            .alert("碧丽账号操作失败",
+            .alert("比站账号操作失败",
                    isPresented: Binding(
                     get: { presentation.errorMessage != nil },
                     set: { if !$0 { presentation.errorMessage = nil } }
@@ -948,7 +962,7 @@ struct BilibiliQRLoginView: View {
             qr = code
             forceRefresh = false
             error = nil
-            status = "请使用碧丽 App 扫码并确认"
+            status = "请使用比站 App 扫码并确认"
             while !Task.isCancelled {
                 try await Task.sleep(for: .seconds(1.8))
                 switch try await BilibiliIOSAPI.shared.pollQR(code.key) {

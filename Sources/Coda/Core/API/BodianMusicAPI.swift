@@ -32,12 +32,12 @@ enum BodianError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .authRequired: return "颠簸登录已失效，请使用颠簸 App 重新扫码"
+        case .authRequired: return "冰点登录已失效，请使用冰点 App 重新扫码"
         case .regionRestricted(let message): return "\(message)，请检查网络环境"
-        case .notPlayable: return "颠簸暂无此歌曲的播放权限"
-        case .previewOnly: return "当前颠簸账号仅可试听此歌曲"
-        case .business(let code): return "颠簸请求被拒绝（\(code)），请稍后重试"
-        case .invalidResponse: return "颠簸返回了无法识别的数据，请稍后重试"
+        case .notPlayable: return "冰点暂无此歌曲的播放权限"
+        case .previewOnly: return "当前冰点账号仅可试听此歌曲"
+        case .business(let code): return "冰点请求被拒绝（\(code)），请稍后重试"
+        case .invalidResponse: return "冰点返回了无法识别的数据，请稍后重试"
         case .qrExpired: return "二维码已过期，请刷新"
         }
     }
@@ -504,7 +504,7 @@ final class BodianMusicAPI {
 
     func setLiked(musicID: String, liked: Bool) async throws {
         guard let favorites = try await favoritesPlaylist(), let id = favorites.bodian?.playlistID else {
-            throw ProviderRequestError.unknown("未找到颠簸「我喜欢」歌单，请刷新音乐库后重试")
+            throw ProviderRequestError.unknown("未找到冰点「我喜欢」歌单，请刷新音乐库后重试")
         }
         try await updatePlaylist(id, musicIDs: [musicID], remove: !liked)
     }

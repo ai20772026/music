@@ -179,7 +179,7 @@ enum PlaybackSourceResolver {
 
     static func platformName(_ track: Track) -> String {
         if let reference = track.externalPlugin { return reference.sourceName }
-        if track.platformSong?.source == .bilibili { return "碧丽" }
+        if track.platformSong?.source == .bilibili { return "比站" }
         return (track.platformSong.flatMap { MusicProvider(rawValue: $0.source.rawValue) } ?? .netease).name
     }
 

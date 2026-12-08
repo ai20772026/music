@@ -100,7 +100,7 @@ struct ExploreView: View {
     private var bilibiliSection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
             HStack {
-                Text("碧丽")
+                Text("比站")
                     .font(Theme.Typography.sectionTitle)
                 Spacer()
             }

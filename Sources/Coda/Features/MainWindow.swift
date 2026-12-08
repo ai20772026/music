@@ -105,6 +105,17 @@ struct MainWindow: View {
                         UIDevice.current.userInterfaceIdiom == .pad ? (compactWindowLayout ? .compact : .regular) :
                             (scenePhase == .active ? horizontalSizeClass : (activeSizeClass ?? horizontalSizeClass)))
                     .frame(width: size.width, height: size.height)
+                    .background {
+                        if pageBackgroundEnabled {
+                            GeometryReader { geometry in
+                                appPageBackground(
+                                    baseColor: Theme.LikedMusic.background(colorScheme),
+                                    size: geometry.size
+                                )
+                            }
+                            .ignoresSafeArea()
+                        }
+                    }
                     .onAppear {
                         if scenePhase == .active { compactWindowLayout = viewport.size.width < WindowLayout.compactWidth }
                         viewportSize.record(viewport.size, active: scenePhase == .active)
@@ -528,18 +539,6 @@ struct MainWindow: View {
                     SidebarDestinationView(item: selection, searchFocusRequested: $sidebarSearchFocusRequested, onPlaylistDeleted: { selection = .home })
                 }
             }
-                #if os(iOS)
-                .backgroundPreferenceValue(AppPageBackgroundKey.self) { color in
-                    GeometryReader { geometry in
-                        if pageBackgroundEnabled {
-                            appPageBackground(
-                                baseColor: color ?? Theme.LikedMusic.background(colorScheme),
-                                size: geometry.size
-                            )
-                        }
-                    }
-                }
-                #endif
                 .desktopContentClearance()
                 .legacyIPadContentClearance(geometry: mainColumnGeometry)
                 #if os(iOS)

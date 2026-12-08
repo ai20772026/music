@@ -7,7 +7,7 @@ extension MusicProvider {
         case .qq: return "鹅语"
         case .kugou: return "犬秀"
         case .qishui: return "蒸汽"
-        case .bodian: return "颠簸"
+        case .bodian: return "冰点"
         }
     }
 
