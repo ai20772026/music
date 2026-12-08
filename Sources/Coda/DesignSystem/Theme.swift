@@ -295,6 +295,19 @@ extension View {
         #endif
     }
 
+    @ViewBuilder
+    func compatHiddenNavigationBarBackground() -> some View {
+        #if os(iOS)
+        if #available(iOS 18.0, *) {
+            toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        } else {
+            toolbarBackground(.hidden, for: .navigationBar)
+        }
+        #else
+        self
+        #endif
+    }
+
     /// Native glass on new systems, with the same fallback recipe across devices.
     func compatGlass(interactive: Bool = false, in shape: some Shape) -> some View {
         modifier(CompatibleGlassSurface(shape: shape, interactive: interactive))

@@ -124,8 +124,10 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private var seekGeneration = 0
     private var sampledVideoFrameCount = 0
     private var shouldPlay = false
+    private var preferredPeakBitRate: Double = 0
 
     func configure(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
+        self.preferredPeakBitRate = preferredPeakBitRate
         if currentURL != url {
             stop()
             currentURL = url
@@ -345,10 +347,31 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         let generation = seekGeneration
         player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
             Task { @MainActor [weak self, weak player] in
-                guard finished, let self, self.shouldPlay, self.seekGeneration == generation,
+                guard let self, self.shouldPlay, self.seekGeneration == generation,
                       let player, self.player === player else { return }
+                guard finished else {
+                    if let url = self.currentURL {
+                        self.restart(
+                            url: url,
+                            fallbackURL: self.fallbackURL,
+                            shouldPlay: true,
+                            preferredPeakBitRate: self.preferredPeakBitRate
+                        )
+                    }
+                    return
+                }
                 player.playImmediately(atRate: 1)
-                if let videoOutput = self.videoOutput { self.startColorSampling(videoOutput) }
+                if let videoOutput = self.videoOutput {
+                    self.startColorSampling(videoOutput)
+                }
+                if let url = self.currentURL {
+                    self.verifyResumeAdvances(
+                        url: url,
+                        fallbackURL: self.fallbackURL,
+                        player: player,
+                        preferredPeakBitRate: self.preferredPeakBitRate
+                    )
+                }
             }
         }
     }

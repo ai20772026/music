@@ -86,12 +86,10 @@ struct TrackRow: View {
     #if os(iOS)
     private enum PresentedSheet: Identifiable {
         case addToPlaylist(Track)
-        case playbackSource(Track)
 
         var id: String {
             switch self {
             case .addToPlaylist(let track): return "playlist:\(track.identityKey)"
-            case .playbackSource(let track): return "source:\(track.identityKey)"
             }
         }
     }
@@ -174,6 +172,10 @@ struct TrackRow: View {
     }
 
     private var versions: [AggregateSearch.Hit<Track>] { trackVersions[track.id] ?? [] }
+    private var switchableVersions: [AggregateSearch.Hit<Track>] {
+        var seen = Set<MusicProvider>()
+        return versions.filter { seen.insert($0.provider).inserted }
+    }
     private var isCurrent: Bool {
         guard let playing = playback.snapshot.trackID else { return false }
         return playing == track.id || versions.contains { $0.item.id == playing }
@@ -198,6 +200,23 @@ struct TrackRow: View {
         return account.provider(for: track).supportsFavoriteChanges
         #endif
     }
+
+    private func switchPlatform(to selectedTrack: Track) {
+        Task { @MainActor in
+            guard await waitForContextMenuDismissal() else { return }
+            player.play(tracks: [selectedTrack], source: .none, honorsSourcePolicy: false)
+        }
+    }
+
+    private func waitForContextMenuDismissal() async -> Bool {
+        do {
+            try await Task.sleep(for: .milliseconds(250))
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private var canAddToCurrentProviderPlaylist: Bool {
         guard !track.isLocalOnly else { return false }
         #if os(iOS)
@@ -329,9 +348,6 @@ struct TrackRow: View {
             switch sheet {
             case .addToPlaylist(let selectedTrack):
                 AddToPlaylistSheet(track: selectedTrack)
-            case .playbackSource(let selectedTrack):
-                PlaybackSourcePicker(track: selectedTrack)
-                    .environmentObject(player)
             }
         }
         #endif
@@ -665,24 +681,25 @@ struct TrackRow: View {
             }
             player.addToPlayNext(fixedTrack)
         }
-        if sourceControlsEnabled && supportsProviderSourcePolicy {
-            if versions.count > 1 {
-                Menu("切换平台") {
-                    ForEach(versions, id: \.provider) { version in
-                        Button(version.provider.name) {
-                            player.play(tracks: [version.item], source: .none, honorsSourcePolicy: false)
-                        }
+        if switchableVersions.count > 1 {
+            Menu("切换平台") {
+                ForEach(switchableVersions, id: \.provider) { version in
+                    Button(version.provider.name) {
+                        switchPlatform(to: version.item)
                     }
                 }
             }
-            let availableProviders = versions.reduce(into: [MusicProvider]()) { result, version in
-                if !result.contains(version.provider) { result.append(version.provider) }
-            }
+        }
+        if sourceControlsEnabled && supportsProviderSourcePolicy {
+            let availableProviders = switchableVersions.map(\.provider)
             let providers = availableProviders.isEmpty ? [track.provider] : availableProviders
             let fixedProvider = sourcePolicies.fixedProvider(for: track)
-            Menu("音源策略") {
+            Menu("切换音源") {
                 Button {
-                    sourcePolicies.setAutomatic(for: track)
+                    Task { @MainActor in
+                        guard await waitForContextMenuDismissal() else { return }
+                        sourcePolicies.setAutomatic(for: track)
+                    }
                 } label: {
                     if fixedProvider == nil {
                         Label("自动", systemImage: "checkmark")
@@ -692,15 +709,18 @@ struct TrackRow: View {
                 }
                 ForEach(providers, id: \.self) { provider in
                     Button {
-                        guard let selectedTrack = versions.first(where: { $0.provider == provider })?.item
+                        guard let selectedTrack = switchableVersions.first(where: { $0.provider == provider })?.item
                                 ?? (provider == track.provider ? track : nil) else {
                             ToastCenter.shared.show("固定音源「\(provider.name)」当前不可用")
                             return
                         }
-                        do {
-                            try sourcePolicies.setFixed(provider, for: track, to: selectedTrack)
-                        } catch {
-                            ToastCenter.shared.show(error.localizedDescription)
+                        Task { @MainActor in
+                            guard await waitForContextMenuDismissal() else { return }
+                            do {
+                                try sourcePolicies.setFixed(provider, for: track, to: selectedTrack)
+                            } catch {
+                                ToastCenter.shared.show(error.localizedDescription)
+                            }
                         }
                     } label: {
                         if fixedProvider == provider {
@@ -711,20 +731,15 @@ struct TrackRow: View {
                     }
                 }
             }
-        } else if versions.count > 1 {
-            Menu("切换平台") {
-                ForEach(versions, id: \.provider) { version in
-                    Button(version.provider.name) {
-                        player.play(tracks: [version.item], source: .none, honorsSourcePolicy: false)
-                    }
-                }
-            }
         }
         #if os(iOS)
         Button {
-            presentedSheet = .playbackSource(track)
+            Task { @MainActor in
+                guard await waitForContextMenuDismissal() else { return }
+                PlaybackSourcePickerPresenter.shared.present(track)
+            }
         } label: {
-            Label("切换音源…", systemImage: "waveform")
+            Label("音源优选…", systemImage: "waveform")
         }
         .disabled(!isCurrentTrack || !isPlayable || needsNetwork)
         #endif

@@ -166,8 +166,7 @@ private final class MixCloudsView: PlatformView {
         // every cloud in place, so resuming never jumps. The published values
         // arrive before they are stored, hence the main queue.
         MainWindowVisibility.shared.$isVisible.removeDuplicates().map { _ in }
-            .merge(with: PlayerService.shared.$showNowPlaying.removeDuplicates().map { _ in },
-                   NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).map { _ in })
+            .merge(with: PlayerService.shared.$showNowPlaying.removeDuplicates().map { _ in })
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in MainActor.assumeIsolated { self?.updateFlow() } }
             .store(in: &observers)
@@ -239,7 +238,7 @@ private final class MixCloudsView: PlatformView {
     // MARK: - Flow
 
     private func updateFlow() {
-        guard paletteKey != nil, window != nil, !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled else {
+        guard paletteKey != nil, window != nil, !reduceMotion else {
             stopFlow()
             return
         }

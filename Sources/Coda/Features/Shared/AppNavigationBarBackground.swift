@@ -176,7 +176,7 @@ private struct AppRootNavigationTitle: ViewModifier {
             }
             // While the title shows under the bar, the bar draws nothing over
             // it, like UIKit's large-title scroll edge; one API for every release.
-            .toolbarBackground(.hidden, for: .navigationBar)
+            .compatHiddenNavigationBarBackground()
             #else
             .navigationTitle(compactWindowLayout ? "" : title)
             .toolbar {
@@ -207,7 +207,7 @@ private struct AppNavigationBarBackground: ViewModifier {
             #if os(iOS)
             .toolbarRole(.navigationStack)
             .toolbar(phoneLayout.isEnabled && !phoneLandscapeChrome ? .visible : .hidden, for: .navigationBar)
-            .toolbarBackground(.hidden, for: .navigationBar)
+            .compatHiddenNavigationBarBackground()
             .modifier(PhoneNavigationBackground(backgroundColor: pageBackground))
             #else
             // MainWindowConfigurator controls NSToolbar visibility. Hiding the

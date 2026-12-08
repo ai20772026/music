@@ -1,5 +1,34 @@
 import SwiftUI
 
+@MainActor
+final class PlaybackSourcePickerPresenter: ObservableObject {
+    struct Request: Identifiable {
+        let track: Track
+        var id: String { "\(track.identityKey):\(track.isCloud)" }
+    }
+
+    static let shared = PlaybackSourcePickerPresenter()
+    @Published var request: Request?
+
+    private init() {}
+
+    func present(_ track: Track) {
+        request = Request(track: track)
+    }
+}
+
+struct PlaybackSourcePickerPresentation: ViewModifier {
+    @ObservedObject private var presenter = PlaybackSourcePickerPresenter.shared
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $presenter.request) { request in
+            PlaybackSourcePicker(track: request.track)
+                .id(request.id)
+                .environmentObject(PlayerService.shared)
+        }
+    }
+}
+
 /// 音源优选: the platform's own tiers beside every custom source's answers
 /// for the song that is playing. Picking one moves playback there at the
 /// current position; the best is marked, and can be applied automatically.
