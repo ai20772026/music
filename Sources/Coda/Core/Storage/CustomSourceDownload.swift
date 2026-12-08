@@ -1,7 +1,7 @@
 import Foundation
 
-/// Downloads go only through the user's own imported custom sources. Coda
-/// ships no source and never asks a music platform for a download address.
+/// Resolves a download through the same ordered source fallback used by
+/// playback, then verifies its bytes before handing it to the download queue.
 enum CustomSourceDownload {
     static let source = "custom"
 
@@ -18,14 +18,40 @@ enum CustomSourceDownload {
     }
 
     static func resource(track: Track, level: String, accountScope: String) async throws -> OfflineAudioResource {
-        let custom = CustomUnblockSource()
-        guard await custom.isAvailable() else { throw Failure.noSource }
-        guard track.id != 0, track.duration > 0 else { throw OfflineAudioError.unavailable }
         let quality = AudioQuality(rawValue: level) ?? .exhigh
-        let (winner, failures) = await UnblockResolver.race([custom], query: UnblockQuery(track: track), quality: quality)
+        var directFailure: Error?
+        if let reference = track.externalPlugin {
+            do {
+                let stream = try await ExternalPluginRegistry.store(for: reference.kind)
+                    .resolveStream(for: track, quality: level)
+                return try await resource(
+                    track: track, url: stream.url, reported: quality,
+                    wanted: quality, accountScope: accountScope, headers: stream.headers
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                directFailure = error
+            }
+        }
+        if track.isBilibili {
+            do {
+                return try await BilibiliDownload.resource(track: track, level: level, accountScope: accountScope)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                directFailure = error
+            }
+        }
+        guard track.id != 0, track.duration > 0 else { throw OfflineAudioError.unavailable }
+        let resolution = await UnblockResolver.resolve(track, quality: quality, purpose: .prefetch)
         try Task.checkCancellation()
-        guard let winner else {
-            if let reason = failures.first?.reason { throw UnblockMiss.noStream(reason) }
+        guard let winner = resolution.source else {
+            if let reason = resolution.failures.first?.reason {
+                let message = directFailure.map { "原音源失败：\($0.localizedDescription)；备用音源失败：\(reason)" } ?? reason
+                throw UnblockMiss.noStream(message)
+            }
+            if let directFailure { throw directFailure }
             throw OfflineAudioError.unavailable
         }
         return try await resource(track: track, url: winner.url, reported: winner.quality, wanted: quality,
@@ -51,11 +77,11 @@ enum CustomSourceDownload {
     }
 
     private static func resource(track: Track, url: URL, reported: AudioQuality?, wanted: AudioQuality,
-                                 accountScope: String) async throws -> OfflineAudioResource {
+                                 accountScope: String, headers: [String: String] = [:]) async throws -> OfflineAudioResource {
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else {
             throw OfflineAudioError.invalidResource
         }
-        let probe = try await CustomUnblockSource.downloadProbe(url)
+        let probe = try await CustomUnblockSource.downloadProbe(url, headers: headers)
         guard let format = format(header: probe.header) else { throw Failure.unsupportedFormat }
         let served = reported ?? servedQuality(header: probe.header, format: format, byteCount: probe.byteCount,
                                                duration: track.duration) ?? wanted
@@ -65,7 +91,7 @@ enum CustomSourceDownload {
                                             quality: served.rawValue, format: format, contentMD5: "")
         let descriptor = OfflineAudioDescriptor(identity: identity, byteCount: probe.byteCount, duration: track.duration)
         try descriptor.validate()
-        return OfflineAudioResource(descriptor: descriptor, url: url)
+        return OfflineAudioResource(descriptor: descriptor, url: url, headers: headers)
     }
 
     /// The tier a file holds, read from its header or estimated from its size.

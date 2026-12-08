@@ -463,7 +463,7 @@ struct CustomSourcesSection: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private static let platformNames = ["wy": "云村", "tx": "鹅语", "kg": "犬秀", "kw": "酷我", "mg": "咪咕"]
+    private static let platformNames = ["wy": "云村", "tx": "鹅语", "kg": "犬秀", "kw": "扣我", "mg": "迷谷"]
 
     /// "云村、鹅语 · 最高 flac".
     static func capabilitySummary(_ capabilities: [String: [String]]?) -> String? {

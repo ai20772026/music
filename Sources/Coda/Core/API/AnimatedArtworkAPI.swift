@@ -57,6 +57,7 @@ final class AnimatedArtworkAPI {
     private struct AppleMusicSongSearchResult: Decodable {
         let artistName: String?
         let trackName: String?
+        let collectionName: String?
         let collectionViewUrl: String?
         let trackViewUrl: String?
     }
@@ -97,7 +98,9 @@ final class AnimatedArtworkAPI {
         var result: AnimatedArtworkResult?
         var lookupFailed = false
         do {
-            result = try await searchBySong(artist: artist, title: title, forceRefresh: forceRefresh)
+            result = try await searchBySong(
+                artist: artist, title: title, album: requestedAlbum, forceRefresh: forceRefresh
+            )
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -193,14 +196,16 @@ final class AnimatedArtworkAPI {
     func searchBySong(
         artist: String,
         title: String,
+        album: String? = nil,
         forceRefresh: Bool = false
     ) async throws -> AnimatedArtworkResult? {
-        let key = SearchKey(artist: artist, album: title, title: nil, lookupType: "song")
+        let requestedAlbum = album?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let key = SearchKey(artist: artist, album: requestedAlbum, title: title, lookupType: "song")
         if !forceRefresh, let entry = cache[key], entry.expiresAt > Date() {
             return entry.result
         }
 
-        let searchURL = try Self.makeSongSearchURL(artist: artist, title: title)
+        let searchURL = try Self.makeSongSearchURL(artist: artist, title: title, album: requestedAlbum)
         var searchRequest = URLRequest(
             url: searchURL,
             cachePolicy: forceRefresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy,
@@ -223,7 +228,8 @@ final class AnimatedArtworkAPI {
         guard let appleMusicURL = Self.matchingAlbumURL(
             in: searchResults.results,
             artist: artist,
-            title: title
+            title: title,
+            album: requestedAlbum
         ) else {
             cache[key] = CacheEntry(expiresAt: Date().addingTimeInterval(30 * 60), result: nil)
             return nil
@@ -305,9 +311,10 @@ final class AnimatedArtworkAPI {
         return url
     }
 
-    static func makeSongSearchURL(artist: String, title: String) throws -> URL {
+    static func makeSongSearchURL(artist: String, title: String, album: String? = nil) throws -> URL {
         let trimmedArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedAlbum = album?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !trimmedArtist.isEmpty, !trimmedTitle.isEmpty else {
             throw URLError(.badURL)
         }
@@ -315,8 +322,9 @@ final class AnimatedArtworkAPI {
             throw URLError(.badURL)
         }
 
+        let searchTerms = [trimmedTitle, trimmedAlbum, trimmedArtist].filter { !$0.isEmpty }
         components.queryItems = [
-            URLQueryItem(name: "term", value: "\(trimmedTitle) \(trimmedArtist)"),
+            URLQueryItem(name: "term", value: searchTerms.joined(separator: " ")),
             URLQueryItem(name: "entity", value: "song"),
             URLQueryItem(name: "limit", value: "10")
         ]
@@ -342,9 +350,11 @@ final class AnimatedArtworkAPI {
     private static func matchingAlbumURL(
         in results: [AppleMusicSongSearchResult],
         artist: String,
-        title: String
+        title: String,
+        album: String
     ) -> URL? {
         let normalizedTitle = normalizedSearchValue(title)
+        let normalizedAlbum = normalizedSearchValue(album)
         let artistSeparators = CharacterSet(charactersIn: ",，、/;；&|")
         let requestedArtists = artist
             .components(separatedBy: artistSeparators)
@@ -352,6 +362,7 @@ final class AnimatedArtworkAPI {
             .filter { !$0.isEmpty }
         guard !normalizedTitle.isEmpty, !requestedArtists.isEmpty else { return nil }
 
+        var best: (url: URL, albumMatches: Bool)?
         for result in results {
             guard let trackName = result.trackName,
                   normalizedSearchValue(trackName) == normalizedTitle,
@@ -367,10 +378,15 @@ final class AnimatedArtworkAPI {
                       url.scheme?.lowercased() == "https",
                       url.host?.lowercased() == "music.apple.com",
                       url.pathComponents.contains("album") else { continue }
-                return url
+                let albumMatches = !normalizedAlbum.isEmpty
+                    && normalizedSearchValue(result.collectionName ?? "") == normalizedAlbum
+                if best == nil || (albumMatches && best?.albumMatches == false) {
+                    best = (url, albumMatches)
+                }
+                break
             }
         }
-        return nil
+        return best?.url
     }
 
     private static func normalizedSearchValue(_ value: String) -> String {

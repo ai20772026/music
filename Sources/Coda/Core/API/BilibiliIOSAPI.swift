@@ -294,10 +294,9 @@ final class BilibiliIOSAPI {
         let keyword = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty else { return [] }
         try await ensureSearchSession()
-        let result = try await request("/x/web-interface/search/type", query: [
-            ("search_type", "video"), ("keyword", keyword), ("page", "\(max(1, page))"),
-            ("pagesize", "\(min(50, max(1, pageSize)))"),
-        ], referer: "https://search.bilibili.com/")
+        let salt = try await wbiSalt(requireLogin: false)
+        let url = try Self.makeSearchURL(keyword: keyword, page: page, pageSize: pageSize, salt: salt)
+        let result = try await request(url: url, referer: "https://search.bilibili.com/")
         guard let data = result["data"] as? [String: Any],
               let items = data["result"] as? [[String: Any]] else { throw BilibiliAPIError.invalidResponse }
         return items.compactMap(Self.videoFromSearch)
@@ -575,10 +574,21 @@ final class BilibiliIOSAPI {
         ])
     }
 
-    func audioURL(bvid: String, cid: Int64, duration: TimeInterval) async throws -> URL {
+    func audioURL(bvid: String, cid: Int64, duration: TimeInterval, quality: AudioQuality? = nil) async throws -> URL {
+        let requestedAudioID: Int64?
+        if let quality {
+            switch quality {
+            case .standard: requestedAudioID = 30216
+            case .higher: requestedAudioID = 30232
+            case .exhigh: requestedAudioID = 30280
+            case .lossless, .hires, .jyeffect, .sky, .jymaster: requestedAudioID = 30251
+            }
+        } else {
+            requestedAudioID = nil
+        }
         let result = try await request("/x/player/playurl", query: [
             ("bvid", bvid), ("cid", "\(cid)"), ("qn", "80"), ("fnver", "0"),
-            ("fnval", "1040"), ("fourk", "0"),
+            ("fnval", "4048"), ("fourk", "0"),
         ])
         guard let data = result["data"] as? [String: Any] else { throw BilibiliAPIError.invalidResponse }
         if Self.int64(data["is_preview"]) == 1 { throw BilibiliAPIError.previewOnly }
@@ -588,12 +598,21 @@ final class BilibiliIOSAPI {
         if let flacAudio = (dash?["flac"] as? [String: Any])?["audio"] as? [String: Any] {
             audio.append(flacAudio)
         }
-        let compatibleAudio = audio
+        let playableAudio = audio.filter {
+            let codec = Self.string($0["codecs"]).lowercased()
+            return codec.hasPrefix("mp4a") || codec == "flac"
+        }
+        let requested = requestedAudioID.flatMap { id in
+            playableAudio.first { Self.int64($0["id"]) == id }
+        }
+        let selected = requested ?? playableAudio
             .filter { Self.string($0["codecs"]).lowercased().hasPrefix("mp4a") }
-            .sorted(by: {
-                (Self.int64($0["bandwidth"]) ?? 0) > (Self.int64($1["bandwidth"]) ?? 0)
+            .max(by: {
+                (Self.int64($0["bandwidth"]) ?? 0) < (Self.int64($1["bandwidth"]) ?? 0)
+            }) ?? playableAudio.max(by: {
+                (Self.int64($0["bandwidth"]) ?? 0) < (Self.int64($1["bandwidth"]) ?? 0)
             })
-        for item in compatibleAudio {
+        if let item = selected {
             let backups = (item["backupUrl"] as? [String] ?? []) + (item["backup_url"] as? [String] ?? [])
             let urls = [(item["baseUrl"] as? String), (item["base_url"] as? String)]
                 .compactMap { $0 } + backups
@@ -975,6 +994,23 @@ final class BilibiliIOSAPI {
         let digest = Insecure.MD5.hash(data: Data((query + salt).utf8))
             .map { String(format: "%02x", $0) }.joined()
         return query + "&w_rid=" + digest
+    }
+
+    static func makeSearchURL(keyword: String, page: Int, pageSize: Int, salt: String) throws -> URL {
+        let keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty, !salt.isEmpty,
+              var components = URLComponents(string: "\(apiOrigin)/x/web-interface/wbi/search/type") else {
+            throw BilibiliAPIError.invalidResponse
+        }
+        let query = signedQuery([
+            "search_type": "video",
+            "keyword": keyword,
+            "page": "\(max(1, page))",
+            "pagesize": "\(min(50, max(1, pageSize)))",
+        ], salt: salt)
+        components.percentEncodedQuery = query
+        guard let url = components.url else { throw BilibiliAPIError.invalidResponse }
+        return url
     }
 
     private static func mergeCookies(_ first: String, _ second: String) -> String {

@@ -15,13 +15,7 @@ enum NowPlayingPresentationMetrics {
     static let dismissPrediction: CGFloat = 190
     static let miniPlayerExpandDistance: CGFloat = 28
     static let miniPlayerExpandPrediction: CGFloat = 72
-    // A full-height spring overshoots above its final position and briefly
-    // exposes the browsing page below the player's bottom edge. Keep the
-    // entrance monotonic so the backdrop always covers that edge as it settles.
-    static let presentationAnimation = Animation.timingCurve(
-        0.16, 1, 0.3, 1,
-        duration: 0.52
-    )
+    static let presentationAnimation = Animation.spring(response: 0.45, dampingFraction: 1, blendDuration: 0)
 
     static func shouldDismiss(
         translation: CGFloat,

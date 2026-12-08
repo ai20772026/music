@@ -401,6 +401,10 @@ private struct DownloadTaskRow: View {
                 HStack {
                     Text(job.errorMessage ?? (waitsForWiFi ? String(localized: "等待 Wi-Fi") : job.status.label))
                     Spacer(minLength: 8)
+                    if job.status == .downloading, let speed = value?.bytesPerSecond, speed > 0 {
+                        Text("\(ByteCountFormatter.string(fromByteCount: Int64(min(speed, Double(Int64.max / 2))), countStyle: .file))/s")
+                            .monospacedDigit()
+                    }
                     if expected > 0 {
                         Text("\(ByteCountFormatter.string(fromByteCount: received, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: expected, countStyle: .file))")
                             .monospacedDigit()

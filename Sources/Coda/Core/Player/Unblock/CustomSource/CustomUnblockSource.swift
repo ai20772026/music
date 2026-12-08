@@ -102,7 +102,7 @@ struct CustomUnblockSource: UnblockSource {
     /// One script: every platform it declares, each from the wanted tier down.
     private static func resolve(_ query: UnblockQuery, quality: AudioQuality, runtime: LXScriptRuntime,
                                 capabilities: LXScriptRuntime.Capabilities) async throws -> UnblockStream {
-        let platforms = platforms(for: query.origin, declared: capabilities)
+        let platforms = platforms(for: query, declared: capabilities)
         guard !platforms.isEmpty else {
             throw UnblockMiss.noStream(String(localized: "脚本不支持可匹配的平台"))
         }
@@ -164,6 +164,13 @@ struct CustomUnblockSource: UnblockSource {
         case .qishui: nil
         }
         let order = (own.map { [$0] } ?? []) + searchablePlatforms.filter { $0 != own }
+        return order.filter { declared[$0] != nil }
+    }
+
+    static func platforms(for query: UnblockQuery, declared: LXScriptRuntime.Capabilities) -> [String] {
+        let order = (query.preferredPlatform.map { [$0] } ?? []) + searchablePlatforms.filter {
+            $0 != query.preferredPlatform
+        }
         return order.filter { declared[$0] != nil }
     }
 
@@ -428,9 +435,9 @@ struct CustomUnblockSource: UnblockSource {
 
     /// The first bytes and total size of a resolved address, for a download
     /// that has to know both before the transfer starts.
-    static func downloadProbe(_ url: URL) async throws -> (header: Data, byteCount: Int64) {
-        var result = await probe(url, ranged: true)
-        if case .refused = result { result = await probe(url, ranged: false) }
+    static func downloadProbe(_ url: URL, headers: [String: String] = [:]) async throws -> (header: Data, byteCount: Int64) {
+        var result = await probe(url, ranged: true, headers: headers)
+        if case .refused = result { result = await probe(url, ranged: false, headers: headers) }
         switch result {
         case .file(let file):
             guard let size = file.byteCount, size > 0 else { throw UnblockMiss.noStream(String(localized: "音源未提供文件大小")) }
@@ -449,10 +456,13 @@ struct CustomUnblockSource: UnblockSource {
         var isMP4: Bool { header.count >= 8 && header.dropFirst(4).prefix(4).elementsEqual(Data("ftyp".utf8)) }
     }
 
-    private static func probe(_ url: URL, ranged: Bool) async -> ProbeResult {
+    private static func probe(_ url: URL, ranged: Bool, headers: [String: String] = [:]) async -> ProbeResult {
         var request = URLRequest(url: url, timeoutInterval: 4)
         if ranged { request.setValue("bytes=0-41", forHTTPHeaderField: "Range") }
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        for (field, value) in headers {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
         guard let (bytes, response) = try? await probeSession.bytes(for: request),
               let http = response as? HTTPURLResponse else { return .unknown }
         guard (200...299).contains(http.statusCode) else {

@@ -16,7 +16,7 @@ struct AnimatedArtworkVideo: View {
     var isPlaying = true
     var reloadID = 0
     var fitsFrame = false
-    var preferredPeakBitRate: Double = 0
+    var preferredPeakBitRate: Double = 100_000_000
     var restartOnForeground = false
     var onBottomColorChange: ((Color) -> Void)?
 
@@ -124,7 +124,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private var seekGeneration = 0
     private var sampledVideoFrameCount = 0
     private var shouldPlay = false
-    private var preferredPeakBitRate: Double = 0
+    private var preferredPeakBitRate: Double = 100_000_000
 
     func configure(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
         self.preferredPeakBitRate = preferredPeakBitRate
@@ -133,6 +133,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             currentURL = url
             self.fallbackURL = fallbackURL
             let item = AVPlayerItem(url: url)
+            item.preferredMaximumResolution = CGSize(width: 4096, height: 4096)
             if preferredPeakBitRate > 0 {
                 item.preferredPeakBitRate = preferredPeakBitRate
             }

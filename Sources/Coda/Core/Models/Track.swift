@@ -60,6 +60,7 @@ struct Track: Codable, Hashable, Identifiable {
 
     /// The platform this song comes from.
     var provider: MusicProvider { platformSong.flatMap { MusicProvider(rawValue: $0.source.rawValue) } ?? .netease }
+    var isBilibili: Bool { platformSong?.source == .bilibili }
     var isLocalOnly: Bool { localID != nil }
     var artistNames: String { artists.map(\.name).joined(separator: " / ") }
     var duration: TimeInterval { TimeInterval(durationMS) / 1000 }

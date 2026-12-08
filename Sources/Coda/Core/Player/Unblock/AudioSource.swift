@@ -74,6 +74,7 @@ struct ResolvedAudioSource: Sendable {
 /// The platform-neutral description of the song being looked for.
 struct UnblockQuery: Sendable, Hashable {
     let origin: MusicProvider
+    let preferredPlatform: String?
     let title: String
     let artists: [String]
     let album: String
@@ -90,8 +91,18 @@ struct UnblockQuery: Sendable, Hashable {
     var kuwoID: String? = nil
 
     init(track: Track) {
-        let platform = track.platformSong.map { MusicProvider(rawValue: $0.source.rawValue) ?? .netease } ?? .netease
+        let platform: MusicProvider
+        if track.isBilibili || track.externalPlugin != nil {
+            platform = .bodian
+        } else {
+            platform = track.platformSong.map { MusicProvider(rawValue: $0.source.rawValue) ?? .netease } ?? .netease
+        }
         origin = platform
+        if track.isBilibili || track.externalPlugin != nil {
+            preferredPlatform = nil
+        } else {
+            preferredPlatform = Self.platformCode(for: platform)
+        }
         title = track.name
         artists = track.artists.map(\.name).filter { !$0.isEmpty }
         album = track.album.name
@@ -109,6 +120,7 @@ struct UnblockQuery: Sendable, Hashable {
 
     init(origin: MusicProvider, title: String, artists: [String], album: String, durationMS: Int, neteaseID: Int? = nil) {
         self.origin = origin
+        preferredPlatform = Self.platformCode(for: origin)
         self.title = title
         self.artists = artists
         self.album = album
@@ -118,6 +130,16 @@ struct UnblockQuery: Sendable, Hashable {
 
     var keyword: String {
         "\(title) \(artists.first ?? "")".trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func platformCode(for platform: MusicProvider) -> String? {
+        switch platform {
+        case .netease: "wy"
+        case .qq: "tx"
+        case .kugou: "kg"
+        case .bodian: "kw"
+        case .qishui: nil
+        }
     }
 }
 

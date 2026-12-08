@@ -68,6 +68,10 @@ struct CustomSourceTests {
         #expect(CustomUnblockSource.tokens(for: .standard, declared: ["flac"]) == ["flac"])
         #expect(CustomUnblockSource.tokens(for: .exhigh, declared: []) == ["320k", "128k"])
         #expect(CustomUnblockSource.platforms(for: .bodian, declared: ["kw": [], "wy": []]) == ["kw", "wy"])
+
+        let query = UnblockQuery(origin: .bodian, title: "歌", artists: ["歌手"], album: "", durationMS: 1000)
+        #expect(query.preferredPlatform == "kw")
+        #expect(CustomUnblockSource.platforms(for: query, declared: ["kw": [], "wy": []]) == ["kw", "wy"])
     }
 
     @Test func acceptsAddressesWithUnescapedText() {

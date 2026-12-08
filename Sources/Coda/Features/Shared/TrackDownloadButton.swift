@@ -80,7 +80,7 @@ struct TrackDownloadButton: View {
         }
         let jobID = state.jobID
         if isActive, let jobID { submit { await downloads.cancel(jobID) }; return }
-        if quality == nil, jobID == nil {
+        if quality == nil, jobID == nil, !track.isBilibili, track.externalPlugin == nil {
             MeteredDownloadCenter.shared.chooseSource(for: track)
             return
         }

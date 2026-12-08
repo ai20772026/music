@@ -52,9 +52,9 @@ struct OfflineAudioIdentity: Codable, Hashable {
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Sources whose files count as downloads. NetEase and KuGou remain for
-    /// files downloaded before downloads moved to custom sources.
-    static let downloadSources: Set<String> = ["netease", "kugou", CustomSourceDownload.source]
+    /// Sources whose files count as downloads, including legacy records kept
+    /// for migration compatibility.
+    static let downloadSources: Set<String> = ["netease", "kugou", "bilibili", CustomSourceDownload.source]
 
     var scopeDirectory: String {
         SHA256.hash(data: Data(accountScope.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -69,9 +69,12 @@ struct OfflineAudioDescriptor: Codable, Equatable {
     func validate() throws {
         let validTrack = (identity.source == "netease" && identity.trackID > 0)
             || (identity.source == "kugou" && identity.trackID < 0 && identity.accountScope.hasPrefix("kugou:"))
+            || (identity.source == "bilibili" && identity.trackID != 0)
             || (identity.source == CustomSourceDownload.source && identity.trackID != 0)
-        // Custom sources report no checksum; size, decoding and duration still apply.
-        let validChecksum = identity.source == CustomSourceDownload.source && identity.contentMD5.isEmpty
+        // Custom and Bilibili streams have no stable checksum; size, decoding,
+        // and duration still apply.
+        let validChecksum = (["bilibili", CustomSourceDownload.source].contains(identity.source)
+            && identity.contentMD5.isEmpty)
             || (identity.contentMD5.count == 32 && identity.contentMD5.allSatisfy({ $0.isASCII && $0.isHexDigit }))
         guard !identity.accountScope.isEmpty, validTrack, !identity.quality.isEmpty, validChecksum,
               byteCount > 0, byteCount <= 2_000_000_000,
@@ -82,6 +85,13 @@ struct OfflineAudioDescriptor: Codable, Equatable {
 struct OfflineAudioResource {
     let descriptor: OfflineAudioDescriptor
     let url: URL
+    let headers: [String: String]
+
+    init(descriptor: OfflineAudioDescriptor, url: URL, headers: [String: String] = [:]) {
+        self.descriptor = descriptor
+        self.url = url
+        self.headers = headers
+    }
 }
 
 struct OfflineAudioRecord: Codable {

@@ -54,7 +54,6 @@ struct NowPlayingView: View {
     #if os(iOS)
     @AppStorage(Theme.nowPlayingArtworkBottomFadeEnabledKey) private var artworkBottomFadeEnabled = true
     @AppStorage(Theme.nowPlayingArtworkBottomFadeIntensityKey) private var artworkBottomFadeIntensity = 0.22
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeBlurKey) private var artworkBottomFadeBlur = 32.0
     @AppStorage(Theme.nowPlayingArtworkBottomFadeLengthKey) private var artworkBottomFadeLength = 0.45
     @AppStorage(Theme.nowPlayingArtworkDispersionEnabledKey) private var artworkDispersionEnabled = false
     @AppStorage(Theme.nowPlayingArtworkDispersionIntensityKey) private var artworkDispersionIntensity = 1.0
@@ -700,7 +699,7 @@ struct NowPlayingView: View {
         topSafeAreaInset: CGFloat
     ) -> some View {
         if portraitArtworkPageFrame.width > 0 {
-            let usesAnimatedArtwork = portraitUsesAnimatedArtwork
+            let usesAnimatedArtwork = expanded && portraitUsesAnimatedArtwork
             let artworkFrame = usesAnimatedArtwork && portraitArtworkVideoFrame.width > 0
                 ? portraitArtworkVideoFrame
                 : portraitArtworkPageFrame
@@ -776,7 +775,6 @@ struct NowPlayingView: View {
                 .init(color: edgeColor.opacity(artworkBottomFadeIntensity * 0.56), location: 0.78),
                 .init(color: backgroundColor.opacity(backgroundOpacity), location: 1)
             ], startPoint: .top, endPoint: .bottom)
-            .blur(radius: CGFloat(artworkBottomFadeBlur))
 
             if artworkDispersionEnabled {
                 LinearGradient(
@@ -789,7 +787,6 @@ struct NowPlayingView: View {
                     endPoint: .trailing
                 )
                 .frame(height: dispersionHeight)
-                .blur(radius: 18)
                 .offset(x: -3, y: dispersionHeight * 0.08)
                 .blendMode(.screen)
                 .mask(alignment: .top) {
@@ -810,7 +807,6 @@ struct NowPlayingView: View {
                     endPoint: .trailing
                 )
                 .frame(height: dispersionHeight)
-                .blur(radius: 24)
                 .offset(x: 3, y: dispersionHeight * 0.18)
                 .blendMode(.screen)
                 .mask(alignment: .top) {
@@ -831,7 +827,6 @@ struct NowPlayingView: View {
                     endPoint: .trailing
                 )
                 .frame(height: max(3, dispersionHeight * 0.045))
-                .blur(radius: 12)
                 .offset(y: dispersionHeight * 0.12)
                 .blendMode(.screen)
             }

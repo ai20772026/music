@@ -7,8 +7,44 @@ import UIKit
 
 @MainActor
 final class DownloadProgress: ObservableObject {
-    struct Value { let received: Int64; let expected: Int64 }
+    struct Value {
+        let received: Int64
+        let expected: Int64
+        let bytesPerSecond: Double
+    }
+
+    private struct Sample {
+        let time: TimeInterval
+        let received: Int64
+    }
+
     @Published var values: [UUID: Value] = [:]
+    private var samples: [UUID: [Sample]] = [:]
+
+    func update(jobID: UUID, received: Int64, expected: Int64,
+                at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard time.isFinite else { return }
+        var recent = samples[jobID, default: []]
+        recent.append(Sample(time: time, received: received))
+        while recent.count > 2, let first = recent.first, time - first.time > 2 {
+            recent.removeFirst()
+        }
+        let first = recent.first
+        let elapsed = first.map { time - $0.time } ?? 0
+        let written = first.map { max(0, received - $0.received) } ?? 0
+        let rate = elapsed > 0 ? Double(written) / elapsed : 0
+        samples[jobID] = recent
+        values[jobID] = Value(received: received, expected: expected, bytesPerSecond: rate)
+    }
+
+    func reset(jobID: UUID) {
+        samples[jobID] = nil
+        values[jobID] = nil
+    }
+
+    func remove(jobID: UUID) {
+        reset(jobID: jobID)
+    }
 
     func fraction(for job: DownloadJob) -> Double? {
         if [.verifying, .complete].contains(job.status) { return 1 }
@@ -329,10 +365,6 @@ final class DownloadManager: ObservableObject {
     @discardableResult
     func enqueue(tracks: [Track], owner: String, name: String?, quality: String, allowsMetered: Bool,
                  pin: CustomSourcePin? = nil) async -> Bool {
-        guard await requiresCustomSource() else {
-            errorMessage = CustomSourceDownload.Failure.noSource.localizedDescription
-            return false
-        }
         await start()
         guard isReady, !tracks.isEmpty else { return false }
         if let name {
@@ -388,11 +420,6 @@ final class DownloadManager: ObservableObject {
 
     /// Tests inject their own resolver and need no imported source.
     private let checksCustomSource: Bool
-
-    private func requiresCustomSource() async -> Bool {
-        guard checksCustomSource else { return true }
-        return await CustomUnblockSource().isAvailable()
-    }
 
     func pause(_ id: UUID) async {
         await pauseJobs([id])
@@ -522,7 +549,7 @@ final class DownloadManager: ObservableObject {
         defer { batchOperations -= 1; schedule() }
         let cancelledIDs = Set(cancelled.map(\.id))
         catalog.jobs.removeAll { cancelledIDs.contains($0.id) }
-        progress.values = progress.values.filter { !cancelledIDs.contains($0.key) }
+        for id in cancelledIDs { progress.remove(jobID: id) }
         if !deletingTracks.isEmpty { offlineTracks.removeAll { deletingTracks.contains($0.id) } }
         publish()
         try? await persist()
@@ -728,7 +755,7 @@ final class DownloadManager: ObservableObject {
             guard current(job), let i = index(job.id) else { return }
             if resumeData == nil {
                 catalog.jobs[i].receivedBytes = 0
-                progress.values[job.id] = nil
+                progress.reset(jobID: job.id)
             }
             // Valid resume bytes already occupy disk space; reserve only what
             // is still missing, alongside the other active transfers.
@@ -753,7 +780,7 @@ final class DownloadManager: ObservableObject {
         switch event {
         case let .progress(token, received, expected):
             guard let i = index(token: token) else { return }
-            progress.values[catalog.jobs[i].id] = .init(received: received, expected: expected)
+            progress.update(jobID: catalog.jobs[i].id, received: received, expected: expected)
             catalog.jobs[i].receivedBytes = received
             if catalog.jobs[i].status == .waitingNetwork, network.permits(catalog.jobs[i]) {
                 catalog.jobs[i].status = .downloading; publish()
@@ -796,7 +823,7 @@ final class DownloadManager: ObservableObject {
             catalog.jobs[i].status = .verifying
             catalog.jobs[i].receivedBytes = descriptor.byteCount
             catalog.jobs[i].expectedBytes = descriptor.byteCount
-            progress.values[job.id] = .init(received: descriptor.byteCount, expected: descriptor.byteCount)
+            progress.update(jobID: job.id, received: descriptor.byteCount, expected: descriptor.byteCount)
             publish()
             try? await persist()
             guard current(job) else { transport.acknowledge(receipt); return }

@@ -53,7 +53,7 @@ private final class AnimatedArtworkCacheProtocol: URLProtocol, @unchecked Sendab
         let responseData: Data
         if request.url?.host == "itunes.apple.com" {
             responseData = Data(
-                #"{"resultCount":3,"results":[{"artistName":"其他歌手","trackName":"歌曲","collectionViewUrl":"https://music.apple.com/us/album/wrong-artist/111"},{"artistName":"歌手","trackName":"其他歌曲","collectionViewUrl":"https://music.apple.com/us/album/wrong-title/222"},{"artistName":"歌手","trackName":"歌曲","collectionViewUrl":"https://music.apple.com/us/album/album/12345","trackViewUrl":"https://music.apple.com/us/album/album/12345?i=67890"}]}"#.utf8
+                #"{"resultCount":3,"results":[{"artistName":"其他歌手","trackName":"歌曲","collectionName":"专辑","collectionViewUrl":"https://music.apple.com/us/album/wrong-artist/111"},{"artistName":"歌手","trackName":"其他歌曲","collectionName":"专辑","collectionViewUrl":"https://music.apple.com/us/album/wrong-title/222"},{"artistName":"歌手","trackName":"歌曲","collectionName":"专辑","collectionViewUrl":"https://music.apple.com/us/album/album/12345","trackViewUrl":"https://music.apple.com/us/album/album/12345?i=67890"}]}"#.utf8
             )
         } else {
             responseData = Data(#"{"url":"https://cdn.example/animated.m3u8"}"#.utf8)
@@ -124,6 +124,16 @@ struct AnimatedArtworkAPITests {
         #expect(query["entity"] == "song")
     }
 
+    @Test func includesAlbumAlongsideTitleAndArtistInAppleSearch() throws {
+        let url = try AnimatedArtworkAPI.makeSongSearchURL(artist: "歌手", title: "歌曲", album: "专辑")
+        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        let query = Dictionary(
+            uniqueKeysWithValues: try #require(components.queryItems).map { ($0.name, $0.value ?? "") }
+        )
+
+        #expect(query["term"] == "歌曲 专辑 歌手")
+    }
+
     @Test func resolvesAppleMusicURLThenFetchesArtworkAndCachesResult() async throws {
         let suite = "animated-artwork-song-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -136,8 +146,8 @@ struct AnimatedArtworkAPITests {
         defer { session.invalidateAndCancel() }
         let api = AnimatedArtworkAPI(session: session, defaults: defaults)
 
-        let result = try await api.searchBySong(artist: "歌手", title: "歌曲")
-        let cachedResult = try await api.searchBySong(artist: "歌手", title: "歌曲")
+        let result = try await api.searchBySong(artist: "歌手", title: "歌曲", album: "专辑")
+        let cachedResult = try await api.searchBySong(artist: "歌手", title: "歌曲", album: "专辑")
         let urls = AnimatedArtworkCacheProtocol.state.requestedURLs()
         let appleSearchURL = try #require(urls.first)
         let artworkURL = try #require(urls.dropFirst().first)
@@ -148,8 +158,38 @@ struct AnimatedArtworkAPITests {
         #expect(cachedResult == result)
         #expect(AnimatedArtworkCacheProtocol.state.requestCount() == 2)
         #expect(appleSearchURL.host == "itunes.apple.com")
+        let appleComponents = try #require(URLComponents(url: appleSearchURL, resolvingAgainstBaseURL: false))
+        let appleQuery = try #require(appleComponents.queryItems?.first(where: { $0.name == "term" })?.value)
+        #expect(appleQuery == "歌曲 专辑 歌手")
         #expect(artworkURL.path == "/api/v1/artwork/url")
         #expect(artworkQuery == "https://music.apple.com/us/album/album/12345?i=67890")
+    }
+
+    @Test func fallsBackToDirectArtworkSearchWhenAppleHasNoSongMatch() async throws {
+        let suite = "animated-artwork-fallback-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        AnimatedArtworkCacheProtocol.state.reset()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [AnimatedArtworkCacheProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let api = AnimatedArtworkAPI(session: session, defaults: defaults)
+
+        let result = try await api.searchMotionArtwork(artist: "Missing Artist", title: "Missing Track", album: "Missing Album")
+        let urls = AnimatedArtworkCacheProtocol.state.requestedURLs()
+        let fallbackURL = try #require(urls.dropFirst().first)
+        let components = try #require(URLComponents(url: fallbackURL, resolvingAgainstBaseURL: false))
+        let query = Dictionary(
+            uniqueKeysWithValues: try #require(components.queryItems).map { ($0.name, $0.value ?? "") }
+        )
+
+        #expect(result?.preferredURL?.absoluteString == "https://cdn.example/animated.m3u8")
+        #expect(fallbackURL.host == "artwork.m8tec.top")
+        #expect(query["artist"] == "Missing Artist")
+        #expect(query["album"] == "Missing Album")
+        #expect(query["title"] == "Missing Track")
     }
 
     @Test func skipsArtworkLookupWhenAppleSearchHasNoMatchingSong() async throws {
