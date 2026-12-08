@@ -55,6 +55,9 @@ final class TrackDownloadState: ObservableObject {
 
 @MainActor
 final class DownloadManager: ObservableObject {
+    nonisolated static let maximumConcurrentDownloadsKey = "downloads.maximumConcurrentTasks"
+    private static let defaultMaximumConcurrentDownloads = 3
+
     /// Downloads come only from the user's custom sources, so they belong to
     /// the device, not to a music account. This is the partition the offline
     /// store and its display data keep them in.
@@ -139,6 +142,7 @@ final class DownloadManager: ObservableObject {
     private let metadataReader: (Int, String) async -> Track?
     private let cachedTracks: () async -> Set<Int>
     private let retrySleep: (Duration) async throws -> Void
+    private var maximumConcurrentDownloads: Int
     private var catalog = DownloadCatalog()
     private var networkRetries: [UUID: Int] = [:]
     private var networkRetryTasks: [UUID: Task<Void, Never>] = [:]
@@ -167,7 +171,8 @@ final class DownloadManager: ObservableObject {
          metadataFetcher: MetadataFetcher? = nil,
          metadataReader: ((Int, String) async -> Track?)? = nil,
          cachedTracks: @escaping () async -> Set<Int> = { await DownloadManager.platformCachedTrackIDs() },
-         retrySleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+         retrySleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+         maximumConcurrentDownloads: Int? = nil) {
         self.store = store
         self.metadata = metadata
         self.persistence = persistence
@@ -178,6 +183,31 @@ final class DownloadManager: ObservableObject {
         self.metadataReader = metadataReader ?? { await metadata.track(id: $0, scope: $1) }
         self.cachedTracks = cachedTracks
         self.retrySleep = retrySleep
+        let savedLimit = UserDefaults.standard.object(forKey: Self.maximumConcurrentDownloadsKey) as? Int
+        self.maximumConcurrentDownloads = Self.clampConcurrentDownloads(
+            maximumConcurrentDownloads ?? savedLimit ?? Self.defaultMaximumConcurrentDownloads
+        )
+    }
+
+    func setMaximumConcurrentDownloads(_ value: Int) {
+        let limit = Self.clampConcurrentDownloads(value)
+        guard maximumConcurrentDownloads != limit else { return }
+        maximumConcurrentDownloads = limit
+        schedule()
+    }
+
+    func exportDownloadedAudio(trackIDs: Set<Int>) async throws -> OfflineAudioExport {
+        let tracks = downloadedTracks.map(\.track).filter { trackIDs.contains($0.id) }
+        guard tracks.count == trackIDs.count else { throw OfflineAudioError.unavailable }
+        return try await store.exportFiles(accountScope: scope, tracks: tracks)
+    }
+
+    func cleanupExport(_ export: OfflineAudioExport) async throws {
+        try await store.cleanupExport(export)
+    }
+
+    private static func clampConcurrentDownloads(_ value: Int) -> Int {
+        min(6, max(1, value))
     }
 
     func start() async {
@@ -610,7 +640,7 @@ final class DownloadManager: ObservableObject {
     private func schedule() {
         guard isReady, batchOperations == 0, !preparationSuspended else { return }
         var running = catalog.jobs.filter { ($0.status.isWorking || ($0.status == .waitingNetwork && $0.attempt != nil && network.permits($0))) }.count
-        let limit = network.expensive ? 1 : 2
+        let limit = network.expensive ? 1 : maximumConcurrentDownloads
         var changed = false
         for i in catalog.jobs.indices where running < limit {
             let job = catalog.jobs[i]

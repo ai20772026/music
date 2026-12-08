@@ -23,8 +23,8 @@ struct CustomSourcePin: Codable, Hashable, Sendable {
         case "wy": return MusicProvider.netease.name
         case "tx": return MusicProvider.qq.name
         case "kg": return MusicProvider.kugou.name
-        case "kw": return String(localized: "酷我音乐")
-        case "mg": return String(localized: "咪咕音乐")
+        case "kw": return String(localized: "扣我")
+        case "mg": return String(localized: "迷谷")
         default: return platform
         }
     }
@@ -191,7 +191,7 @@ final class DownloadSourceSearch: ObservableObject {
     /// when it lists none.
     nonisolated static func tokens(declared: [String]) -> [String] {
         let known = CustomUnblockSource.tokenOrder.filter(declared.contains)
-        return (known.isEmpty ? CustomUnblockSource.tokenOrder : known).reversed()
+        return (known.isEmpty ? CustomUnblockSource.fallbackTokenOrder : known).reversed()
     }
 
     private nonisolated static func search(script: (id: String, name: String), query: UnblockQuery, duration: TimeInterval,

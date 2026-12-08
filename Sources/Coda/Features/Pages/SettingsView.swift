@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(Theme.pageBackgroundColorHexKey) private var pageBackgroundColorHex = "EC4949"
     @AppStorage(Theme.customForegroundEnabledKey) private var customForegroundEnabled = false
     @AppStorage(Theme.customForegroundColorHexKey) private var customForegroundColorHex = "EC4949"
+    @AppStorage(DownloadManager.maximumConcurrentDownloadsKey) private var maximumConcurrentDownloads = 3
     @StateObject private var customSourcesPresentation = CustomSourcesPresentation()
     @StateObject private var fileImporter = FilePicker()
     @State private var customSourcesExpanded = false
@@ -56,6 +57,31 @@ struct SettingsView: View {
                     }
                     .accessibilityLabel("播放时自动优选")
                     .accessibilityHint("自定义音源提供更高音质时自动切换")
+                }
+
+                Section("播放规则") {
+                    LabeledContent("当前状态", value: "暂不启用")
+                    Text("使用项目默认逻辑。")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("下载") {
+                    Stepper(value: $maximumConcurrentDownloads, in: 1...6) {
+                        HStack {
+                            Text("同时下载任务")
+                            Spacer()
+                            Text("\(maximumConcurrentDownloads)")
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
+                    .onChange(of: maximumConcurrentDownloads) { _, value in
+                        DownloadManager.shared.setMaximumConcurrentDownloads(value)
+                    }
+                    Text("移动网络下为避免过度使用流量，同时只下载一首")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section("个性化") {

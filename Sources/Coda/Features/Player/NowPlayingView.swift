@@ -382,6 +382,7 @@ struct NowPlayingView: View {
                 onOpenDestination: openTrackDestination,
                 largeMetadata: true,
                 usesPortraitHeaderSizing: true,
+                showsCompactLyrics: true,
                 movesMoreToDeviceRow: true,
                 showsMoreBesideFavorite: true,
                 metadataWidth: max(0, width - 72 - 12 - (player.currentTrack == nil ? 0 : 132 + 3 * Theme.Spacing.small)),
@@ -670,6 +671,7 @@ struct NowPlayingView: View {
                     onOpenDestination: openTrackDestination,
                     largeMetadata: true,
                     usesPortraitHeaderSizing: true,
+                    showsCompactLyrics: true,
                     movesMoreToDeviceRow: true,
                     showsMoreBesideFavorite: true,
                     metadataWidth: max(0, controlsWidth - portraitMetadataActionsWidth),
@@ -1476,6 +1478,7 @@ struct NowPlayingView: View {
             if !showsContentPanel {
                 NowPlayingTrackInfoRow(onOpenDestination: openTrackDestination,
                                        largeMetadata: true, usesPortraitHeaderSizing: true,
+                                       showsCompactLyrics: true,
                                        movesMoreToDeviceRow: true, showsMoreBesideFavorite: true,
                                        onAddToPlaylist: togglePlaylistPanel,
                                        onOpenComments: openCommentsPanel)
@@ -1740,6 +1743,7 @@ private struct NowPlayingTrackInfoRow: View {
     var actionsOnly = false
     var largeMetadata = false
     var usesPortraitHeaderSizing = false
+    var showsCompactLyrics = false
     var movesMoreToDeviceRow = false
     var showsMoreBesideFavorite = false
     var metadataWidth: CGFloat? = nil
@@ -1819,6 +1823,7 @@ private struct NowPlayingTrackInfoRow: View {
                     color: .white.opacity(0.62),
                     onOpenDestination: onOpenDestination
                 )
+                if showsCompactLyrics { NowPlayingSingleLineLyric() }
             }
         }
         .multilineTextAlignment(textAlignment)
@@ -2018,7 +2023,7 @@ struct NowPlayingTrackMoreMenu: View {
             #if os(macOS)
             showsMorePopover = false
             #endif
-            MeteredDownloadCenter.shared.presentPlaybackSourcePicker(for: track)
+            MeteredDownloadCenter.shared.playbackSourceRequest = DownloadSourceRequest(track: track)
         } label: {
             Label("音源优选", systemImage: "slider.horizontal.3")
         }
@@ -2416,6 +2421,32 @@ private struct PlaybackPlatformMenu: View {
             }
             .disabled(platforms.switchingTo != nil || player.currentTrack?.id != track.id)
             .accessibilityIdentifier("playbackPlatformMenu")
+        }
+    }
+}
+
+private struct NowPlayingSingleLineLyric: View {
+    @EnvironmentObject private var player: PlayerService
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var cursor = PlayerService.shared.lyricsCursor
+
+    private var line: LyricLine? {
+        guard player.isPlaying || player.progress > 0,
+              let lyrics = player.lyrics, !lyrics.isEmpty,
+              let index = cursor.activeIndex, lyrics.lines.indices.contains(index) else { return nil }
+        return lyrics.lines[index]
+    }
+
+    var body: some View {
+        if let line, !line.text.isEmpty {
+            Text(line.text)
+                .font(Theme.Typography.caption)
+                .foregroundStyle(.white.opacity(0.74))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentTransition(.opacity)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: line.id)
+                .accessibilityLabel(String(localized: "当前歌词：\(line.text)"))
         }
     }
 }

@@ -8,6 +8,11 @@ enum OfflineAudioError: Error, Equatable {
     case database(String)
 }
 
+struct OfflineAudioExport: Sendable {
+    let directory: URL
+    let urls: [URL]
+}
+
 enum OfflineAudioFormat: String, Codable, CaseIterable {
     case mp3, m4a, flac
 

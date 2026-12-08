@@ -72,7 +72,8 @@ private final class DownloadHarness {
     init(resolver: DownloadManager.Resolver? = nil, online: Bool = true, expensive: Bool = false,
          metadataReader: ((Int, String) async -> Track?)? = nil, freeBytes: Int64? = nil,
          metadataFetcher: @escaping DownloadManager.MetadataFetcher = { _, _ in },
-         retrySleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) throws {
+         retrySleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+         maximumConcurrentDownloads: Int = 2) throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("coda-download-tests-\(UUID())")
         fixture = try OfflineAudioFixture(scope: DownloadManager.scope)
         track = try JSONDecoder().decode(Track.self, from: Data("{\"id\":1,\"name\":\"Offline fixture\",\"dt\":3000}".utf8))
@@ -85,7 +86,8 @@ private final class DownloadHarness {
         persistence = DownloadCatalogStore(directory: root.appendingPathComponent("catalog"))
         transport = FakeDownloadTransport(inbox: root.appendingPathComponent("inbox"))
         manager = DownloadManager(store: store, metadata: metadata, persistence: persistence, transport: transport, resolver: resolver ?? Self.resolve, metadataFetcher: metadataFetcher,
-                                  metadataReader: metadataReader, cachedTracks: { [] }, retrySleep: retrySleep)
+                                  metadataReader: metadataReader, cachedTracks: { [] }, retrySleep: retrySleep,
+                                  maximumConcurrentDownloads: maximumConcurrentDownloads)
         manager.setNetwork(.init(connected: online, expensive: expensive, constrained: false))
     }
 
@@ -138,6 +140,38 @@ private final class DownloadRetryClock {
 @Suite("Persistent downloads", .serialized, .timeLimit(.minutes(1)))
 @MainActor
 struct DownloadManagerTests {
+    @Test func selectedDownloadsCanBeExportedAndCleanedUp() async throws {
+        let h = try DownloadHarness()
+        defer { h.close() }
+        await h.enqueue()
+        try await waitForDownload { h.transport.started.count == 1 }
+        try h.transport.finish(h.transport.started[0])
+        try await waitForDownload { h.manager.downloadedTracks.count == 1 }
+
+        let export = try await h.manager.exportDownloadedAudio(trackIDs: [h.track.id])
+        defer { try? FileManager.default.removeItem(at: export.directory) }
+        #expect(export.urls.count == 1)
+        #expect(export.urls[0].lastPathComponent.contains(h.track.name))
+        #expect(try Data(contentsOf: export.urls[0]) == h.fixture.data)
+        try await h.manager.cleanupExport(export)
+        #expect(!FileManager.default.fileExists(atPath: export.directory.path))
+    }
+
+    @Test func concurrencySettingReschedulesQueuedDownloadsAndClampsToSix() async throws {
+        let h = try DownloadHarness(maximumConcurrentDownloads: 1)
+        defer { h.close() }
+        let tracks = try (1...8).map { id in
+            try JSONDecoder().decode(Track.self, from: Data("{\"id\":\(id),\"name\":\"Track \(id)\"}".utf8))
+        }
+        await h.manager.enqueue(tracks: tracks, owner: "playlist:concurrency", name: "Fixture",
+                                quality: "exhigh", allowsMetered: true)
+        try await waitForDownload { h.transport.started.count == 1 }
+        h.manager.setMaximumConcurrentDownloads(99)
+        try await waitForDownload { h.transport.started.count == 6 }
+        #expect(h.transport.started.count == 6)
+        #expect(h.manager.pendingJobs.count == 2)
+    }
+
     @Test func flacReportedAsMPEGCompletesAndAppearsInLibrary() async throws {
         let h = try DownloadHarness()
         defer { h.close() }

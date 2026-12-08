@@ -26,7 +26,7 @@ final class TrackSourcePolicyStore: ObservableObject {
                 policies = Dictionary(saved.map { ($0.canonicalIdentity, $0) },
                                       uniquingKeysWith: { _, latest in latest })
             } catch {
-                ToastCenter.shared.show("平台策略读取失败：\(error.localizedDescription)")
+                ToastCenter.shared.show("固定音源偏好读取失败：\(error.localizedDescription)")
             }
         }
         refreshFixedProviders()

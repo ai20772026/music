@@ -83,6 +83,69 @@ actor OfflineStore {
             .compactMap { try availableRecord($0, database: db) }
     }
 
+    func exportFiles(accountScope: String, tracks: [Track]) async throws -> OfflineAudioExport {
+        guard !tracks.isEmpty else { throw OfflineAudioError.unavailable }
+        let db = try preparedDatabase()
+        let requestedIDs = Set(tracks.map(\.id))
+        let records = try db.allRecords().filter {
+            $0.descriptor.identity.accountScope == accountScope
+                && requestedIDs.contains($0.descriptor.identity.trackID)
+                && $0.state == .complete
+                && OfflineAudioIdentity.downloadSources.contains($0.descriptor.identity.source)
+        }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Coda-Download-Export-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var copyJobs: [(source: URL, destination: URL)] = []
+        var leaseTokens: [UUID] = []
+        defer { for token in leaseTokens { leases[token] = nil } }
+        do {
+            var urls: [URL] = []
+            for track in tracks {
+                let candidates = records.filter { $0.descriptor.identity.trackID == track.id }
+                var source: OfflineAudioRecord?
+                for candidate in candidates {
+                    guard let available = try availableRecord(candidate, database: db) else { continue }
+                    source = available
+                    break
+                }
+                guard let source else { throw OfflineAudioError.unavailable }
+                let token = UUID()
+                leases[token] = source.id
+                leaseTokens.append(token)
+                let safeName = track.name
+                    .components(separatedBy: CharacterSet(charactersIn: "/\\:*?\"<>|"))
+                    .joined(separator: "-")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let fileName = "\(safeName.isEmpty ? "Track" : safeName) - \(track.id).\(source.descriptor.identity.format.rawValue)"
+                let destination = directory.appendingPathComponent(fileName)
+                copyJobs.append((audioURL(source), destination))
+                urls.append(destination)
+            }
+            let jobs = copyJobs
+            try await Task.detached(priority: .utility) {
+                for job in jobs {
+                    try FileManager.default.copyItem(at: job.source, to: job.destination)
+                }
+            }.value
+            return OfflineAudioExport(directory: directory, urls: urls)
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+    }
+
+    func cleanupExport(_ export: OfflineAudioExport) throws {
+        let directory = export.directory.standardizedFileURL
+        guard directory.deletingLastPathComponent() == FileManager.default.temporaryDirectory.standardizedFileURL,
+              directory.lastPathComponent.hasPrefix("Coda-Download-Export-") else {
+            throw OfflineAudioError.invalidResource
+        }
+        if FileManager.default.fileExists(atPath: directory.path) {
+            try FileManager.default.removeItem(at: directory)
+        }
+    }
+
     func reusableDescriptor(accountScope: String, trackID: Int, quality: String, retainingFor owner: String? = nil) throws -> OfflineAudioDescriptor? {
         let db = try preparedDatabase()
         let rank = AudioQuality.allCases.map(\.rawValue)

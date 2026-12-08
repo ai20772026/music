@@ -16,6 +16,9 @@ struct DownloadedMusicView: View {
     @State private var confirmRemoval = false
     @State private var pendingRemoval: Set<Int> = []
     @State private var isRemoving = false
+    @State private var exportBundle: OfflineAudioExport?
+    @State private var isPreparingExport = false
+    @State private var showExportSheet = false
 
     init(collectionID: String? = nil) {
         self.collectionID = collectionID
@@ -104,6 +107,26 @@ struct DownloadedMusicView: View {
             Button("移除下载", role: .destructive) { removeSelection() }
             Button("取消", role: .cancel) {}
         } message: { Text("歌曲仍会保留在歌单中。") }
+        .sheet(isPresented: $showExportSheet, onDismiss: cleanupExport) {
+            NavigationStack {
+                List(exportBundle?.urls ?? [], id: \.self) { url in
+                    HStack {
+                        Text(url.deletingPathExtension().lastPathComponent)
+                            .lineLimit(1)
+                        Spacer()
+                        ShareLink(item: url) {
+                            Label("导出", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                }
+                .navigationTitle("导出下载")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { showExportSheet = false }
+                    }
+                }
+            }
+        }
     }
 
     private func selectionHeader(tracks: [Track]) -> some View {
@@ -120,12 +143,27 @@ struct DownloadedMusicView: View {
             }
             .keyboardShortcut("a", modifiers: .command)
             .accessibilityIdentifier("select-all-downloads")
-            Button("移除下载", role: .destructive) {
+            Button(role: .destructive) {
                 pendingRemoval = selectedIDs.intersection(ids)
                 confirmRemoval = true
+            } label: {
+                Image(systemName: "trash")
             }
             .disabled(selectedIDs.isEmpty)
+            .accessibilityLabel("移除下载")
             .accessibilityIdentifier("remove-selected-downloads")
+            Button {
+                prepareExport(selectedIDs.intersection(ids))
+            } label: {
+                if isPreparingExport {
+                    ProgressView()
+                } else {
+                    Image(systemName: "square.and.arrow.up")
+                }
+            }
+            .disabled(selectedIDs.isEmpty || isPreparingExport)
+            .accessibilityLabel("导出")
+            .accessibilityIdentifier("export-selected-downloads")
         }
         .font(Theme.Typography.body.weight(.medium))
         .buttonStyle(.borderless)
@@ -144,6 +182,32 @@ struct DownloadedMusicView: View {
             selectedIDs.subtract(ids)
             pendingRemoval = []
             if !succeeded { ToastCenter.shared.show(String(localized: "部分下载未能移除，请重试")) }
+        }
+    }
+
+    private func prepareExport(_ ids: Set<Int>) {
+        guard !ids.isEmpty else { return }
+        isPreparingExport = true
+        Task {
+            defer { isPreparingExport = false }
+            do {
+                exportBundle = try await downloads.exportDownloadedAudio(trackIDs: ids)
+                showExportSheet = true
+            } catch {
+                ToastCenter.shared.show(String(localized: "无法导出所选下载，请重试"))
+            }
+        }
+    }
+
+    private func cleanupExport() {
+        guard let exportBundle else { return }
+        self.exportBundle = nil
+        Task {
+            do {
+                try await downloads.cleanupExport(exportBundle)
+            } catch {
+                ToastCenter.shared.show(String(localized: "清理导出临时文件失败"))
+            }
         }
     }
 

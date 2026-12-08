@@ -2,15 +2,16 @@ import Foundation
 
 /// The user's imported custom sources, as one unblock source. Each enabled
 /// script is tried in list order; within a script, the track's own platform
-/// goes first (with its own song ID), then NetEase, QQ Music and KuGou, whose
-/// song IDs Coda can find by search.
+/// goes first, followed by catalog searches on the supported platforms.
 struct CustomUnblockSource: UnblockSource {
     let id = AudioSourceID.custom
 
     /// Platforms Coda can supply a song ID for, in fallback order.
-    static let searchablePlatforms = ["wy", "tx", "kg"]
+    static let searchablePlatforms = ["wy", "tx", "kg", "kw", "mg"]
     /// LX quality tokens from lowest to highest.
-    static let tokenOrder = ["128k", "320k", "flac", "flac24bit"]
+    static let fallbackTokenOrder = ["128k", "320k", "flac", "flac24bit"]
+    static let tokenOrder = ["128k", "320k", "flac", "hires", "flac24bit",
+                             "atmos", "jyeffect", "atmos_plus", "sky", "master", "jymaster"]
     /// Streams below this are previews or placeholders, not the track.
     static let minimumBitrate: Double = 96_000
 
@@ -139,13 +140,7 @@ struct CustomUnblockSource: UnblockSource {
     }
 
     private static func platformName(_ platform: String) -> String {
-        switch platform {
-        case "wy": return MusicProvider.netease.name
-        case "tx": return MusicProvider.qq.name
-        case "kg": return MusicProvider.kugou.name
-        case "kw": return String(localized: "酷我音乐")
-        default: return platform
-        }
+        CustomSourcePin.platformName(platform)
     }
 
     func qualityOptions(_ query: UnblockQuery) async throws -> [AudioQualityOption] {
@@ -175,24 +170,51 @@ struct CustomUnblockSource: UnblockSource {
     /// The highest declared token not above the wanted tier; the lowest when
     /// all are above it; the wanted token when the script lists none.
     static func token(for quality: AudioQuality, declared: [String]) -> String {
-        let wanted: String
+        let wantedRank: Int
+        let fallback: String
         switch quality {
-        case .standard: wanted = "128k"
-        case .higher, .exhigh: wanted = "320k"
-        case .lossless: wanted = "flac"
-        case .hires, .jyeffect, .sky, .jymaster: wanted = "flac24bit"
+        case .standard:
+            wantedRank = 0
+            fallback = "128k"
+        case .higher, .exhigh:
+            wantedRank = 1
+            fallback = "320k"
+        case .lossless:
+            wantedRank = 2
+            fallback = "flac"
+        case .hires, .jyeffect, .sky, .jymaster:
+            wantedRank = Int.max
+            fallback = "flac24bit"
         }
         let known = tokenOrder.filter(declared.contains)
-        guard !known.isEmpty, let limit = tokenOrder.firstIndex(of: wanted) else { return wanted }
-        return known.last { tokenOrder.firstIndex(of: $0)! <= limit } ?? known[0]
+        guard !known.isEmpty else { return fallback }
+        return known.last { rank(for: $0) <= wantedRank } ?? known[0]
     }
 
-    /// The tier from `token`, then each basic tier below it.
+    /// The selected source token, followed by lower supported tiers.
     static func tokens(for quality: AudioQuality, declared: [String]) -> [String] {
         let first = token(for: quality, declared: declared)
-        let available = tokenOrder.filter { declared.isEmpty || declared.contains($0) }
-        guard let limit = tokenOrder.firstIndex(of: first) else { return [first] }
-        return [first] + available.filter { tokenOrder.firstIndex(of: $0)! < limit }.reversed()
+        let available = declared.isEmpty
+            ? fallbackTokenOrder
+            : tokenOrder.filter(declared.contains)
+        let firstRank = rank(for: first)
+        return [first] + available.filter { $0 != first && rank(for: $0) <= firstRank }.reversed()
+    }
+
+    static func rank(for token: String) -> Int {
+        switch token {
+        case "128k": return 0
+        case "320k": return 1
+        case "flac": return 2
+        case "hires", "flac24bit": return 3
+        case "atmos": return 4
+        case "jyeffect": return 5
+        case "atmos_plus": return 6
+        case "sky": return 7
+        case "master": return 8
+        case "jymaster": return 9
+        default: return 3
+        }
     }
 
     // MARK: - Song IDs
@@ -248,8 +270,50 @@ struct CustomUnblockSource: UnblockSource {
             info["songmid"] = albumAudioID ?? hash.uppercased()
             info["albumAudioId"] = albumAudioID ?? ""
         case "kw":
-            guard let id = query.kuwoID else { return nil }
-            info["songmid"] = id
+            guard let song = try await KuwoSongLookup.shared.song(for: query) else { return nil }
+            let types = song.formats.map { format -> [String: Any] in
+                var item: [String: Any] = ["type": format.token]
+                if let size = format.size { item["size"] = size }
+                return item
+            }
+            var formatMap: [String: [String: Any]] = [:]
+            for format in song.formats {
+                var item: [String: Any] = [:]
+                if let size = format.size { item["size"] = size }
+                formatMap[format.token] = item
+            }
+            info["songmid"] = song.songID
+            info["name"] = song.title
+            info["singer"] = song.artists
+            info["albumName"] = song.album
+            info["albumId"] = song.albumID
+            info["interval"] = interval(song.durationMS)
+            info["img"] = song.coverURL
+            info["types"] = types
+            info["_types"] = formatMap
+        case "mg":
+            guard let song = try await MiguSongLookup.shared.song(for: query) else { return nil }
+            let types = song.formats.map { format -> [String: Any] in
+                var item: [String: Any] = ["type": format.token]
+                if let size = format.size { item["size"] = size }
+                return item
+            }
+            var formatMap: [String: [String: Any]] = [:]
+            for format in song.formats {
+                var item: [String: Any] = [:]
+                if let size = format.size { item["size"] = size }
+                formatMap[format.token] = item
+            }
+            info["songmid"] = song.songID
+            info["copyrightId"] = song.copyrightID
+            info["name"] = song.title
+            info["singer"] = song.artists
+            info["albumName"] = song.album
+            info["albumId"] = song.albumID
+            info["interval"] = interval(song.durationMS)
+            info["img"] = song.coverURL
+            info["types"] = types
+            info["_types"] = formatMap
         default:
             return nil
         }

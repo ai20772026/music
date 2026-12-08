@@ -80,9 +80,41 @@ struct DownloadSourceSearchTests {
         #expect(DownloadSourceSearch.tokens(declared: ["320k", "128k", "flac24bit"]) == ["flac24bit", "320k", "128k"])
         #expect(CustomSourcePin.quality(token: "128k") == .standard)
         #expect(CustomSourcePin.quality(token: "flac24bit") == .hires)
+        #expect(CustomUnblockSource.token(for: .hires, declared: []) == "flac24bit")
+        #expect(CustomUnblockSource.token(for: .hires, declared: ["128k", "320k", "flac", "master"]) == "master")
+        #expect(CustomUnblockSource.tokens(for: .hires, declared: ["128k", "320k", "flac", "master"]) == ["master", "flac", "320k", "128k"])
         var query = UnblockQuery(origin: .qq, title: "歌", artists: [], album: "", durationMS: 1000, neteaseID: 1)
-        #expect(DownloadSourceSearch.platforms(for: query, declared: ["wy": [], "tx": [], "kw": []]) == ["tx", "wy"])
+        #expect(DownloadSourceSearch.platforms(for: query, declared: ["wy": [], "tx": [], "kw": []]) == ["tx", "wy", "kw"])
+        #expect(DownloadSourceSearch.platforms(for: query, declared: ["wy": [], "tx": [], "kw": [], "mg": []]) == ["tx", "wy", "kw", "mg"])
         query.kuwoID = "9"
         #expect(DownloadSourceSearch.platforms(for: query, declared: ["wy": [], "tx": [], "kw": []]) == ["tx", "wy", "kw"])
+    }
+
+    @Test func miguAndKuwoUseTheRequestedSourceNames() {
+        #expect(CustomSourcePin.platformName("mg") == "迷谷")
+        #expect(CustomSourcePin.platformName("kw") == "扣我")
+    }
+
+    @Test func miguSearchResultsAreMatchedAndExposeAudioTiers() throws {
+        let query = UnblockQuery(origin: .netease, title: "歌曲", artists: ["歌手"],
+                                 album: "专辑", durationMS: 180_000, neteaseID: 1)
+        let data = Data(#"{"code":"000000","songResultData":{"resultList":[[{"songId":"m1","copyrightId":"c1","name":"歌曲","singerList":[{"name":"歌手"}],"album":"专辑","albumId":"a1","duration":180,"img2":"/cover.jpg","audioFormats":[{"formatType":"PQ","asize":1234},{"formatType":"SQ","asize":5678}]}]]}}"#.utf8)
+        let song = try #require(MiguSongLookup.parse(data, query: query))
+        #expect(song.songID == "m1")
+        #expect(song.copyrightID == "c1")
+        #expect(song.coverURL == "https://d.musicapp.migu.cn/cover.jpg")
+        #expect(song.formats.map(\.token) == ["128k", "flac"])
+        #expect(song.formats.first?.size == "1.21 KB")
+    }
+
+    @Test func kuwoSearchResultsAreMatchedAndExposeAudioTiers() throws {
+        let query = UnblockQuery(origin: .netease, title: "歌曲", artists: ["歌手"],
+                                 album: "专辑", durationMS: 180_000, neteaseID: 1)
+        let data = Data(#"{"abslist":[{"MUSICRID":"MUSIC_123","SONGNAME":"歌曲","ARTIST":"歌手","ALBUM":"专辑","ALBUMID":"a1","DURATION":"180","N_MINFO":"level:master,bitrate:20900,format:flac,size:30;level:128k,bitrate:128,format:mp3,size:3.2;level:flac,bitrate:2000,format:flac,size:20","web_albumpic_short":"120/a.jpg"}]}"#.utf8)
+        let song = try #require(KuwoSongLookup.parse(data, query: query))
+        #expect(song.songID == "123")
+        #expect(song.coverURL == "https://img1.kuwo.cn/star/albumcover/500/a.jpg")
+        #expect(song.formats.map(\.token) == ["master", "128k", "flac"])
+        #expect(song.formats.first?.size == "30")
     }
 }

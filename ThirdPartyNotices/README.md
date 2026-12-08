@@ -15,6 +15,7 @@
 | 仓库 | 版本 | 许可证 | 在 Coda 中的位置 | 说明文件 |
 | --- | --- | --- | --- | --- |
 | 用户提供的 BitChord 源码树 | — | GPL-3.0 | Tidal 动态封面查询、播放页网格氛围背景及动态视频回退呈现 | [BitChord.md](BitChord.md) |
+| [lyswhut/lx-music-mobile](https://github.com/lyswhut/lx-music-mobile) | — | Apache-2.0 | `MiguSongLookup.swift`、`KuwoSongLookup.swift`（咪咕 / 酷我目录搜索与音质映射） | [LX-Y-Music-IOS.md](LX-Y-Music-IOS.md)、[许可证全文](LX-Y-Music-IOS-LICENSE) |
 | [dimitris-c/AudioStreaming](https://github.com/dimitris-c/AudioStreaming) | 1.2.8 `4d9bb98` | MIT | `Sources/Coda/Core/Player/Streaming`（iOS 播放） | [AudioStreaming.md](AudioStreaming.md) |
 | [youshen2/MeloX](https://github.com/youshen2/MeloX) | `a41ea0e`、`09713ed` | GPL-3.0-only | `Core/Player/Lyrics`、`LyricsCursor`、`DesktopLyricScrollTransition`、歌词排版与网易云歌词请求 | [MeloX.md](MeloX.md) |
 | [XIaodou0416/Beans-Music](https://github.com/XIaodou0416/Beans-Music) | `f988131` | MIT | QQ 音乐 / 酷狗 API 与登录（`Core/API/Providers`） | [Beans-Music.md](Beans-Music.md) |
@@ -76,6 +77,7 @@ Coda 整体以 AGPL-3.0-or-later 发布（[LICENSE](../LICENSE)）。各来源�
 - Kumone（LGPL-3.0）：LGPL-3.0 允许改按 GPL / AGPL 分发，原文保留在 [Kumone-LGPL-3.0.txt](Kumone-LGPL-3.0.txt)。
 - MeloX（GPL-3.0-only）：改编文件保持 GPL-3.0-only 并带 SPDX 文件头，全文见 [COPYING](../COPYING)；GPL-3.0 第 13 条允许与 AGPL-3.0 代码组合。
 - BitChord（GPL-3.0-only）：Tidal 动态封面查询文件保持 GPL-3.0-only 并带 SPDX 文件头；按 GPL-3.0 第 13 条与项目的 AGPL-3.0-or-later 代码组合。详见 [BitChord.md](BitChord.md)。
+- LX-Y-Music-IOS（Apache-2.0）：Migu 搜索签名、Kuwo 搜索映射与目录字段适配；其无内置播放地址适配器，Coda 仍使用用户配置的自定义音源脚本获取播放地址。许可证全文见 [LX-Y-Music-IOS-LICENSE](LX-Y-Music-IOS-LICENSE)。
 - libresoda（AGPL-3.0-or-later）：与项目许可一致，原文另见 [libresoda-AGPL-3.0.txt](libresoda-AGPL-3.0.txt)。
 - MIT、ISC、Apache-2.0 代码均可并入 AGPL-3.0 项目，保留各自的版权与许可声明。
 
