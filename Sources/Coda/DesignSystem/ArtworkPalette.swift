@@ -16,6 +16,11 @@ struct ArtworkColors: Equatable {
     )
 }
 
+struct ArtworkBottomPalette: Equatable {
+    let main: Color
+    let edge: Color
+}
+
 enum ArtworkPalette {
     private static var cache: [String: ArtworkColors] = [:]
 

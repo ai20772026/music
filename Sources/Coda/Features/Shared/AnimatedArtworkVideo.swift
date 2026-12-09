@@ -18,7 +18,8 @@ struct AnimatedArtworkVideo: View {
     var fitsFrame = false
     var preferredPeakBitRate: Double = 100_000_000
     var restartOnForeground = false
-    var onBottomColorChange: ((Color) -> Void)?
+    var samplesBottomColors = true
+    var onBottomColorChange: ((ArtworkBottomPalette) -> Void)?
 
     private var shouldPlay: Bool {
         isPlaying && !reduceMotion && applicationIsActive
@@ -36,6 +37,7 @@ struct AnimatedArtworkVideo: View {
         .onAppear {
             let isActive = UIApplication.shared.applicationState == .active
             applicationIsActive = isActive
+            playback.setBottomColorSamplingEnabled(samplesBottomColors)
             playback.configure(url: url, fallbackURL: fallbackURL, shouldPlay: isPlaying && !reduceMotion && isActive,
                                preferredPeakBitRate: preferredPeakBitRate)
         }
@@ -50,8 +52,11 @@ struct AnimatedArtworkVideo: View {
             playback.restart(url: url, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
                              preferredPeakBitRate: preferredPeakBitRate)
         }
-        .onChange(of: playback.sampledBottomColor) { color in
-            if let color { onBottomColorChange?(color) }
+        .onChange(of: samplesBottomColors) { enabled in
+            playback.setBottomColorSamplingEnabled(enabled)
+        }
+        .onChange(of: playback.sampledBottomPalette) { palette in
+            if let palette { onBottomColorChange?(palette) }
         }
         .onChange(of: isPlaying) { _ in
             if isPlaying && shouldPlay {
@@ -111,7 +116,7 @@ struct AnimatedArtworkVideo: View {
 private final class AnimatedArtworkPlayback: ObservableObject {
     @Published private(set) var player: AVPlayer?
     @Published private(set) var isReady = false
-    @Published private(set) var sampledBottomColor: Color?
+    @Published private(set) var sampledBottomPalette: ArtworkBottomPalette?
 
     private var currentURL: URL?
     private var endObserver: NSObjectProtocol?
@@ -124,6 +129,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private var seekGeneration = 0
     private var sampledVideoFrameCount = 0
     private var shouldPlay = false
+    private var shouldSampleBottomColors = true
     private var preferredPeakBitRate: Double = 100_000_000
 
     func configure(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
@@ -208,6 +214,13 @@ private final class AnimatedArtworkPlayback: ObservableObject {
 
     func updateFallbackURL(_ url: URL?) {
         fallbackURL = url
+    }
+
+    func setBottomColorSamplingEnabled(_ enabled: Bool) {
+        shouldSampleBottomColors = enabled
+        if enabled, shouldPlay, colorSamplingTask == nil, let videoOutput {
+            startColorSampling(videoOutput)
+        }
     }
 
     func resume(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
@@ -301,18 +314,20 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                 guard let self, let output else { return }
                 let itemTime = output.itemTime(forHostTime: CACurrentMediaTime())
                 if output.hasNewPixelBuffer(forItemTime: itemTime),
-                   let buffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil),
-                   let color = Self.bottomColor(in: buffer) {
+                   let buffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) {
                     self.sampledVideoFrameCount += 1
-                    self.sampledBottomColor = color
+                    if self.shouldSampleBottomColors,
+                       let palette = Self.bottomPalette(in: buffer) {
+                        self.sampledBottomPalette = palette
+                    }
                 }
-                do { try await Task.sleep(nanoseconds: 600_000_000) }
+                do { try await Task.sleep(nanoseconds: 1_000_000_000) }
                 catch { return }
             }
         }
     }
 
-    private static func bottomColor(in pixelBuffer: CVPixelBuffer) -> Color? {
+    private static func bottomPalette(in pixelBuffer: CVPixelBuffer) -> ArtworkBottomPalette? {
         CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
         guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else { return nil }
@@ -323,14 +338,43 @@ private final class AnimatedArtworkPlayback: ObservableObject {
 
         let pixels = baseAddress.assumingMemoryBound(to: UInt8.self)
         let xStep = max(1, width / 28)
-        let yStep = max(1, height / 80)
-        let firstRow = max(0, height - yStep * 5)
+        let yStep = max(1, height / 64)
+        let edgeStart = max(0, height - yStep * 8)
+        let mainStart = max(0, height - yStep * 24)
+        let main = averageColor(
+            pixels,
+            bytesPerRow: bytesPerRow,
+            width: width,
+            xStep: xStep,
+            yStep: yStep,
+            rows: mainStart..<edgeStart
+        )
+        let edge = averageColor(
+            pixels,
+            bytesPerRow: bytesPerRow,
+            width: width,
+            xStep: xStep,
+            yStep: yStep,
+            rows: edgeStart..<height
+        )
+        guard let main, let edge else { return nil }
+        return ArtworkBottomPalette(main: main, edge: edge)
+    }
+
+    private static func averageColor(
+        _ pixels: UnsafePointer<UInt8>,
+        bytesPerRow: Int,
+        width: Int,
+        xStep: Int,
+        yStep: Int,
+        rows: Range<Int>
+    ) -> Color? {
         var red = 0.0
         var green = 0.0
         var blue = 0.0
         var count = 0.0
 
-        for y in stride(from: firstRow, to: height, by: yStep) {
+        for y in stride(from: rows.lowerBound, to: rows.upperBound, by: yStep) {
             for x in stride(from: width / 5, to: width * 4 / 5, by: xStep) {
                 let offset = y * bytesPerRow + x * 4
                 blue += Double(pixels[offset]) / 255
@@ -399,6 +443,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         currentURL = nil
         fallbackURL = nil
         shouldPlay = false
+        sampledBottomPalette = nil
     }
 }
 

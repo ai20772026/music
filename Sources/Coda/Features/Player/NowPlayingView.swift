@@ -63,7 +63,8 @@ struct NowPlayingView: View {
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitArtworkVideoFrame: CGRect = .zero
-    @State private var portraitArtworkBottomColor: Color?
+    @State private var portraitArtworkBottomPalette: ArtworkBottomPalette?
+    @State private var portraitArtworkBlend = NowPlayingArtworkBlend.neutral
     @State private var portraitArtworkTransitionReady = false
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
@@ -164,7 +165,7 @@ struct NowPlayingView: View {
         }
         #endif
         .onChange(of: player.currentTrack?.id) { _ in
-            portraitArtworkBottomColor = nil
+            portraitArtworkBottomPalette = nil
             if playlistTrack != nil { playlistTrack = player.currentTrack }
             iPadComments = iPadPanel == .comments
                 ? player.currentTrack.map { SongCommentsStore(trackID: $0.id) } : nil
@@ -227,7 +228,7 @@ struct NowPlayingView: View {
 
     private var backdropBottomColor: Color {
         #if os(iOS)
-        portraitArtworkBottomColor ?? colors.secondary
+        portraitArtworkBottomPalette?.main ?? colors.secondary
         #else
         colors.secondary
         #endif
@@ -240,7 +241,10 @@ struct NowPlayingView: View {
                 NowPlayingBitChordBackdrop(
                     artwork: artworkImage,
                     artworkKey: player.currentTrack?.album.picUrl,
-                    colors: colors
+                    colors: colors,
+                    bottomPalette: portraitArtworkBottomPalette,
+                    blend: portraitArtworkBlend,
+                    isPlaying: player.isPlaying
                 )
                 #else
                 NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
@@ -253,6 +257,8 @@ struct NowPlayingView: View {
                     endPoint: .bottomTrailing
                 )
                 .ignoresSafeArea()
+                .animation(.easeInOut(duration: 0.85), value: colors)
+                .animation(.easeInOut(duration: 0.85), value: backdropBottomColor)
             }
         }
         .environment(\.colorScheme, backgroundColorScheme)
@@ -557,6 +563,11 @@ struct NowPlayingView: View {
             )
         }
         .coordinateSpace(name: "NowPlayingPortraitArtwork")
+        .onPreferenceChange(NowPlayingArtworkBlendPreferenceKey.self) { blend in
+            if blend.differs(from: portraitArtworkBlend) {
+                portraitArtworkBlend = blend
+            }
+        }
         .onPreferenceChange(PortraitArtworkFrameKey.self) { frame in
             guard frame.width > 0, frame.height > 0,
                   frame.minX.isFinite, frame.minY.isFinite,
@@ -717,6 +728,15 @@ struct NowPlayingView: View {
                     ? portraitArtworkPageFrame
                     : CGRect(x: headerLeading, y: 0, width: 72, height: 72)
             let sharedAnimatedArtworkURL = usesAnimatedArtwork ? portraitAnimatedArtworkURL : nil
+            let blend = NowPlayingArtworkBlend(
+                isFullBleed: isFullBleed,
+                extensionDistance: isFullBleed
+                    ? max(0, fullBleedFrame.maxY - portraitArtworkPageFrame.maxY)
+                    : 0,
+                artworkScale: isFullBleed
+                    ? fullBleedFrame.width / max(portraitArtworkPageFrame.width, 1)
+                    : 1
+            )
             NowPlayingPortraitArtwork(
                 image: artworkImage,
                 animatedArtworkURL: sharedAnimatedArtworkURL,
@@ -726,7 +746,8 @@ struct NowPlayingView: View {
                 isPlaying: player.isPlaying,
                 isFullBleed: isFullBleed,
                 showsStillImage: !usesAnimatedArtwork,
-                onBottomColorChange: { color in portraitArtworkBottomColor = color }
+                blend: blend,
+                onBottomColorChange: { palette in portraitArtworkBottomPalette = palette }
             )
                 .frame(width: displayedFrame.width, height: displayedFrame.height)
                 .position(x: displayedFrame.midX, y: displayedFrame.midY)
@@ -742,10 +763,17 @@ struct NowPlayingView: View {
                         : nil,
                     value: usesAnimatedArtwork
                 )
+                .animation(
+                    portraitArtworkTransitionReady
+                        ? PortraitPageMotion.artwork(reduced: reducePlayerMotion)
+                        : nil,
+                    value: blend
+                )
                 .animation(reducePlayerMotion ? nil : PortraitPageMotion.smooth(duration: 0.48),
                            value: player.isPlaying)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                .preference(key: NowPlayingArtworkBlendPreferenceKey.self, value: blend)
         }
     }
 
