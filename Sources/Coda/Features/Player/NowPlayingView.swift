@@ -58,6 +58,7 @@ struct NowPlayingView: View {
     @State private var showsSingleColumnLyrics = false
     @State private var loadedArtwork = CachedImageState()
     @State private var loadedArtworkColors: ArtworkColors = .fallback
+    @State private var animatedArtworkBottomColor: Color?
     @State private var portraitLyricsEntrancePresented = true
     @State private var portraitLyricsEntranceStartedAt: ContinuousClock.Instant?
     @State private var portraitLyricsExitStartedAt: ContinuousClock.Instant?
@@ -165,10 +166,18 @@ struct NowPlayingView: View {
         }
         #endif
         .onChange(of: player.currentTrack?.id) { _ in
+            #if os(iOS)
+            animatedArtworkBottomColor = nil
+            #endif
             if playlistTrack != nil { playlistTrack = player.currentTrack }
             iPadComments = iPadPanel == .comments
                 ? player.currentTrack.map { SongCommentsStore(trackID: $0.id) } : nil
         }
+        #if os(iOS)
+        .onChange(of: portraitUsesAnimatedArtwork) { isEnabled in
+            if !isEnabled { animatedArtworkBottomColor = nil }
+        }
+        #endif
         #if os(macOS)
         .onExitCommand {
             close()
@@ -240,6 +249,25 @@ struct NowPlayingView: View {
                 .animation(.easeInOut(duration: 0.85), value: colors)
             }
         }
+        #if os(iOS)
+        .overlay(alignment: .bottom) {
+            if portraitArtworkWasShown, portraitUsesAnimatedArtwork,
+               let animatedArtworkBottomColor {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: animatedArtworkBottomColor.opacity(0.12), location: 0.58),
+                        .init(color: animatedArtworkBottomColor.opacity(0.42), location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .animation(.easeInOut(duration: 0.3), value: animatedArtworkBottomColor)
+            }
+        }
+        #endif
         .environment(\.colorScheme, backgroundColorScheme)
     }
 
@@ -697,6 +725,9 @@ struct NowPlayingView: View {
                 image: artworkImage,
                 animatedArtworkURL: sharedAnimatedArtworkURL,
                 animatedArtworkFallbackURL: portraitAnimatedArtworkFallbackURL,
+                onAnimatedArtworkBottomColorChange: expanded
+                    ? { color in animatedArtworkBottomColor = color }
+                    : nil,
                 animatedArtworkRevision: artworkStore.animatedArtworkRevision,
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying,

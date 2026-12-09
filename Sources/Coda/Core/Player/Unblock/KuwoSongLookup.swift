@@ -79,9 +79,7 @@ actor KuwoSongLookup {
     }
 
     nonisolated static func parseSongs(_ data: Data) throws -> [KuwoSongReference] {
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw URLError(.cannotParseResponse)
-        }
+        let root = try rootObject(data)
         let rows = root["abslist"] as? [[String: Any]] ?? root["musiclist"] as? [[String: Any]] ?? []
         return rows.compactMap { item -> KuwoSongReference? in
             guard let rawID = string(item["MUSICRID"]) ?? string(item["musicrid"]) ?? string(item["rid"]) ?? string(item["id"]),
@@ -116,9 +114,7 @@ actor KuwoSongLookup {
     }
 
     nonisolated static func parsePlaylists(_ data: Data) throws -> [ProviderPlaylist] {
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw URLError(.cannotParseResponse)
-        }
+        let root = try rootObject(data)
         let rows = root["abslist"] as? [[String: Any]] ?? []
         return rows.compactMap { item in
             guard let rawID = string(item["playlistid"]) ?? string(item["id"]),
@@ -165,13 +161,66 @@ actor KuwoSongLookup {
     }
 
     nonisolated private static func entityRows(_ data: Data) throws -> [[String: Any]] {
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw URLError(.cannotParseResponse)
-        }
+        let root = try rootObject(data)
         return root["albumlist"] as? [[String: Any]]
             ?? root["abslist"] as? [[String: Any]]
             ?? root["musiclist"] as? [[String: Any]]
             ?? []
+    }
+
+    nonisolated private static func rootObject(_ data: Data) throws -> [String: Any] {
+        if let value = try? JSONSerialization.jsonObject(with: data),
+           let root = value as? [String: Any] {
+            return root
+        }
+        guard let source = String(data: data, encoding: .utf8) else {
+            throw URLError(.cannotParseResponse)
+        }
+        let normalized = normalizeSingleQuotedStrings(source)
+        guard let value = try? JSONSerialization.jsonObject(with: Data(normalized.utf8)),
+              let root = value as? [String: Any] else {
+            throw URLError(.cannotParseResponse)
+        }
+        return root
+    }
+
+    nonisolated private static func normalizeSingleQuotedStrings(_ source: String) -> String {
+        var result = ""
+        var quote: Character?
+        var escaped = false
+        for character in source {
+            if let activeQuote = quote {
+                if escaped {
+                    if activeQuote == "'" && character == "'" {
+                        result.append(character)
+                    } else {
+                        result.append("\\")
+                        result.append(character)
+                    }
+                    escaped = false
+                } else if character == "\\" {
+                    escaped = true
+                } else if character == activeQuote {
+                    result.append("\"")
+                    quote = nil
+                } else if activeQuote == "'" && character == "\"" {
+                    result.append("\\")
+                    result.append(character)
+                } else {
+                    result.append(character)
+                }
+            } else if character == "'" {
+                result.append("\"")
+                quote = character
+            } else if character == "\"" {
+                result.append(character)
+                quote = character
+            } else {
+                result.append(character)
+            }
+        }
+        if escaped { result.append("\\") }
+        return result
     }
 
     private enum SearchKind: Equatable { case songs, albums, artists, playlists }

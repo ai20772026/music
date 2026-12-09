@@ -157,7 +157,7 @@ struct LibraryView: View {
 
         private var position: CGFloat {
             let last = CGFloat(max(0, albums.count - 1))
-            let raw = CGFloat(selectedIndex) - dragTranslation / max(1, cardWidth * 0.58)
+            let raw = CGFloat(selectedIndex) - dragTranslation / max(1, cardWidth * 0.54)
             let bounded = min(last, max(0, raw))
             return bounded + (raw - bounded) * 0.24
         }
@@ -168,7 +168,7 @@ struct LibraryView: View {
             GeometryReader { geometry in
                 let height = min(geometry.size.height * 0.76, 360)
                 let width = min(geometry.size.width * 0.44, height * 1.08)
-                let step = width * 0.58
+                let step = width * 0.54
 
                 VStack(spacing: 0) {
                     HStack(alignment: .firstTextBaseline) {
@@ -196,15 +196,15 @@ struct LibraryView: View {
                                     let distance = CGFloat(index) - position
                                     albumCard(item.shown, index: index, width: width, height: height)
                                         .rotation3DEffect(
-                                            .degrees(Double(-distance * 38)),
+                                            .degrees(Double(-distance * 31)),
                                             axis: (x: 0, y: 1, z: 0),
-                                            perspective: 0.72
+                                            perspective: 0.62 + min(0.18, abs(distance) * 0.07)
                                         )
-                                        .rotationEffect(.degrees(Double(distance * 2.5)))
-                                        .scaleEffect(1 - min(0.18, abs(distance) * 0.08))
-                                        .offset(y: abs(distance) * 13 + max(0, distance) * 3)
-                                        .opacity(max(0.24, 1 - abs(distance) * 0.2))
-                                        .zIndex(-Double(abs(distance)))
+                                        .rotationEffect(.degrees(Double(distance * 2.2)))
+                                        .scaleEffect(1 - min(0.2, abs(distance) * 0.075))
+                                        .offset(y: abs(distance) * 18 + max(0, distance) * 3)
+                                        .opacity(max(0.28, 1 - abs(distance) * 0.18))
+                                        .zIndex(10 - Double(abs(distance)))
                                         .frame(width: width, height: height)
                                 }
                             }
@@ -278,30 +278,40 @@ struct LibraryView: View {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [Color.black.opacity(0.82), Color.black.opacity(0.5)],
+                                colors: [Color.white.opacity(0.24), Color.black.opacity(0.76)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .offset(x: 14, y: 8)
+
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.68), Color.black.opacity(0.9)],
                                 startPoint: .top,
                                 endPoint: .bottomTrailing
                             )
                         )
-                        .offset(x: 8, y: 5)
+                        .offset(x: 7, y: 4)
 
                     HStack(spacing: 0) {
                         VStack(spacing: 0) {
-                            HStack(spacing: 6) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(album.name)
                                     .font(.system(size: 15, weight: .bold))
                                     .lineLimit(1)
                                 if !album.artistName.isEmpty {
                                     Text(album.artistName)
-                                        .font(.system(size: 13, weight: .medium))
+                                        .font(.system(size: 11, weight: .medium))
                                         .lineLimit(1)
                                 }
-                                Spacer(minLength: 0)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .foregroundStyle(Color.black.opacity(0.88))
                             .padding(.horizontal, 12)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 38)
+                            .frame(height: 48)
                             .background(Self.bannerColors[index % Self.bannerColors.count])
 
                             CachedAsyncImage(url: album.picUrl?.resizedImageURL(768), animated: false) {
@@ -313,25 +323,31 @@ struct LibraryView: View {
                         Rectangle()
                             .fill(
                                 LinearGradient(
-                                    colors: [Color.white.opacity(0.28), Color.black.opacity(0.62)],
+                                    colors: [Color.white.opacity(0.42), Color.black.opacity(0.72)],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
                             )
-                            .frame(width: 10)
+                            .overlay(alignment: .leading) {
+                                Rectangle()
+                                    .fill(Color.white.opacity(0.28))
+                                    .frame(width: 1)
+                            }
+                            .frame(width: 14)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(.white.opacity(0.28), lineWidth: 1)
+                            .strokeBorder(.white.opacity(0.34), lineWidth: 1)
                     }
                 }
                 .frame(width: width, height: height)
-                .shadow(color: .black.opacity(0.3), radius: 22, x: 0, y: 14)
+                .shadow(color: .black.opacity(0.26), radius: 24, x: 0, y: 15)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(album.name), \(album.artistName)")
             .accessibilityHint("打开专辑详情")
+            .accessibilityIdentifier("libraryLandscapeAlbum-\(album.id)")
         }
 
         private func dragGesture(step: CGFloat) -> some Gesture {

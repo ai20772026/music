@@ -13,11 +13,12 @@ struct AnimatedArtworkVideo: View {
     @State private var applicationIsActive = true
 
     let url: URL
+    var onBottomColorChange: ((Color?) -> Void)?
     var fallbackURL: URL? = nil
     var isPlaying = true
     var reloadID = 0
     var fitsFrame = false
-    var preferredPeakBitRate: Double = 100_000_000
+    var preferredPeakBitRate: Double = 0
     var restartOnForeground = false
     var bottomBlurRadius: CGFloat?
     var bottomBlurOpacity: Double = 0.76
@@ -71,8 +72,12 @@ struct AnimatedArtworkVideo: View {
                                preferredPeakBitRate: preferredPeakBitRate)
         }
         .onChange(of: url) { value in
+            onBottomColorChange?(nil)
             playback.configure(url: value, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
                                preferredPeakBitRate: preferredPeakBitRate)
+        }
+        .onChange(of: playback.bottomColor) { value in
+            onBottomColorChange?(value?.color)
         }
         .onChange(of: fallbackURL) { value in
             playback.updateFallbackURL(value)
@@ -112,6 +117,7 @@ struct AnimatedArtworkVideo: View {
         }
         .onDisappear {
             playback.stop()
+            onBottomColorChange?(nil)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: playback.isReady)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: bottomBlurRadius)
@@ -140,10 +146,19 @@ struct AnimatedArtworkVideo: View {
     }
 }
 
+private struct AnimatedArtworkVideoColor: Equatable {
+    let red: Double
+    let green: Double
+    let blue: Double
+
+    var color: Color { Color(red: red, green: green, blue: blue) }
+}
+
 @MainActor
 private final class AnimatedArtworkPlayback: ObservableObject {
     @Published private(set) var player: AVPlayer?
     @Published private(set) var isReady = false
+    @Published private(set) var bottomColor: AnimatedArtworkVideoColor?
 
     private var currentURL: URL?
     private var endObserver: NSObjectProtocol?
@@ -156,7 +171,10 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private var seekGeneration = 0
     private var sampledVideoFrameCount = 0
     private var shouldPlay = false
-    private var preferredPeakBitRate: Double = 100_000_000
+    private var preferredPeakBitRate: Double = 0
+
+    // Keep the high-resolution still cover visible until the stream reaches HD.
+    private static let minimumArtworkFrameDimension = 1_024
 
     func configure(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
         self.preferredPeakBitRate = preferredPeakBitRate
@@ -166,6 +184,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             self.fallbackURL = fallbackURL
             let item = AVPlayerItem(url: url)
             item.preferredMaximumResolution = CGSize(width: 4096, height: 4096)
+            item.preferredForwardBufferDuration = 1.5
             if preferredPeakBitRate > 0 {
                 item.preferredPeakBitRate = preferredPeakBitRate
             }
@@ -183,7 +202,6 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self, self.player?.currentItem === item else { return }
                     let isReady = item.status == .readyToPlay
-                    self.isReady = isReady
                     if item.status == .failed,
                        let fallbackURL = self.fallbackURL,
                        fallbackURL != self.currentURL {
@@ -333,13 +351,76 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                 guard let self, let output else { return }
                 let itemTime = output.itemTime(forHostTime: CACurrentMediaTime())
                 if output.hasNewPixelBuffer(forItemTime: itemTime),
-                   output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) != nil {
+                   let pixelBuffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) {
                     self.sampledVideoFrameCount += 1
+                    let frameDimension = max(
+                        CVPixelBufferGetWidth(pixelBuffer),
+                        CVPixelBufferGetHeight(pixelBuffer)
+                    )
+                    if frameDimension >= Self.minimumArtworkFrameDimension {
+                        self.isReady = true
+                    }
+                    if self.isReady, let color = Self.sampleBottomColor(in: pixelBuffer) {
+                        self.updateBottomColor(color)
+                    }
                 }
                 do { try await Task.sleep(nanoseconds: 250_000_000) }
                 catch { return }
             }
         }
+    }
+
+    private func updateBottomColor(_ color: AnimatedArtworkVideoColor) {
+        if let current = bottomColor,
+           abs(current.red - color.red) < 0.015,
+           abs(current.green - color.green) < 0.015,
+           abs(current.blue - color.blue) < 0.015 {
+            return
+        }
+        bottomColor = color
+    }
+
+    private static func sampleBottomColor(in pixelBuffer: CVPixelBuffer) -> AnimatedArtworkVideoColor? {
+        guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_32BGRA,
+              CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly) == kCVReturnSuccess else {
+            return nil
+        }
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else { return nil }
+
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        guard width > 0, height > 0, bytesPerRow >= width * 4 else { return nil }
+        let pixels = baseAddress.assumingMemoryBound(to: UInt8.self)
+        let sampleWidth = 16
+        let sampleHeight = 4
+        let regionHeight = max(height / 10, 1)
+        let sampleStartX = width / 5
+        let sampleRangeWidth = max(width * 3 / 5, 1)
+        var red = 0.0
+        var green = 0.0
+        var blue = 0.0
+        var count = 0.0
+
+        for sampleY in 0..<sampleHeight {
+            let y = height - 1 - (sampleY * regionHeight / sampleHeight)
+            for sampleX in 0..<sampleWidth {
+                let x = sampleStartX + sampleX * sampleRangeWidth / sampleWidth
+                let offset = y * bytesPerRow + x * 4
+                blue += Double(pixels[offset]) / 255
+                green += Double(pixels[offset + 1]) / 255
+                red += Double(pixels[offset + 2]) / 255
+                count += 1
+            }
+        }
+
+        guard count > 0 else { return nil }
+        return AnimatedArtworkVideoColor(
+            red: red / count,
+            green: green / count,
+            blue: blue / count
+        )
     }
 
     private func seekToStartAndPlay(_ player: AVPlayer) {
@@ -398,6 +479,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         currentURL = nil
         fallbackURL = nil
         shouldPlay = false
+        bottomColor = nil
     }
 }
 

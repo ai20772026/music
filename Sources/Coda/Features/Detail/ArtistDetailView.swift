@@ -215,7 +215,8 @@ struct ArtistDetailView: View {
     private func detailHeader(_ artist: ArtistSummary, assets: DetailArtworkAssets?) -> some View {
         let foreground = assets?.palette.onBackground ?? Color.white
         let secondary = assets?.palette.onBackgroundVariant ?? Color.white.opacity(0.82)
-        return DetailArtworkHero(artworkURL: artist.picUrl, usesArtworkWash: true) {
+        return DetailArtworkHero(artworkURL: artist.picUrl, usesArtworkWash: true,
+                                 artworkPixelSize: 4096, bottomFadeHeight: 112) {
             VStack(spacing: 4) {
                 Text(artist.name)
                     .font(.system(size: 36, weight: .bold))

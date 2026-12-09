@@ -9,6 +9,8 @@ struct DetailArtworkHero<Content: View>: View {
     let artworkURL: String?
     var animatedArtworkURL: URL? = nil
     var usesArtworkWash = false
+    var artworkPixelSize = 2048
+    var bottomFadeHeight: CGFloat = 0
     @ViewBuilder var content: () -> Content
 
     @Environment(\.detailArtworkPalette) private var artworkPalette
@@ -36,7 +38,7 @@ struct DetailArtworkHero<Content: View>: View {
             ZStack(alignment: .top) {
                 pageColor
                 bleedLayer(
-                    CachedAsyncImage(url: artworkURL?.resizedImageURL(2048), animated: false) {
+                    CachedAsyncImage(url: artworkURL?.resizedImageURL(artworkPixelSize), animated: false) {
                         Theme.LikedMusic.cover
                     },
                     size: size
@@ -58,7 +60,7 @@ struct DetailArtworkHero<Content: View>: View {
                 #endif
                 if animatedArtworkURL == nil {
                     bleedLayer(
-                        CachedAsyncImage(url: artworkURL?.resizedImageURL(2048), animated: false) {
+                        CachedAsyncImage(url: artworkURL?.resizedImageURL(artworkPixelSize), animated: false) {
                             Theme.LikedMusic.cover
                         }
                         .blur(radius: 48)
@@ -96,6 +98,18 @@ struct DetailArtworkHero<Content: View>: View {
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, Theme.Spacing.phonePage)
                     .padding(.bottom, Theme.Spacing.page)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if bottomFadeHeight > 0 {
+                LinearGradient(
+                    colors: [pageColor, .clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: bottomFadeHeight)
+                .offset(y: bottomFadeHeight)
+                .allowsHitTesting(false)
             }
         }
         .aspectRatio(0.95, contentMode: .fit)

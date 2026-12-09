@@ -11,6 +11,7 @@ struct NowPlayingPortraitArtwork: View {
     let image: PlatformImage?
     let animatedArtworkURL: URL?
     let animatedArtworkFallbackURL: URL?
+    var onAnimatedArtworkBottomColorChange: ((Color?) -> Void)?
     let animatedArtworkRevision: Int
     let isArtworkPage: Bool
     let isPlaying: Bool
@@ -57,6 +58,7 @@ struct NowPlayingPortraitArtwork: View {
                 if let animatedArtworkURL {
                     AnimatedArtworkVideo(
                         url: animatedArtworkURL,
+                        onBottomColorChange: onAnimatedArtworkBottomColorChange,
                         fallbackURL: animatedArtworkFallbackURL,
                         isPlaying: true,
                         reloadID: animatedArtworkRevision,

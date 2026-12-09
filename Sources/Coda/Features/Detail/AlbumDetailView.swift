@@ -291,34 +291,49 @@ struct AlbumDetailView: View {
     private func albumHeader(_ album: AlbumDetail) -> some View {
         Group {
             if usesPlaylistStyle {
-                VStack(spacing: Theme.Spacing.component) {
-                    DetailArtworkHero(artworkURL: album.picUrl, animatedArtworkURL: animatedArtworkURL) {
-                        VStack(spacing: 4) {
-                            Text(album.name)
-                                .font(.system(size: 34, weight: .bold))
-                                .foregroundStyle(detailArtworkPalette.onBackground)
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2)
-                                .minimumScaleFactor(0.72)
-                                .accessibilityAddTraits(.isHeader)
-                            Text(album.artist?.name ?? String(localized: "专辑"))
-                                .font(Theme.Typography.secondary)
-                                .foregroundStyle(detailArtworkPalette.onBackgroundVariant)
-                                .lineLimit(1)
-                            Text(albumMetadata(album))
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(detailArtworkPalette.onBackgroundVariant)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+                if animatedArtworkURL != nil {
+                    VStack(spacing: Theme.Spacing.component) {
+                        DetailArtworkHero(artworkURL: album.picUrl, animatedArtworkURL: animatedArtworkURL) {
+                            VStack(spacing: 4) {
+                                Text(album.name)
+                                    .font(.system(size: 34, weight: .bold))
+                                    .foregroundStyle(detailArtworkPalette.onBackground)
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                                    .minimumScaleFactor(0.72)
+                                    .accessibilityAddTraits(.isHeader)
+                                Text(album.artist?.name ?? String(localized: "专辑"))
+                                    .font(Theme.Typography.secondary)
+                                    .foregroundStyle(detailArtworkPalette.onBackgroundVariant)
+                                    .lineLimit(1)
+                                Text(albumMetadata(album))
+                                    .font(Theme.Typography.caption)
+                                    .foregroundStyle(detailArtworkPalette.onBackgroundVariant)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
                         }
+                        albumActionRow(album)
+                        PlaylistSearchBar(
+                            text: $filter,
+                            isFocused: $searchFocused,
+                            placeholder: String(localized: "在专辑中搜索")
+                        )
+                        .padding(.horizontal, phoneLayout.contentInset)
                     }
-                    albumActionRow(album)
-                    PlaylistSearchBar(
-                        text: $filter,
-                        isFocused: $searchFocused,
-                        placeholder: String(localized: "在专辑中搜索")
-                    )
-                    .padding(.horizontal, phoneLayout.contentInset)
+                } else {
+                    PlaylistHeader(
+                        artworkURL: album.picUrl, title: album.name,
+                        subtitle: album.artist?.name ?? String(localized: "专辑"),
+                        avatarURL: album.artist?.picUrl,
+                        metadataText: albumMetadata(album),
+                        showsArtworkGlow: false,
+                        usesArtworkPageStyle: false,
+                        filter: $filter, searchFocused: $searchFocused,
+                        searchPlaceholder: String(localized: "在专辑中搜索")
+                    ) {
+                        albumActionRow(album)
+                    }
                 }
             } else {
                 PlaylistHeader(
@@ -326,7 +341,7 @@ struct AlbumDetailView: View {
                     subtitle: album.artist?.name ?? String(localized: "专辑"),
                     avatarURL: album.artist?.picUrl,
                     metadataText: albumMetadata(album),
-                    showsArtworkGlow: true,
+                    showsArtworkGlow: animatedArtworkURL != nil,
                     usesArtworkPageStyle: true,
                     filter: $filter, searchFocused: $searchFocused,
                     searchPlaceholder: String(localized: "在专辑中搜索")

@@ -154,6 +154,18 @@ extension MusicProviderTests {
         #expect(kuwo.formats.map(\.token) == ["320k"])
     }
 
+    @Test func kuwoSearchParsersAcceptSingleQuotedResponses() throws {
+        let songsJSON = #"{'abslist':[{'MUSICRID':'MUSIC_90','SONGNAME':'周杰伦\'s歌曲','ARTIST':'周杰伦','ALBUM':'专辑','DURATION':'180','ALBUMID':'123'}]}"#
+        let song = try #require(KuwoSongLookup.parseSongs(Data(songsJSON.utf8)).first)
+        #expect(song.songID == "90")
+        #expect(song.title == "周杰伦's歌曲")
+
+        let playlistsJSON = #"{'abslist':[{'playlistid':'2867496601','name':'周杰伦\'s歌单','songnum':'177','pic':'http://img.example/cover.jpg'}]}"#
+        let playlist = try #require(KuwoSongLookup.parsePlaylists(Data(playlistsJSON.utf8)).first)
+        #expect(playlist.kuwoPlaylistID == "2867496601")
+        #expect(playlist.name == "周杰伦's歌单")
+    }
+
     @Test func miguAndKuwoEntitySearchParsersKeepPlatformIdentifiers() throws {
         let miguAlbums = #"{"code":"000000","albumResultData":{"resultList":[[{"albumId":"album-1","name":"Migu Album","singer":"Singer","img1":"https://img.example/album.jpg","songNum":"12"}]]}}"#
         let album = try #require(MiguSongLookup.parseAlbums(Data(miguAlbums.utf8)).first)

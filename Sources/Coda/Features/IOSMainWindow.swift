@@ -1391,7 +1391,16 @@ public struct IOSMainWindow: View {
             content()
                 .appDestinations()
         }
-        .background(Color.clear)
+        .background {
+            GeometryReader { geometry in
+                appPageBackground(
+                    baseColor: Theme.LikedMusic.background(resolvedColorScheme),
+                    size: geometry.size,
+                    showsFluid: pageBackgroundEnabled
+                )
+            }
+            .ignoresSafeArea()
+        }
         // The title bar goes too; `landscapeBackButton` stands in for its back button.
         .environment(\.phoneLandscapeChrome, isPhoneLandscape)
     }

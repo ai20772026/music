@@ -28,13 +28,18 @@ extension View {
 
 private struct PageFormRows: ViewModifier {
     var background: Color?
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            content.listRowBackground(background ?? Color(uiColor: .secondarySystemBackground))
-        } else {
-            content
+        content.listRowBackground {
+            if reduceTransparency {
+                Rectangle()
+                    .fill(background ?? Platform.windowBackgroundColor)
+            } else {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+            }
         }
         #else
         content
@@ -84,8 +89,6 @@ private struct PageGroupedFormStyle: FormStyle {
 
 private struct PageFormSection: View {
     let section: SectionConfiguration
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -107,9 +110,8 @@ private struct PageFormSection: View {
                         }
                     }
                 }
-                .background(Theme.LikedMusic.surface(colorScheme)
-                                .opacity(pageBackgroundEnabled ? 0.72 : 1),
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .compatGlass(in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.07))

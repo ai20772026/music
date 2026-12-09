@@ -543,8 +543,10 @@ struct BilibiliView: View {
     @ObservedObject private var accountPresentation = BilibiliAccountPresentation.shared
     @State private var query = ""
     @State private var selectedVideo: BilibiliVideo?
+    private let favoritesOnly: Bool
 
     init(startsInFavorites: Bool = false, favoriteFolderID: Int64? = nil) {
+        favoritesOnly = startsInFavorites || favoriteFolderID != nil
         _model = StateObject(wrappedValue: BilibiliViewModel(
             startsInFavorites: startsInFavorites,
             favoriteFolderID: favoriteFolderID
@@ -553,6 +555,7 @@ struct BilibiliView: View {
 
     var body: some View {
         VStack(spacing: 12) {
+            if !favoritesOnly {
                 Picker("内容", selection: Binding(
                     get: { model.section },
                     set: { model.select($0); Task { await model.load(query: query) } }
@@ -563,19 +566,20 @@ struct BilibiliView: View {
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal)
+            }
 
-                if model.section == .search {
-                    HStack {
-                        TextField("搜索视频、BV 号或粘贴链接", text: $query)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .submitLabel(.search)
-                            .onSubmit { Task { await model.load(query: query) } }
-                        Button("搜索") { Task { await model.load(query: query) } }
-                            .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                    .padding(.horizontal)
+            if !favoritesOnly && model.section == .search {
+                HStack {
+                    TextField("搜索视频、BV 号或粘贴链接", text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .onSubmit { Task { await model.load(query: query) } }
+                    Button("搜索") { Task { await model.load(query: query) } }
+                        .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
+                .padding(.horizontal)
+            }
 
                 if let folderID = model.folderID {
                     HStack {
@@ -790,6 +794,8 @@ struct BilibiliLibraryFavoritesSection: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var requestID = UUID()
+    @State private var showingCreateFavoriteFolder = false
+    @State private var newFavoriteFolderTitle = ""
 
     private var horizontalInset: CGFloat {
         insetsHeaders ? Theme.Layout.contentInset : 0
@@ -797,8 +803,20 @@ struct BilibiliLibraryFavoritesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.component) {
-            SectionHeader(title: "比站收藏夹", subtitle: "\(folders.count)") {
-                openFavorites()
+            HStack {
+                SectionHeader(title: "比站收藏夹", subtitle: "\(folders.count)") {
+                    openFavorites()
+                }
+                Button(action: startCreatingFavoriteFolder) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 17, weight: .medium))
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable)
+                .foregroundStyle(.secondary)
+                .help("新建歌单")
+                .accessibilityLabel("新建歌单")
             }
             .padding(.horizontal, horizontalInset)
 
@@ -858,6 +876,13 @@ struct BilibiliLibraryFavoritesSection: View {
             }
         }
         .modifier(BilibiliAccountPresenter(presentation: presentation))
+        .alert("新建歌单", isPresented: $showingCreateFavoriteFolder) {
+            TextField("歌单名称", text: $newFavoriteFolderTitle)
+            Button("创建") { Task { await submitFavoriteFolderCreation() } }
+            Button("取消", role: .cancel) { newFavoriteFolderTitle = "" }
+        } message: {
+            Text("比站收藏夹")
+        }
         .onAppear { Task { await load() } }
         .onChange(of: presentation.canUseAccount) { _ in
             Task { await load() }
@@ -923,6 +948,33 @@ struct BilibiliLibraryFavoritesSection: View {
             openDestination(.accountManagement)
         } else {
             presentation.showsQRLogin = true
+        }
+    }
+
+    private func startCreatingFavoriteFolder() {
+        guard presentation.canUseAccount else {
+            openAccount()
+            return
+        }
+        newFavoriteFolderTitle = ""
+        showingCreateFavoriteFolder = true
+    }
+
+    @MainActor
+    private func submitFavoriteFolderCreation() async {
+        guard presentation.canUseAccount else {
+            openAccount()
+            return
+        }
+        do {
+            let folder = try await BilibiliIOSAPI.shared.createFavoriteFolder(title: newFavoriteFolderTitle)
+            if !folders.contains(where: { $0.id == folder.id }) {
+                folders.append(folder)
+            }
+            newFavoriteFolderTitle = ""
+            ToastCenter.shared.show(String(localized: "比站收藏夹已创建"))
+        } catch {
+            ToastCenter.shared.show(error.localizedDescription)
         }
     }
 
