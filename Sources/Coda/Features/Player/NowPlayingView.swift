@@ -64,8 +64,6 @@ struct NowPlayingView: View {
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitArtworkVideoFrame: CGRect = .zero
-    @State private var portraitArtworkBlend = NowPlayingArtworkBlend.neutral
-    @State private var animatedArtworkEdgeColors: [Color]?
     @State private var portraitArtworkTransitionReady = false
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
@@ -167,9 +165,6 @@ struct NowPlayingView: View {
         }
         #endif
         .onChange(of: player.currentTrack?.id) { _ in
-            #if os(iOS)
-            animatedArtworkEdgeColors = nil
-            #endif
             if playlistTrack != nil { playlistTrack = player.currentTrack }
             iPadComments = iPadPanel == .comments
                 ? player.currentTrack.map { SongCommentsStore(trackID: $0.id) } : nil
@@ -233,35 +228,8 @@ struct NowPlayingView: View {
     private var backdrop: some View {
         Group {
             if settings.nowPlayingArtworkBackdropEnabled {
-                #if os(iOS)
-                ZStack {
-                    if portraitShowsArtwork {
-                        NowPlayingBitChordBackdrop(
-                            artwork: artworkImage,
-                            artworkKey: player.currentTrack?.album.picUrl,
-                            colors: colors,
-                            blend: portraitArtworkBlend,
-                            animatedEdgeColors: portraitUsesAnimatedArtwork ? animatedArtworkEdgeColors : nil
-                        )
-                        .transition(.opacity)
-                    } else {
-                        NowPlayingFluidBackground(
-                            artwork: artworkImage,
-                            artworkKey: player.currentTrack?.album.picUrl,
-                            colors: colors,
-                            playing: player.isPlaying
-                        )
-                        .transition(.opacity)
-                    }
-                }
-                .animation(
-                    reducePlayerMotion ? nil : .easeInOut(duration: 0.45),
-                    value: portraitShowsArtwork
-                )
-                #else
                 NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
                                           colors: colors, playing: player.isPlaying)
-                #endif
             } else {
                 LinearGradient(
                     colors: [colors.primary.opacity(0.58), colors.secondary.opacity(0.72), colors.secondary],
@@ -574,11 +542,6 @@ struct NowPlayingView: View {
             )
         }
         .coordinateSpace(name: "NowPlayingPortraitArtwork")
-        .onPreferenceChange(NowPlayingArtworkBlendPreferenceKey.self) { blend in
-            if blend.differs(from: portraitArtworkBlend) {
-                portraitArtworkBlend = blend
-            }
-        }
         .onPreferenceChange(PortraitArtworkFrameKey.self) { frame in
             guard frame.width > 0, frame.height > 0,
                   frame.minX.isFinite, frame.minY.isFinite,
@@ -725,12 +688,11 @@ struct NowPlayingView: View {
                 : portraitArtworkPageFrame
             let layoutTopPadding: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
             let topBleed = layoutTopPadding + topSafeAreaInset
-            let bottomBleed = min(iPadMetadataHeight, 48)
             let fullBleedFrame = CGRect(
                 x: artworkFrame.midX - viewportWidth / 2,
                 y: artworkFrame.minY - topBleed,
                 width: viewportWidth,
-                height: artworkFrame.height + topBleed + bottomBleed
+                height: artworkFrame.height + topBleed
             )
             let isFullBleed = expanded && usesAnimatedArtwork
             let displayedFrame = isFullBleed
@@ -739,15 +701,6 @@ struct NowPlayingView: View {
                     ? portraitArtworkPageFrame
                     : CGRect(x: headerLeading, y: 0, width: 72, height: 72)
             let sharedAnimatedArtworkURL = usesAnimatedArtwork ? portraitAnimatedArtworkURL : nil
-            let blend = NowPlayingArtworkBlend(
-                isFullBleed: isFullBleed,
-                extensionDistance: isFullBleed
-                    ? max(0, fullBleedFrame.maxY - portraitArtworkPageFrame.maxY)
-                    : 0,
-                artworkScale: isFullBleed
-                    ? fullBleedFrame.width / max(portraitArtworkPageFrame.width, 1)
-                    : 1
-            )
             NowPlayingPortraitArtwork(
                 image: artworkImage,
                 animatedArtworkURL: sharedAnimatedArtworkURL,
@@ -756,13 +709,7 @@ struct NowPlayingView: View {
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying,
                 isFullBleed: isFullBleed,
-                showsStillImage: !usesAnimatedArtwork,
-                blend: blend,
-                onEdgeSample: { edgeColors in
-                    withAnimation(.easeInOut(duration: 0.65)) {
-                        animatedArtworkEdgeColors = edgeColors
-                    }
-                }
+                showsStillImage: !usesAnimatedArtwork
             )
                 .frame(width: displayedFrame.width, height: displayedFrame.height)
                 .position(x: displayedFrame.midX, y: displayedFrame.midY)
@@ -778,17 +725,10 @@ struct NowPlayingView: View {
                         : nil,
                     value: usesAnimatedArtwork
                 )
-                .animation(
-                    portraitArtworkTransitionReady
-                        ? PortraitPageMotion.artwork(reduced: reducePlayerMotion)
-                        : nil,
-                    value: blend
-                )
                 .animation(reducePlayerMotion ? nil : PortraitPageMotion.smooth(duration: 0.48),
                            value: player.isPlaying)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-                .preference(key: NowPlayingArtworkBlendPreferenceKey.self, value: blend)
         }
     }
 

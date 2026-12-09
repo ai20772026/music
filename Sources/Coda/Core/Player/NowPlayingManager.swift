@@ -457,6 +457,7 @@ final class NowPlayingManager {
         let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         info[MPMediaItemPropertyArtwork] = artwork
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        // Live Activity artwork remains sourced from the static album image.
     }
 
     private static func makeArtworkFrame(from pixelBuffer: CVPixelBuffer, context: CIContext) -> CGImage? {

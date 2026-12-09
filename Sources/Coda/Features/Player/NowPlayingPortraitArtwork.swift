@@ -16,8 +16,6 @@ struct NowPlayingPortraitArtwork: View {
     let isPlaying: Bool
     var isFullBleed = false
     var showsStillImage = true
-    var blend = NowPlayingArtworkBlend.neutral
-    var onEdgeSample: (([Color]) -> Void)? = nil
 
     @State private var bounceScale: CGFloat = 1
 
@@ -43,8 +41,7 @@ struct NowPlayingPortraitArtwork: View {
                     isPlaying: true,
                     reloadID: animatedArtworkRevision,
                     fitsFrame: !isFullBleed,
-                    restartOnForeground: true,
-                    onEdgeSample: onEdgeSample
+                    restartOnForeground: true
                 )
             }
         }
@@ -53,21 +50,6 @@ struct NowPlayingPortraitArtwork: View {
             cornerRadius: isFullBleed ? 0 : 12,
             style: .continuous
         ))
-        .mask {
-            if isFullBleed {
-                let start = Double(blend.coverFadeStart)
-                LinearGradient(stops: (0...16).map { index in
-                    let progress = Double(index) / 16
-                    let smooth = progress * progress * progress * (progress * (progress * 6 - 15) + 10)
-                    return Gradient.Stop(
-                        color: .black.opacity(1 - smooth),
-                        location: CGFloat(start + progress * (1 - start))
-                    )
-                }, startPoint: .top, endPoint: .bottom)
-            } else {
-                Rectangle().fill(.black)
-            }
-        }
         .scaleEffect(bounceScale)
         .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius, y: shadowOffset)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isPlaying)

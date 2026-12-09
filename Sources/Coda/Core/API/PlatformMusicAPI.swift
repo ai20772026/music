@@ -878,26 +878,13 @@ final class PlatformMusicAPI {
                     return .init(songs: try tracks(items.map(Self.providerSong)), albums: nil, artists: nil, playlists: nil,
                                  songCount: nil, albumCount: nil, artistCount: nil, playlistCount: nil)
                 case .albums:
-                    let songs = try await KuwoSongLookup.shared.searchSongs(keyword: keyword, page: page, limit: pageSize)
+                    let items = try await KuwoSongLookup.shared.searchAlbums(keyword: keyword, page: page, limit: pageSize)
                     try MusicProviderContext.shared.check(ticket)
-                    var seen = Set<String>()
-                    let items = songs.compactMap { song -> ProviderAlbum? in
-                        guard !song.albumID.isEmpty, seen.insert(song.albumID).inserted else { return nil }
-                        return ProviderAlbum(id: song.albumID, name: song.album, artistName: song.artists,
-                                             coverURL: URL(string: song.coverURL), source: .kuwo)
-                    }
                     return .init(songs: nil, albums: try registerProviderAlbums(items, provider: .kuwo), artists: nil, playlists: nil,
                                  songCount: nil, albumCount: nil, artistCount: nil, playlistCount: nil)
                 case .artists:
-                    let songs = try await KuwoSongLookup.shared.searchSongs(keyword: keyword, page: page, limit: pageSize)
+                    let items = try await KuwoSongLookup.shared.searchArtists(keyword: keyword, page: page, limit: pageSize)
                     try MusicProviderContext.shared.check(ticket)
-                    var seen = Set<String>()
-                    let items = songs.flatMap { song in
-                        song.artists.components(separatedBy: CharacterSet(charactersIn: "、/&"))
-                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
-                            .map { ProviderArtist(id: $0, name: $0, coverURL: URL(string: song.coverURL), source: .kuwo) }
-                    }
                     return .init(songs: nil, albums: nil, artists: try registerProviderArtists(items, provider: .kuwo), playlists: nil,
                                  songCount: nil, albumCount: nil, artistCount: nil, playlistCount: nil)
                 case .playlists:

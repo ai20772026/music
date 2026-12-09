@@ -8,6 +8,8 @@ struct LibraryView: View {
     @Binding var showLogin: Bool
     @Environment(\.openDestination) private var openDestination
     @EnvironmentObject private var account: AccountStore
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.phoneLandscapeChrome) private var phoneLandscapeChrome
     @ObservedObject private var aggregate = AggregateMode.shared
 
     var phoneLayout = PhonePageLayout()
@@ -22,6 +24,25 @@ struct LibraryView: View {
             }
         }
         .textCase(nil)
+        .background {
+            if isPhone && phoneLandscapeChrome && pageBackgroundEnabled {
+                GeometryReader { geometry in
+                    ZStack {
+                        Theme.LikedMusic.background(colorScheme)
+                        FlowingPaletteArtwork(
+                            palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
+                            paletteKey: "profile-\(pageBackgroundColorHex)",
+                            variant: 0,
+                            size: geometry.size,
+                            showsBaseGradient: false,
+                            isPageBackground: true
+                        )
+                    }
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+                .ignoresSafeArea()
+            }
+        }
         .appTabRootNavigationTitle(String(localized: "音乐库"))
         .panelRefresh(key: "ios-library:\(account.sessionRevision):\(account.libraryRevision):\(SidebarResources.playbackRevision)") { force in
             async let saved: Void = AggregateCollections.shared.refresh(force: force)

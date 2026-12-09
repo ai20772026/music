@@ -1025,16 +1025,14 @@ public struct IOSMainWindow: View {
         } else {
             tabInterface
                 .background {
-                    if pageBackgroundEnabled {
-                        GeometryReader { geometry in
-                            appPageBackground(
-                                baseColor: Theme.LikedMusic.background(resolvedColorScheme),
-                                size: geometry.size,
-                                showsFluid: showsPhoneSettingsArtworkBackground
-                            )
-                        }
-                        .ignoresSafeArea()
+                    GeometryReader { geometry in
+                        appPageBackground(
+                            baseColor: Theme.LikedMusic.background(resolvedColorScheme),
+                            size: geometry.size,
+                            showsFluid: pageBackgroundEnabled && showsPhoneSettingsArtworkBackground
+                        )
                     }
+                    .ignoresSafeArea()
                 }
                 .overlay {
                     let path = binding(for: selectedTab)
@@ -1411,8 +1409,9 @@ public struct IOSMainWindow: View {
     private func showsPhonePageArtworkBackground(for tab: IOSTab) -> Bool {
         guard pageBackgroundEnabled else { return false }
         let path = binding(for: tab).wrappedValue
-        guard selectedTab == tab else { return false }
-        return path.isEmpty
+        guard path.isEmpty else { return false }
+        if tab == .library && isPhoneLandscape { return false }
+        return selectedTab == tab || pagerTab == tab || leavingTab == tab
     }
 
     private var showsPhoneSettingsArtworkBackground: Bool {

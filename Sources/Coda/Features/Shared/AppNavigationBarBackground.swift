@@ -134,9 +134,6 @@ private struct AppRootNavigationTitle: ViewModifier {
                     }
                 }
             }
-            // While the title shows under the bar, the bar draws nothing over
-            // it, like UIKit's large-title scroll edge; one API for every release.
-            .compatHiddenNavigationBarBackground()
             #else
             .navigationTitle(compactWindowLayout ? "" : title)
             .toolbar {
@@ -213,6 +210,7 @@ private struct PhoneNavigationBackground: ViewModifier {
 /// Apply the compatible material to the existing bar, including its status-bar extension.
 private struct LegacyPhoneNavigationBackground: UIViewControllerRepresentable {
     let backgroundColor: Color?
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func makeUIViewController(context: Context) -> NavigationBackgroundController {
@@ -221,6 +219,7 @@ private struct LegacyPhoneNavigationBackground: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: NavigationBackgroundController, context: Context) {
         controller.pageBackground = backgroundColor.map { UIColor($0) }
+        controller.dark = colorScheme == .dark
         controller.reduceTransparency = reduceTransparency
         controller.applyAppearance()
     }
@@ -228,6 +227,7 @@ private struct LegacyPhoneNavigationBackground: UIViewControllerRepresentable {
 
 private final class NavigationBackgroundController: UIViewController {
     var pageBackground: UIColor?
+    var dark = false
     var reduceTransparency = false
 
     override func loadView() {
@@ -257,14 +257,34 @@ private final class NavigationBackgroundController: UIViewController {
             appearance.backgroundColor = pageBackground ?? .systemBackground
         } else {
             appearance.configureWithTransparentBackground()
-            appearance.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterial)
-            appearance.backgroundColor = pageBackground?.withAlphaComponent(0.12) ?? .clear
+            appearance.backgroundEffect = UIBlurEffect(style: dark
+                ? .systemUltraThinMaterialDark : .systemUltraThinMaterialLight)
+            appearance.backgroundColor = (dark ? UIColor.black : .white)
+                .withAlphaComponent(GlassSurfaceStyle.faceOpacity(dark: dark))
+            appearance.backgroundImage = faceHighlight()
+            appearance.shadowColor = UIColor.white.withAlphaComponent(
+                GlassSurfaceStyle.highlightOpacity(dark: dark) * 0.35)
         }
-        appearance.shadowColor = .clear
         bar.standardAppearance = appearance
         bar.scrollEdgeAppearance = appearance
         bar.compactAppearance = appearance
         bar.compactScrollEdgeAppearance = appearance
+    }
+
+    private func faceHighlight() -> UIImage {
+        let size = CGSize(width: 2, height: 128)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            let colors = [UIColor.white.withAlphaComponent(dark ? 0.07 : 0.18).cgColor,
+                          UIColor.white.withAlphaComponent(0.01).cgColor,
+                          UIColor.black.withAlphaComponent(dark ? 0.06 : 0.02).cgColor]
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                         colors: colors as CFArray, locations: [0, 0.5, 1]) {
+                renderer.cgContext.drawLinearGradient(gradient, start: .zero,
+                    end: CGPoint(x: 0, y: size.height), options: [])
+            }
+        }.resizableImage(withCapInsets: .zero, resizingMode: .stretch)
     }
 }
 

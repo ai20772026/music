@@ -124,23 +124,25 @@ actor MiguSongLookup {
     nonisolated static func parseAlbums(_ data: Data) throws -> [ProviderAlbum] {
         let rows = try resultRows(data, section: "albumResultData")
         return rows.compactMap { item in
-            guard let id = string(item["albumId"]) ?? string(item["id"]),
-                  let name = string(item["name"]) ?? string(item["albumName"]) ?? string(item["title"]) else { return nil }
-            let artist = string(item["singer"]) ?? string(item["artist"]) ?? singerNames(item)
+            guard let id = string(item["albumId"]) ?? string(item["albumID"]) ?? string(item["albumCode"]) ?? string(item["id"]),
+                  let name = string(item["name"]) ?? string(item["albumName"]) ?? string(item["album"]) ?? string(item["title"]) else { return nil }
+            let artist = string(item["singer"]) ?? string(item["artist"]) ?? string(item["singerName"]) ?? singerNames(item)
             let image = string(item["img3"]) ?? string(item["img2"]) ?? string(item["img1"])
+                ?? string(item["picUrl"]) ?? string(item["albumPicUrl"])
                 ?? string((item["imgItems"] as? [[String: Any]])?.first?["img"])
             return ProviderAlbum(id: id, name: name, artistName: artist, coverURL: image.flatMap(imageURL), source: .migu,
-                                 trackCount: integer(item["songNum"]) ?? integer(item["musicNum"]))
+                                 trackCount: integer(item["songNum"]) ?? integer(item["musicNum"]) ?? integer(item["songCount"]))
         }
     }
 
     nonisolated static func parseArtists(_ data: Data) throws -> [ProviderArtist] {
         let rows = try resultRows(data, section: "singerResultData")
         return rows.compactMap { item in
-            guard let id = string(item["singerId"]) ?? string(item["id"]),
-                  let name = string(item["singerName"]) ?? string(item["name"]) else { return nil }
+            guard let id = string(item["singerId"]) ?? string(item["singerID"]) ?? string(item["artistId"]) ?? string(item["id"]),
+                  let name = string(item["singerName"]) ?? string(item["artistName"]) ?? string(item["singer"]) ?? string(item["name"]) else { return nil }
             let image = string(item["img3"]) ?? string(item["img2"]) ?? string(item["img1"])
-                ?? string(item["pic"]) ?? string(item["avatar"])
+                ?? string(item["pic"]) ?? string(item["avatar"]) ?? string(item["picUrl"])
+                ?? string((item["singerPicUrl"] as? [[String: Any]])?.first?["img"])
             return ProviderArtist(id: id, name: name, coverURL: image.flatMap(imageURL), source: .migu)
         }
     }
@@ -148,9 +150,9 @@ actor MiguSongLookup {
     nonisolated static func parsePlaylists(_ data: Data) throws -> [ProviderPlaylist] {
         let rows = try resultRows(data, section: "songListResultData", listKey: "result")
         return rows.compactMap { item in
-            guard let id = string(item["id"]) ?? string(item["musicListId"]),
+            guard let id = string(item["id"]) ?? string(item["musicListId"]) ?? string(item["playlistId"]),
                   let numericID = Int(id),
-                  let name = string(item["name"]) else { return nil }
+                  let name = string(item["name"]) ?? string(item["musicListName"]) else { return nil }
             let image = string(item["musicListPicUrl"]) ?? string(item["picUrl"]) ?? string(item["img"])
             var playlist = ProviderPlaylist(id: numericID, name: name, coverURL: image.flatMap(imageURL),
                                             trackCount: integer(item["musicNum"]) ?? 0, source: .migu)
@@ -163,13 +165,21 @@ actor MiguSongLookup {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw URLError(.cannotParseResponse)
         }
-        guard String(describing: root["code"] ?? "") == "000000",
-              let result = root[section] as? [String: Any],
-              let value = result[listKey] else { return [] }
+        guard String(describing: root["code"] ?? "") == "000000" else { return [] }
+        let payload = root["data"] as? [String: Any] ?? root
+        guard let result = payload[section] as? [String: Any] else { return [] }
+        let value = result[listKey] ?? result["result"] ?? result["list"] ?? result["items"]
         if let rows = value as? [[Any]] {
             return rows.flatMap { $0.compactMap { $0 as? [String: Any] } }
         }
-        return value as? [[String: Any]] ?? []
+        if let rows = value as? [[String: Any]] { return rows }
+        if let nested = value as? [String: Any] {
+            return (nested["resultList"] as? [[String: Any]])
+                ?? (nested["list"] as? [[String: Any]])
+                ?? (nested["items"] as? [[String: Any]])
+                ?? []
+        }
+        return []
     }
 
     nonisolated private static func parseSongRows(_ items: [[String: Any]]) -> [MiguSongReference] {

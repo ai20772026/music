@@ -16,6 +16,7 @@ struct ArtistDetailView: View {
     @State private var errorMessage: String?
     @State private var refreshGate = PanelRefreshGate()
     @State private var authentication: String?
+    @State private var artworkAssets: DetailArtworkAssets?
 
     private let player = PlayerService.shared
     @Environment(\.openDestination) private var openDestination
@@ -24,6 +25,9 @@ struct ArtistDetailView: View {
     private var layout = ProfileDetailLayout()
 
     private var isCompact: Bool { layout.isCompact }
+    private var recentAlbum: AlbumSummary? {
+        albums.max { $0.publishTime < $1.publishTime }
+    }
 
     var phoneLayout = PhonePageLayout()
     private var usesPhoneHeader: Bool { phoneLayout.isEnabled }
@@ -33,10 +37,16 @@ struct ArtistDetailView: View {
     }
 
     var body: some View {
-        ProfileDetailPage(artworkBackdropURL: artist?.picUrl, usesArtworkBackdrop: true) {
+        ProfileDetailPage(artworkBackdropURL: artist?.picUrl, usesArtworkBackdrop: true,
+                          usesArtworkWash: true) {
             if let artist {
                 profileHeader(artist)
                 artistActions(artist)
+                if let recentAlbum {
+                    SectionHeader(title: "最近专辑")
+                        .padding(.horizontal, layout.contentInset)
+                    recentAlbumCard(recentAlbum)
+                }
                 if !hotSongs.isEmpty {
                     SectionHeader(title: "热门单曲", action: {
                     openDestination(.artistSection(artistID, .songs))
@@ -111,6 +121,9 @@ struct ArtistDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .task(id: artist?.picUrl) {
+            await loadArtworkAssets()
+        }
         .panelRefresh(key: "artist:\(artistID):\(account.libraryRevision):\(MusicProviderContext.shared.authenticationKey ?? "guest")") {
             await load(force: $0)
         }
@@ -196,10 +209,13 @@ struct ArtistDetailView: View {
 
     @ViewBuilder
     private func profileHeader(_ artist: ArtistSummary) -> some View {
-        detailHeader(artist)
+        detailHeader(artist, assets: artworkAssets)
     }
 
-    private func detailHeader(_ artist: ArtistSummary) -> some View {
+    private func detailHeader(_ artist: ArtistSummary, assets: DetailArtworkAssets?) -> some View {
+        let foreground = assets?.palette.onBackground ?? Color.white
+        let secondary = assets?.palette.onBackgroundVariant ?? Color.white.opacity(0.82)
+        let fadeColor = assets?.palette.wash ?? Color.black
         ZStack(alignment: .bottom) {
             CachedAsyncImage(url: artist.picUrl?.resizedImageURL(1200), animated: false)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -207,9 +223,9 @@ struct ArtistDetailView: View {
 
             LinearGradient(
                 stops: [
-                    .init(color: .clear, location: 0.28),
-                    .init(color: .black.opacity(0.18), location: 0.56),
-                    .init(color: .black.opacity(0.82), location: 1)
+                    .init(color: .clear, location: 0.24),
+                    .init(color: fadeColor.opacity(0.34), location: 0.62),
+                    .init(color: fadeColor, location: 1)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -217,25 +233,26 @@ struct ArtistDetailView: View {
 
             VStack(spacing: 4) {
                 Text(artist.name)
-                    .font(.system(size: 32, weight: .bold))
+                    .font(.system(size: 36, weight: .bold))
                     .lineLimit(2)
                     .minimumScaleFactor(0.72)
-                    .shadow(color: .black.opacity(0.36), radius: 12, y: 2)
+                    .shadow(color: assets?.isDark == false ? .white.opacity(0.20) : .black.opacity(0.30),
+                            radius: 12, y: 2)
 
                 if !artist.alias.isEmpty {
                     Text(artist.alias.joined(separator: " / "))
                         .font(.subheadline)
                         .lineLimit(1)
-                        .foregroundStyle(.white.opacity(0.82))
+                        .foregroundStyle(secondary)
                 }
 
                 Text(provider == .netease
                      ? "\(artist.musicSize) 首歌曲 · \(artist.albumSize) 张专辑"
                      : "\(hotSongs.count) 首热门歌曲")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.82))
+                    .foregroundStyle(secondary)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(foreground)
             .multilineTextAlignment(.center)
             .padding(.horizontal, layout.contentInset)
             .padding(.bottom, 16)
@@ -261,6 +278,66 @@ struct ArtistDetailView: View {
             .accessibilityLabel("更多操作")
             .accessibilityIdentifier("artistMoreActions")
         }
+        .animation(.easeInOut(duration: 0.4), value: assets?.palette)
+    }
+
+    private func recentAlbumCard(_ album: AlbumSummary) -> some View {
+        NavigationLink(value: Destination.album(album.id)) {
+            HStack(spacing: Theme.Spacing.component) {
+                CachedAsyncImage(url: album.picUrl?.resizedImageURL(256), animated: false) {
+                    Theme.LikedMusic.cover
+                }
+                .frame(width: 76, height: 76)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                    Text(album.publishYear.isEmpty ? "最新发行" : album.publishYear)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(artworkAssets?.palette.onBackgroundVariant ?? Color.secondary)
+                    Text(album.name)
+                        .font(Theme.Typography.cardTitle)
+                        .foregroundStyle(artworkAssets?.palette.onBackground ?? Color.primary)
+                        .lineLimit(2)
+                    Text(album.artistName)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(artworkAssets?.palette.onBackgroundVariant ?? Color.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(artworkAssets?.palette.onBackgroundVariant ?? Color.secondary)
+            }
+            .padding(Theme.Spacing.component)
+            .background(
+                (artworkAssets?.palette.elevated ?? Color.clear).opacity(0.84),
+                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(.white.opacity(artworkAssets?.isDark == true ? 0.12 : 0.35), lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, layout.contentInset)
+        .animation(.easeInOut(duration: 0.4), value: artworkAssets?.palette)
+    }
+
+    private func loadArtworkAssets() async {
+        guard let artwork = artist?.picUrl, let url = URL(string: artwork) else {
+            artworkAssets = nil
+            return
+        }
+        let provider = DetailArtworkProvider.shared
+        let cached = await provider.cachedAssets(for: url)
+        let loaded: DetailArtworkAssets?
+        if let cached {
+            loaded = cached
+        } else {
+            loaded = await provider.assets(for: url)
+        }
+        guard !Task.isCancelled, artist?.picUrl == artwork else { return }
+        artworkAssets = loaded
     }
 
     private func artistActions(_ artist: ArtistSummary) -> some View {

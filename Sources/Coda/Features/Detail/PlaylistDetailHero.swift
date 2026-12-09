@@ -14,6 +14,7 @@ struct PlaylistHeader<Actions: View>: View {
     let avatarURL: String?
     let metadataText: String
     var showsArtworkGlow = false
+    var usesArtworkPageStyle = false
     @Binding var filter: String
     @Binding var searchFocused: Bool
     var searchPlaceholder: String = String(localized: "在歌单中搜索")
@@ -45,6 +46,7 @@ struct PlaylistHeader<Actions: View>: View {
                                            subtitle: subtitle, avatarURL: avatarURL,
                                            metadataText: metadataText,
                                            showsArtworkGlow: showsArtworkGlow,
+                                           usesArtworkPageStyle: usesArtworkPageStyle,
                                            isLoading: isLoading,
                                            bottomPadding: 0, actions: actions)
                 }
@@ -93,7 +95,9 @@ struct PlaylistDetailHero<Actions: View>: View {
     var circularArtwork = false
     var showsAvatar = true
     var showsArtworkGlow = false
+    var usesArtworkPageStyle = false
     var isLoading = false
+    @Environment(\.detailArtworkPalette) private var artworkPalette
     var bottomPadding: CGFloat = Theme.Spacing.small
     @ViewBuilder var actions: () -> Actions
 
@@ -117,66 +121,70 @@ struct PlaylistDetailHero<Actions: View>: View {
 
     private var phoneHero: some View {
         VStack(spacing: 0) {
-            artwork
-                .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
-                .accessibilityHidden(true)
+            if usesArtworkPageStyle {
+                artworkPageHero
+            } else {
+                artwork
+                    .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
+                    .accessibilityHidden(true)
 
-            Group {
-                if isLoading {
-                    SkeletonView(cornerRadius: 4)
-                        .frame(width: min(availableWidth - 48, 220), height: titleLineHeight)
-                } else {
-                    Text(title)
-                        .font(Theme.Typography.detailTitle)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .accessibilityAddTraits(.isHeader)
+                Group {
+                    if isLoading {
+                        SkeletonView(cornerRadius: 4)
+                            .frame(width: min(availableWidth - 48, 220), height: titleLineHeight)
+                    } else {
+                        Text(title)
+                            .font(Theme.Typography.detailTitle)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                 }
-            }
-            .padding(.top, Theme.Spacing.page)
-            .padding(.horizontal, phoneLayout.contentInset)
+                .padding(.top, Theme.Spacing.page)
+                .padding(.horizontal, phoneLayout.contentInset)
 
-            HStack(spacing: Theme.Spacing.small) {
-                if showsAvatar {
-                    Group {
-                        if isLoading {
-                            SkeletonView(cornerRadius: 12)
-                        } else {
-                            CachedAsyncImage(url: avatarURL?.resizedImageURL(80), animated: false) {
-                                Image(systemName: "person.crop.circle.fill")
-                                    .resizable()
-                                    .foregroundStyle(.secondary)
+                HStack(spacing: Theme.Spacing.small) {
+                    if showsAvatar {
+                        Group {
+                            if isLoading {
+                                SkeletonView(cornerRadius: 12)
+                            } else {
+                                CachedAsyncImage(url: avatarURL?.resizedImageURL(80), animated: false) {
+                                    Image(systemName: "person.crop.circle.fill")
+                                        .resizable()
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                         }
+                        .frame(width: 24, height: 24)
+                        .clipShape(Circle())
+                        .accessibilityHidden(true)
                     }
-                    .frame(width: 24, height: 24)
-                    .clipShape(Circle())
-                    .accessibilityHidden(true)
+                    if isLoading {
+                        SkeletonView(cornerRadius: 4).frame(width: 112, height: subtitleLineHeight)
+                    } else {
+                        Text(subtitle)
+                            .font(Theme.Typography.secondary)
+                            .lineLimit(1)
+                    }
                 }
-                if isLoading {
-                    SkeletonView(cornerRadius: 4).frame(width: 112, height: subtitleLineHeight)
-                } else {
-                    Text(subtitle)
-                        .font(Theme.Typography.secondary)
-                        .lineLimit(1)
-                }
-            }
-            .padding(.top, Theme.Spacing.small)
-            .padding(.horizontal, phoneLayout.contentInset)
+                .padding(.top, Theme.Spacing.small)
+                .padding(.horizontal, phoneLayout.contentInset)
 
-            Group {
-                if isLoading {
-                    SkeletonView(cornerRadius: 4).frame(width: 180, height: metadataLineHeight)
-                } else {
-                    Text(metadataText)
-                        .font(Theme.Typography.secondary.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                Group {
+                    if isLoading {
+                        SkeletonView(cornerRadius: 4).frame(width: 180, height: metadataLineHeight)
+                    } else {
+                        Text(metadataText)
+                            .font(Theme.Typography.secondary.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
+                .padding(.top, Theme.Spacing.small)
+                .padding(.horizontal, phoneLayout.contentInset)
             }
-            .padding(.top, Theme.Spacing.small)
-            .padding(.horizontal, phoneLayout.contentInset)
 
             actions()
                 .padding(.top, Theme.Spacing.component)
@@ -191,6 +199,60 @@ struct PlaylistDetailHero<Actions: View>: View {
                     .onChange(of: geometry.size.width) { availableWidth = $0 }
             }
         }
+    }
+
+    private var artworkPageHero: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .bottom) {
+                CachedAsyncImage(url: artworkURL?.resizedImageURL(1536), animated: false) {
+                    Theme.LikedMusic.cover
+                }
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipped()
+                .overlay {
+                    #if os(iOS)
+                    if let animatedArtworkURL {
+                        AnimatedArtworkVideo(url: animatedArtworkURL, fitsFrame: true)
+                    }
+                    #endif
+                }
+
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.34),
+                        .init(color: artworkPalette.background.opacity(0.48), location: 0.72),
+                        .init(color: artworkPalette.background, location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                VStack(spacing: 4) {
+                    Text(title)
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(artworkPalette.onBackground)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.72)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(subtitle)
+                        .font(Theme.Typography.secondary)
+                        .foregroundStyle(artworkPalette.onBackgroundVariant)
+                        .lineLimit(1)
+                    Text(metadataText)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(artworkPalette.onBackgroundVariant)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .padding(.horizontal, phoneLayout.contentInset)
+                .padding(.bottom, Theme.Spacing.page)
+                .frame(maxWidth: .infinity)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
+        }
+        .aspectRatio(1, contentMode: .fit)
     }
 
     private var artwork: some View {

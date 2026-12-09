@@ -296,6 +296,7 @@ struct AlbumDetailView: View {
             avatarURL: album.artist?.picUrl,
             metadataText: album.publishTime > 0 ? "\(tracks.count) 首歌曲 · \(totalDuration) · \(Formatters.date(fromMS: album.publishTime))" : "\(tracks.count) 首歌曲 · \(totalDuration)",
             showsArtworkGlow: true,
+            usesArtworkPageStyle: true,
             filter: $filter, searchFocused: $searchFocused,
             searchPlaceholder: String(localized: "在专辑中搜索")
         ) {

@@ -49,6 +49,18 @@ actor KuwoSongLookup {
         return try Self.parsePlaylists(data)
     }
 
+    func searchAlbums(keyword: String, page: Int, limit: Int) async throws -> [ProviderAlbum] {
+        let keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return [] }
+        return try Self.parseAlbums(await Self.search(keyword, page: page, limit: limit, kind: .albums))
+    }
+
+    func searchArtists(keyword: String, page: Int, limit: Int) async throws -> [ProviderArtist] {
+        let keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return [] }
+        return try Self.parseArtists(await Self.search(keyword, page: page, limit: limit, kind: .artists))
+    }
+
     func albumSongs(id: String, page: Int = 1, limit: Int = 100) async throws -> [KuwoSongReference] {
         try Self.parseSongs(await Self.albumData(id: id, page: page, limit: limit))
     }
@@ -120,7 +132,49 @@ actor KuwoSongLookup {
         }
     }
 
-    private enum SearchKind: Equatable { case songs, playlists }
+    nonisolated static func parseAlbums(_ data: Data) throws -> [ProviderAlbum] {
+        try entityRows(data).compactMap { item in
+            guard let id = string(item["ALBUMID"]) ?? string(item["albumid"]) ?? string(item["albumId"]) ?? string(item["id"]),
+                  let name = string(item["ALBUM"]) ?? string(item["album"]) ?? string(item["albumName"]) ?? string(item["name"]) else {
+                return nil
+            }
+            let artist = decode(string(item["ARTIST"]) ?? string(item["artist"]) ?? string(item["artistName"]) ?? "")
+            let image = string(item["hts_img"]) ?? string(item["img"]) ?? string(item["web_albumpic_short"])
+                ?? string(item["pic"]) ?? string(item["cover"])
+            return ProviderAlbum(id: id, name: decode(name), artistName: artist,
+                                 coverURL: image.flatMap(imageURL), source: .kuwo,
+                                 trackCount: integer(item["SONGNUM"]) ?? integer(item["songnum"]) ?? integer(item["musiccnt"]))
+        }
+    }
+
+    nonisolated static func parseArtists(_ data: Data) throws -> [ProviderArtist] {
+        try entityRows(data).compactMap { item in
+            guard let id = string(item["ARTISTID"]) ?? string(item["artistid"]) ?? string(item["artistId"]) ?? string(item["id"]),
+                  let name = string(item["ARTIST"]) ?? string(item["artist"]) ?? string(item["artistName"]) ?? string(item["name"]) else {
+                return nil
+            }
+            let image = string(item["hts_PICPATH"]) ?? string(item["PICPATH"])
+                ?? string(item["pic"]) ?? string(item["img"]) ?? string(item["avatar"])
+            let url = image.flatMap { value -> URL? in
+                if value.hasPrefix("http") { return imageURL(value) }
+                let base = string(item["BASEPICPATH"]) ?? "https://img1.kuwo.cn/star/starheads/"
+                return imageURL(base + value)
+            }
+            return ProviderArtist(id: id, name: decode(name), coverURL: url, source: .kuwo)
+        }
+    }
+
+    nonisolated private static func entityRows(_ data: Data) throws -> [[String: Any]] {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw URLError(.cannotParseResponse)
+        }
+        return root["albumlist"] as? [[String: Any]]
+            ?? root["abslist"] as? [[String: Any]]
+            ?? root["musiclist"] as? [[String: Any]]
+            ?? []
+    }
+
+    private enum SearchKind: Equatable { case songs, albums, artists, playlists }
 
     private static func search(_ keyword: String, page: Int, limit: Int, kind: SearchKind = .songs) async throws -> Data {
         var components = URLComponents(string: "https://search.kuwo.cn/r.s")
@@ -161,7 +215,18 @@ actor KuwoSongLookup {
             URLQueryItem(name: "mobi", value: "1"),
             URLQueryItem(name: "issubtitle", value: "1"),
         ]
-        queryItems.append(URLQueryItem(name: "ft", value: "music"))
+        let feature: String
+        switch kind {
+        case .songs: feature = "music"
+        case .albums: feature = "album"
+        case .artists: feature = "artist"
+        case .playlists: feature = "playlist"
+        }
+        queryItems.append(URLQueryItem(name: "ft", value: feature))
+        if kind == .albums || kind == .artists {
+            queryItems.append(URLQueryItem(name: "keyset", value: feature))
+            queryItems.append(URLQueryItem(name: "plat", value: "pc"))
+        }
         components?.queryItems = queryItems
         guard let url = components?.url else { throw URLError(.badURL) }
         return try await fetch(url)
@@ -244,6 +309,15 @@ actor KuwoSongLookup {
         if let number = value as? NSNumber { return number.doubleValue }
         if let string = value as? String { return Double(string) ?? 0 }
         return 0
+    }
+
+    nonisolated private static func imageURL(_ value: String) -> URL? {
+        if value.hasPrefix("http://") {
+            return URL(string: "https://" + String(value.dropFirst("http://".count)))
+        }
+        if value.hasPrefix("https://") { return URL(string: value) }
+        guard !value.isEmpty else { return nil }
+        return URL(string: "https://img1.kuwo.cn/star/albumcover/\(value.replacingOccurrences(of: "120/", with: "500/"))")
     }
 
     nonisolated private static func decode(_ value: String) -> String {

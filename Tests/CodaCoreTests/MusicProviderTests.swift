@@ -180,6 +180,34 @@ extension MusicProviderTests {
         let kuwoSong = try #require(KuwoSongLookup.parseSongs(Data(kuwoAlbum.utf8)).first)
         #expect(kuwoSong.songID == "90")
         #expect(kuwoSong.albumID == "album-kw")
+
+        let kuwoAlbums = #"{"albumlist":[{"albumid":"album-kw","name":"Kuwo Album","artist":"Singer","hts_img":"https://img.example/cover.jpg","musiccnt":"10"}]}"#
+        let kuwoAlbumResult = try #require(KuwoSongLookup.parseAlbums(Data(kuwoAlbums.utf8)).first)
+        #expect(kuwoAlbumResult.id == "album-kw")
+        #expect(kuwoAlbumResult.name == "Kuwo Album")
+        #expect(kuwoAlbumResult.artistName == "Singer")
+        #expect(kuwoAlbumResult.trackCount == 10)
+
+        let kuwoArtists = #"{"BASEPICPATH":"http://img1.kuwo.cn/star/starheads/","abslist":[{"ARTISTID":"artist-kw","ARTIST":"Kuwo Artist","PICPATH":"240/artist.jpg"}]}"#
+        let kuwoArtistResult = try #require(KuwoSongLookup.parseArtists(Data(kuwoArtists.utf8)).first)
+        #expect(kuwoArtistResult.id == "artist-kw")
+        #expect(kuwoArtistResult.name == "Kuwo Artist")
+        #expect(kuwoArtistResult.coverURL?.absoluteString == "https://img1.kuwo.cn/star/starheads/240/artist.jpg")
+
+        let wrappedMiguArtists = #"{"code":"000000","data":{"singerResultData":{"result":{"items":[{"artistId":"singer-2","artistName":"Wrapped Singer","picUrl":"https://img.example/singer.jpg"}]}}}}"#
+        let wrappedArtist = try #require(MiguSongLookup.parseArtists(Data(wrappedMiguArtists.utf8)).first)
+        #expect(wrappedArtist.id == "singer-2")
+        #expect(wrappedArtist.name == "Wrapped Singer")
+
+        let miguSearchAlbums = #"{"code":"000000","albumResultData":{"result":[{"id":"album-2","name":"Search Album","singer":"Singer","imgItems":[{"img":"https://img.example/album.jpg"}],"songCount":7}]}}"#
+        let searchedAlbum = try #require(MiguSongLookup.parseAlbums(Data(miguSearchAlbums.utf8)).first)
+        #expect(searchedAlbum.id == "album-2")
+        #expect(searchedAlbum.trackCount == 7)
+
+        let miguSearchArtists = #"{"code":"000000","singerResultData":{"result":[{"id":"singer-3","name":"Search Artist","singerPicUrl":[{"img":"https://img.example/artist.jpg"}]}]}}"#
+        let searchedArtist = try #require(MiguSongLookup.parseArtists(Data(miguSearchArtists.utf8)).first)
+        #expect(searchedArtist.id == "singer-3")
+        #expect(searchedArtist.coverURL?.absoluteString == "https://img.example/artist.jpg")
     }
 
     @Test func customSourcePlaybackReceivesNativeMiguAndKuwoIDs() async throws {

@@ -4,6 +4,7 @@ struct SettingsView: View {
     @EnvironmentObject private var settings: SettingsManager
     @EnvironmentObject private var account: AccountStore
     @Environment(\.openDestination) private var openDestination
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("localProfile.pageArtworkData") private var pageArtworkData = Data()
     @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
     @AppStorage(Theme.pageBackgroundColorHexKey) private var pageBackgroundColorHex = "EC4949"
@@ -28,7 +29,21 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             if pageBackgroundEnabled {
-                Color.clear
+                GeometryReader { geometry in
+                    ZStack {
+                        Theme.LikedMusic.background(colorScheme)
+                        FlowingPaletteArtwork(
+                            palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
+                            paletteKey: "profile-\(pageBackgroundColorHex)",
+                            variant: 0,
+                            size: geometry.size,
+                            showsBaseGradient: false,
+                            isPageBackground: true
+                        )
+                    }
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+                .ignoresSafeArea()
             }
         }
         .preference(key: AppPageBackgroundKey.self,
