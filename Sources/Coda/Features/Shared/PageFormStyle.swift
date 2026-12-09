@@ -32,15 +32,17 @@ private struct PageFormRows: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        content.listRowBackground {
-            if reduceTransparency {
-                Rectangle()
-                    .fill(background ?? Platform.windowBackgroundColor)
-            } else {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
+        content.listRowBackground(
+            Group {
+                if reduceTransparency {
+                    Rectangle()
+                        .fill(background ?? Platform.windowBackgroundColor)
+                } else {
+                    Rectangle()
+                        .fill(.ultraThinMaterial)
+                }
             }
-        }
+        )
         #else
         content
         #endif

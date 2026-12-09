@@ -8,6 +8,24 @@ private enum BilibiliExploreStyle {
     static let paletteKey = "bilibili-explore"
 }
 
+struct BilibiliFlowingCardBackground: View {
+    var variant = 0
+
+    var body: some View {
+        GeometryReader { geometry in
+            FlowingPaletteArtwork(
+                palette: BilibiliExploreStyle.palette,
+                paletteKey: BilibiliExploreStyle.paletteKey,
+                variant: variant,
+                size: geometry.size
+            )
+            .overlay(Color.black.opacity(0.16))
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
 private enum BilibiliSection: String, CaseIterable, Identifiable {
     case recommended = "推荐"
     case dynamic = "动态"
@@ -260,31 +278,31 @@ struct BilibiliExploreCategoriesView: View {
     var body: some View {
         ScenePreservingScrollView {
             LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.small) {
-                ForEach(categories, id: \.self) { category in
+                ForEach(Array(categories.enumerated()), id: \.element) { index, category in
                     NavigationLink(value: Destination.bilibiliExploreSearch(category)) {
                         HStack(spacing: Theme.Spacing.small) {
                             Image(systemName: "music.note.list")
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(Color(red: 0.92, green: 0.22, blue: 0.42))
+                                .foregroundStyle(.white)
                             Text(category)
                                 .font(Theme.Typography.secondary.weight(.medium))
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(.white)
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.white.opacity(0.72))
                         }
                         .padding(.horizontal, Theme.Spacing.component)
                         .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-                        .background(.thinMaterial, in: RoundedRectangle(
-                            cornerRadius: Theme.Radius.standard,
-                            style: .continuous
-                        ))
+                        .background {
+                            BilibiliFlowingCardBackground(variant: index)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous)
-                                .strokeBorder(Color(red: 0.92, green: 0.22, blue: 0.42).opacity(0.12), lineWidth: 1)
+                                .strokeBorder(.white.opacity(0.24), lineWidth: 0.5)
                         }
                     }
                     .buttonStyle(.plain)
@@ -687,6 +705,7 @@ struct BilibiliView: View {
                         }
                         ForEach(model.entries.indices, id: \.self) { index in
                             let entry = model.entries[index]
+                            let isRecommended = model.section == .recommended
                             HStack(spacing: 12) {
                                 Button {
                                     selectedVideo = entry.video
@@ -698,11 +717,12 @@ struct BilibiliView: View {
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(entry.track.name)
                                                 .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(isRecommended ? Color.white : Color.primary)
                                                 .lineLimit(2)
                                                 .multilineTextAlignment(.leading)
                                             Text(entry.video.uploader)
                                                 .font(.caption)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(isRecommended ? Color.white.opacity(0.78) : Color.secondary)
                                                 .lineLimit(1)
                                         }
                                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -715,10 +735,25 @@ struct BilibiliView: View {
                                     Image(systemName: "play.fill")
                                         .frame(width: 40, height: 40)
                                         .contentShape(Rectangle())
+                                        .foregroundStyle(isRecommended ? Color.white : Theme.accent)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("播放：\(entry.track.name)")
                             }
+                            .padding(isRecommended ? Theme.Spacing.small : 0)
+                            .background {
+                                if isRecommended {
+                                    BilibiliFlowingCardBackground(variant: index)
+                                }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous))
+                            .overlay {
+                                if isRecommended {
+                                    RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous)
+                                        .strokeBorder(.white.opacity(0.24), lineWidth: 0.5)
+                                }
+                            }
+                            .listRowSeparator(isRecommended ? .hidden : .visible)
                             .onAppear {
                                 if index == model.entries.count - 1 {
                                     Task { await model.load(query: query, append: true) }

@@ -116,12 +116,14 @@ struct ExploreView: View {
         }
         .padding(Theme.Spacing.component)
         .foregroundStyle(.white)
-        .background(
-            LinearGradient(colors: [Color(red: 0.92, green: 0.22, blue: 0.42),
-                                    Color(red: 0.52, green: 0.12, blue: 0.32)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
-        )
+        .background {
+            BilibiliFlowingCardBackground()
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
+                .strokeBorder(.white.opacity(0.24), lineWidth: 0.5)
+        }
         .accessibilityIdentifier("explore-bilibili")
     }
     #endif
