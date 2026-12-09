@@ -249,11 +249,7 @@ struct NowPlayingView: View {
                 #endif
             } else {
                 LinearGradient(
-                    colors: [
-                        colors.primary.opacity(0.58),
-                        colors.secondary.opacity(0.72),
-                        backdropBottomColor
-                    ],
+                    colors: [colors.primary.opacity(0.58), colors.secondary.opacity(0.72), backdropBottomColor],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )

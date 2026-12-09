@@ -340,15 +340,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             }
         }
         guard count > 0 else { return nil }
-        red /= count
-        green /= count
-        blue /= count
-        let lift = max(0, 0.2 - max(red, max(green, blue)))
-        return Color(
-            red: min(1, red + lift),
-            green: min(1, green + lift),
-            blue: min(1, blue + lift)
-        )
+        return Color(red: red / count, green: green / count, blue: blue / count)
     }
 
     private func seekToStartAndPlay(_ player: AVPlayer) {

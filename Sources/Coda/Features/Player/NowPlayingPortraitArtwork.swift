@@ -54,6 +54,17 @@ struct NowPlayingPortraitArtwork: View {
         ))
         .mask {
             if isFullBleed {
+                LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: 0.9),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            } else {
+                Rectangle().fill(.black)
+            }
+        }
+        .mask {
+            if isFullBleed {
                 LinearGradient(stops: (0...16).map { index in
                     let progress = Double(index) / 16
                     let smooth = progress * progress * progress * (progress * (progress * 6 - 15) + 10)

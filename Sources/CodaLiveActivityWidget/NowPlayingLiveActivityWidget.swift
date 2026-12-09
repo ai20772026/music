@@ -8,8 +8,10 @@ import WidgetKit
 struct NowPlayingLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: NowPlayingActivityAttributes.self) { context in
-            LockScreenNowPlayingActivity(state: context.state)
-                .widgetURL(NowPlayingActivityLink.url)
+            Link(destination: NowPlayingActivityLink.url) {
+                LockScreenNowPlayingActivity(state: context.state)
+            }
+                .buttonStyle(.plain)
                 .activityBackgroundTint(Color(red: 0.12, green: 0.12, blue: 0.15))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in

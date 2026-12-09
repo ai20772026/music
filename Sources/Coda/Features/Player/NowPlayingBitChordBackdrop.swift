@@ -11,10 +11,14 @@ struct NowPlayingBitChordBackdrop: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var flowingPalette: [Color] {
+        ArtworkPalette.flowingColors(fromHex: colors.accentHex)
+    }
+
     private var meshColors: [Color] {
-        let palette = ArtworkPalette.flowingColors(fromHex: colors.accentHex)
+        let palette = flowingPalette
         return [
-            animatedArtworkColor ?? colors.secondary,
+            animatedArtworkColor ?? colors.primary,
             colors.secondary,
             palette[0],
             palette[2],
@@ -28,16 +32,17 @@ struct NowPlayingBitChordBackdrop: View {
                 let size = geometry.size
                 let time = timeline.date.timeIntervalSinceReferenceDate
                 let palette = meshColors
+                let backgroundPalette = flowingPalette
 
                 ZStack {
                     LinearGradient(
-                        stops: [
-                            .init(color: colors.primary.opacity(0.72), location: 0),
-                            .init(color: colors.secondary.opacity(0.78), location: 0.56),
-                            .init(color: palette[0], location: 1)
+                        colors: [
+                            backgroundPalette[0],
+                            backgroundPalette[3],
+                            backgroundPalette[1]
                         ],
-                        startPoint: .top,
-                        endPoint: .bottom
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
                     )
                     if let artwork {
                         Image(platformImage: artwork)
@@ -49,6 +54,14 @@ struct NowPlayingBitChordBackdrop: View {
                             .scaleEffect(1.16)
                             .opacity(0.18)
                     }
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.42),
+                            .init(color: (animatedArtworkColor ?? palette[2]).opacity(0.54), location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
 
                     ForEach(palette.indices, id: \.self) { index in
                         let phase = Double(index) * 1.7
@@ -74,6 +87,12 @@ struct NowPlayingBitChordBackdrop: View {
                             )
                             .blendMode(.screen)
                     }
+
+                    LinearGradient(
+                        colors: [.black.opacity(0.08), .clear, .black.opacity(0.12)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                 }
                 .frame(width: size.width, height: size.height)
                 .animation(.easeInOut(duration: 0.8), value: colors)

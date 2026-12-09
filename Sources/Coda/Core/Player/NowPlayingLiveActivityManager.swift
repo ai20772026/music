@@ -10,6 +10,7 @@ final class NowPlayingLiveActivityManager {
     static let shared = NowPlayingLiveActivityManager()
 
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Coda", category: "NowPlayingLiveActivity")
+    private let sessionID = UUID()
     private var lastEnqueuedState: NowPlayingActivityAttributes.ContentState?
     private var operationTask: Task<Void, Never>?
     private var endIsEnqueued = false
@@ -87,17 +88,21 @@ final class NowPlayingLiveActivityManager {
         }
 
         let activities = Activity<NowPlayingActivityAttributes>.activities
-        if let activity = activities.first {
+        if let activity = activities.first(where: { $0.attributes.sessionID == sessionID }) {
             await activity.update(using: state)
-            for duplicate in activities.dropFirst() {
+            for duplicate in activities where duplicate.id != activity.id {
                 await duplicate.end(using: nil, dismissalPolicy: .immediate)
             }
             return
         }
 
+        for staleActivity in activities {
+            await staleActivity.end(using: nil, dismissalPolicy: .immediate)
+        }
+
         do {
             _ = try Activity.request(
-                attributes: NowPlayingActivityAttributes(),
+                attributes: NowPlayingActivityAttributes(sessionID: sessionID),
                 contentState: state,
                 pushType: nil
             )
