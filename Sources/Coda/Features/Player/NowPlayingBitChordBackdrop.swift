@@ -44,6 +44,7 @@ struct NowPlayingBitChordBackdrop: View {
     let colors: ArtworkColors
     let blend: NowPlayingArtworkBlend
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var artworkMesh: NowPlayingArtworkMesh?
 
     private var flowingPalette: [Color] {

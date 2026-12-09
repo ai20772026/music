@@ -295,7 +295,6 @@ struct MainWindow: View {
     private func showsPageArtworkBackground(in size: CGSize) -> Bool {
         guard pageBackgroundEnabled else { return false }
         if path.last?.isSettingsPage == true { return true }
-        if selection == .library && size.width > size.height { return true }
         guard path.isEmpty else { return false }
         if compactWindowLayout && compactLibraryVisible { return true }
         switch selection {
