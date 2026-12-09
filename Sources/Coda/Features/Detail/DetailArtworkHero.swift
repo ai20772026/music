@@ -36,7 +36,7 @@ struct DetailArtworkHero<Content: View>: View {
             ZStack(alignment: .top) {
                 pageColor
                 bleedLayer(
-                    CachedAsyncImage(url: artworkURL?.resizedImageURL(1536), animated: false) {
+                    CachedAsyncImage(url: artworkURL?.resizedImageURL(2048), animated: false) {
                         Theme.LikedMusic.cover
                     },
                     size: size
@@ -44,28 +44,37 @@ struct DetailArtworkHero<Content: View>: View {
                 #if os(iOS)
                 if let animatedArtworkURL {
                     bleedLayer(
-                        AnimatedArtworkVideo(url: animatedArtworkURL, fitsFrame: false),
+                        AnimatedArtworkVideo(
+                            url: animatedArtworkURL,
+                            fitsFrame: false,
+                            bottomBlurRadius: 48,
+                            bottomBlurOpacity: 0.76,
+                            bottomBlurScale: 1.08,
+                            bottomBlurHeightFraction: 0.32
+                        ),
                         size: size
                     )
                 }
                 #endif
-                bleedLayer(
-                    CachedAsyncImage(url: artworkURL?.resizedImageURL(128), animated: false) {
-                        Theme.LikedMusic.cover
-                    }
-                    .blur(radius: 48)
-                    .mask {
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: 0.55),
-                                .init(color: .white, location: 0.85)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    },
-                    size: size
-                )
+                if animatedArtworkURL == nil {
+                    bleedLayer(
+                        CachedAsyncImage(url: artworkURL?.resizedImageURL(2048), animated: false) {
+                            Theme.LikedMusic.cover
+                        }
+                        .blur(radius: 48)
+                        .mask {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0.55),
+                                    .init(color: .white, location: 0.85)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        },
+                        size: size
+                    )
+                }
                 bleedLayer(
                     LinearGradient(
                         stops: [

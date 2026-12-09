@@ -321,45 +321,47 @@ struct ArtistDetailView: View {
     }
 
     private func artistActions(_ artist: ArtistSummary) -> some View {
-        HStack(spacing: 24) {
-            profileActionButton(icon: "shuffle", label: "随机播放歌手热门单曲",
-                                disabled: hotSongs.isEmpty, identifier: "artistShuffle") {
-                if !player.shuffleEnabled { player.toggleShuffle() }
-                player.play(tracks: hotSongs, source: .artist(artistID),
-                            context: .artist(id: artistID, name: artist.name))
-            }
+        GeometryReader { geometry in
+            let spacing = Theme.Spacing.small
+            let contentWidth = geometry.size.width - layout.contentInset * 2
+            let albumSideActionsWidth = 52 * 2 + Theme.Layout.detailActionHeight
+            let albumPlayWidth = max(100, contentWidth - albumSideActionsWidth - spacing * 3)
 
-            Button {
-                player.play(tracks: hotSongs, source: .artist(artistID),
-                            context: .artist(id: artistID, name: artist.name))
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 18, weight: .bold))
-                    Text("播放")
-                        .font(.system(size: 17, weight: .semibold))
+            HStack(spacing: spacing) {
+                profileActionButton(icon: "shuffle", label: "随机播放歌手热门单曲",
+                                    disabled: hotSongs.isEmpty, identifier: "artistShuffle") {
+                    if !player.shuffleEnabled { player.toggleShuffle() }
+                    player.play(tracks: hotSongs, source: .artist(artistID),
+                                context: .artist(id: artistID, name: artist.name))
                 }
-                .foregroundStyle(.black)
-                .padding(.horizontal, 24)
-                .frame(height: 60)
-                .background(.white, in: Capsule())
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(hotSongs.isEmpty)
-            .accessibilityLabel("播放歌手热门单曲")
-            .accessibilityIdentifier("artistPlay")
 
-            profileActionButton(icon: isFollowed ? "star.fill" : "star",
-                                label: isFollowed ? "取消关注歌手" : "关注歌手",
-                                disabled: !provider.supports(.collectionArtists)
-                                    || !account.isLoggedIn(on: provider)
-                                    || isLoadingFollow || isUpdatingFollow,
-                                identifier: "artistFollow",
-                                action: toggleFollow)
+                Button {
+                    player.play(tracks: hotSongs, source: .artist(artistID),
+                                context: .artist(id: artistID, name: artist.name))
+                } label: {
+                    Label("播放", systemImage: "play.fill")
+                        .font(Theme.Typography.cardTitle)
+                        .frame(width: albumPlayWidth, height: 52)
+                        .foregroundStyle(.black)
+                        .background(.white, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(hotSongs.isEmpty)
+                .accessibilityLabel("播放歌手热门单曲")
+                .accessibilityIdentifier("artistPlay")
+
+                profileActionButton(icon: isFollowed ? "star.fill" : "star",
+                                    label: isFollowed ? "取消关注歌手" : "关注歌手",
+                                    disabled: !provider.supports(.collectionArtists)
+                                        || !account.isLoggedIn(on: provider)
+                                        || isLoadingFollow || isUpdatingFollow,
+                                    identifier: "artistFollow",
+                                    action: toggleFollow)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, layout.contentInset)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, layout.contentInset)
+        .frame(height: 52)
     }
 
     private func profileActionButton(

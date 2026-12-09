@@ -824,8 +824,6 @@ public struct IOSMainWindow: View {
     /// The tab being pushed out while the next is pushed in (iOS 16–25 tab stack).
     @State private var leavingTab: IOSTab?
     @State private var slideCount = 0
-    @State private var isNavigationBackgroundTransitioning = false
-    @State private var navigationBackgroundTransitionID = 0
     /// The iOS 26 TabView's own selection. A plain `@State` binding, like the one 0.1.4
     /// gave it: with the computed `tabSelection` the Now Playing zoom lost the mini
     /// player as its source (see `iOS26TabInterface`).
@@ -1032,9 +1030,6 @@ public struct IOSMainWindow: View {
                             baseColor: Theme.LikedMusic.background(resolvedColorScheme),
                             size: geometry.size,
                             showsFluid: pageBackgroundEnabled
-                                && (showsPhoneRootArtworkBackground
-                                    || showsPhoneSettingsArtworkBackground
-                                    || isNavigationBackgroundTransitioning)
                         )
                     }
                     .ignoresSafeArea()
@@ -1096,6 +1091,7 @@ public struct IOSMainWindow: View {
         .frame(width: size.width, height: size.height)
         .ignoresSafeArea(.container)
         .animation(.easeInOut(duration: 0.18), value: showsFluid)
+        .allowsHitTesting(false)
     }
 
     private func nowPlayingPresentation(
@@ -1396,36 +1392,8 @@ public struct IOSMainWindow: View {
                 .appDestinations()
         }
         .background(Color.clear)
-        .onChange(of: binding(for: tab).wrappedValue) { _ in
-            retainFluidBackgroundDuringNavigation()
-        }
         // The title bar goes too; `landscapeBackButton` stands in for its back button.
         .environment(\.phoneLandscapeChrome, isPhoneLandscape)
-    }
-
-    private var showsPhoneRootArtworkBackground: Bool {
-        guard pageBackgroundEnabled else { return false }
-        let visibleTabs = [selectedTab, pagerTab] + (leavingTab.map { [$0] } ?? [])
-        return visibleTabs.contains { tab in
-            guard binding(for: tab).wrappedValue.isEmpty else { return false }
-            return tab != .library || !isPhoneLandscape
-        }
-    }
-
-    private func retainFluidBackgroundDuringNavigation() {
-        guard pageBackgroundEnabled else { return }
-        navigationBackgroundTransitionID += 1
-        let transitionID = navigationBackgroundTransitionID
-        isNavigationBackgroundTransitioning = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + AppAnimation.PageSlide.duration + 0.12) {
-            guard transitionID == navigationBackgroundTransitionID else { return }
-            isNavigationBackgroundTransitioning = false
-        }
-    }
-
-    private var showsPhoneSettingsArtworkBackground: Bool {
-        guard pageBackgroundEnabled else { return false }
-        return binding(for: selectedTab).wrappedValue.last?.isSettingsPage == true
     }
 
     /// Every tab stays mounted. The shown one sits in place and the others wait off to

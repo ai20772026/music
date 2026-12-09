@@ -16,11 +16,6 @@ struct NowPlayingPortraitArtwork: View {
     let isPlaying: Bool
     var isFullBleed = false
     var showsStillImage = true
-    var showsBottomBlur = false
-    var bottomBlurRadius: CGFloat = 28
-    var bottomBlurOpacity: Double = 0.72
-    var bottomBlurScale: CGFloat = 1.08
-    var bottomBlurHeightFraction: CGFloat = 0.32
 
     @State private var bounceScale: CGFloat = 1
 
@@ -37,9 +32,6 @@ struct NowPlayingPortraitArtwork: View {
         .scaleEffect(bounceScale)
         .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius, y: shadowOffset)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isPlaying)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: bottomBlurRadius)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: bottomBlurOpacity)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: bottomBlurScale)
         .task(id: shouldBounce) { await animateBounce() }
         .onChange(of: reduceMotion) { reduced in
             if reduced { resetBounce() }
@@ -61,9 +53,6 @@ struct NowPlayingPortraitArtwork: View {
                     Image(platformImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
-                    if showsBottomBlur {
-                        staticBottomBlur(image, size: geometry.size)
-                    }
                 }
                 if let animatedArtworkURL {
                     AnimatedArtworkVideo(
@@ -72,39 +61,27 @@ struct NowPlayingPortraitArtwork: View {
                         isPlaying: true,
                         reloadID: animatedArtworkRevision,
                         fitsFrame: !isFullBleed,
-                        restartOnForeground: true,
-                        bottomBlurRadius: showsBottomBlur ? bottomBlurRadius : nil,
-                        bottomBlurOpacity: bottomBlurOpacity,
-                        bottomBlurScale: bottomBlurScale,
-                        bottomBlurHeightFraction: bottomBlurHeightFraction
+                        restartOnForeground: true
                     )
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
-        }
-    }
-
-    private func staticBottomBlur(_ image: PlatformImage, size: CGSize) -> some View {
-        Image(platformImage: image)
-            .resizable()
-            .aspectRatio(contentMode: .fill)
-            .frame(width: size.width, height: size.height * bottomBlurHeightFraction)
-            .scaleEffect(bottomBlurScale, anchor: .bottom)
-            .blur(radius: bottomBlurRadius)
             .mask {
-                LinearGradient(
-                    stops: [
-                        .init(color: .white, location: 0),
-                        .init(color: .white, location: 0.52),
-                        .init(color: .clear, location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                if isFullBleed {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .white, location: 0),
+                            .init(color: .white, location: 0.72),
+                            .init(color: .clear, location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                } else {
+                    Color.white
+                }
             }
-            .opacity(bottomBlurOpacity)
-            .clipped()
-            .frame(maxHeight: .infinity, alignment: .bottom)
+        }
     }
 
     private var shouldBounce: Bool { isArtworkPage && !isFullBleed && isPlaying && !reduceMotion }

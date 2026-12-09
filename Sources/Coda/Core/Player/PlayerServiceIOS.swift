@@ -341,7 +341,7 @@ final class PlayerService: ObservableObject {
                 guard let self else { return }
                 self.kugouReporter.finish(position: self.engine.currentPlaybackTime ?? self.progress, completed: false)
                 if #available(iOS 16.1, *) {
-                    NowPlayingLiveActivityManager.shared.end()
+                    NowPlayingLiveActivityManager.shared.endForTermination()
                 }
             }
         }

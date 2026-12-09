@@ -209,6 +209,8 @@ private struct NavigationPlayerGlassSurface<S: Shape>: ViewModifier {
                     endPoint: .bottomTrailing
                 ))
                 .opacity(0.72 + 0.20 * progress)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
             .clipShape(shape)
             .shadow(color: .black.opacity(dark ? 0.16 : 0.07), radius: 8, y: 3)

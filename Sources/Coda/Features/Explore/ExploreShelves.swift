@@ -164,7 +164,7 @@ struct ProviderPlaylistCategoriesView: View {
 
     var body: some View {
         ScenePreservingScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: Theme.Spacing.small) {
                 ForEach(categories) { category in
                     if let feed = category.sources.first?.feed {
                         NavigationLink(value: Destination.providerPlaylistCategory(provider, category.title, feed)) {

@@ -14,6 +14,7 @@ final class NowPlayingLiveActivityManager {
     private var lastEnqueuedState: NowPlayingActivityAttributes.ContentState?
     private var operationTask: Task<Void, Never>?
     private var endIsEnqueued = false
+    private var isTerminating = false
 
     private init() {}
 
@@ -28,6 +29,7 @@ final class NowPlayingLiveActivityManager {
         artworkData: Data = Data()
     ) {
         guard #available(iOS 16.1, *) else { return }
+        guard !isTerminating else { return }
         guard isPlaying else {
             end()
             return
@@ -62,6 +64,17 @@ final class NowPlayingLiveActivityManager {
         }
     }
 
+    func endForTermination() {
+        guard #available(iOS 16.1, *) else { return }
+        isTerminating = true
+        endIsEnqueued = true
+        lastEnqueuedState = nil
+        operationTask?.cancel()
+        operationTask = Task { @MainActor [weak self] in
+            await self?.finish()
+        }
+    }
+
     private func shouldPublish(_ state: NowPlayingActivityAttributes.ContentState) -> Bool {
         guard let previous = lastEnqueuedState else { return true }
         let metadataChanged = previous.trackID != state.trackID
@@ -80,12 +93,14 @@ final class NowPlayingLiveActivityManager {
         let previous = operationTask
         operationTask = Task { @MainActor in
             await previous?.value
+            guard !Task.isCancelled else { return }
             await operation()
         }
     }
 
     private func publish(_ state: NowPlayingActivityAttributes.ContentState) async {
         guard #available(iOS 16.1, *) else { return }
+        guard !isTerminating else { return }
         let activities = Activity<NowPlayingActivityAttributes>.activities
         for activity in activities {
             log(activity, action: "Found")
@@ -103,6 +118,7 @@ final class NowPlayingLiveActivityManager {
         }) {
             log(activity, action: "Updating")
             await activity.update(using: state)
+            guard !isTerminating else { return }
             log(activity, action: "Updated")
             for duplicate in activities where duplicate.id != activity.id {
                 await endActivity(duplicate, reason: "Duplicate activity")
@@ -137,20 +153,13 @@ final class NowPlayingLiveActivityManager {
         _ activity: Activity<NowPlayingActivityAttributes>,
         reason: String
     ) async {
-        guard activity.activityState == .active || isStale(activity) else {
+        guard activity.activityState != .ended && activity.activityState != .dismissed else {
             log(activity, action: "Skipping end: \(reason)")
             return
         }
         log(activity, action: "Ending: \(reason)")
         await activity.end(using: nil, dismissalPolicy: .immediate)
         log(activity, action: "Ended: \(reason)")
-    }
-
-    private func isStale(_ activity: Activity<NowPlayingActivityAttributes>) -> Bool {
-        if #available(iOS 16.2, *) {
-            return activity.activityState == .stale
-        }
-        return false
     }
 
     private func log(_ activity: Activity<NowPlayingActivityAttributes>, action: String) {

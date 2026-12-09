@@ -290,19 +290,11 @@ struct MainWindow: View {
         }
         .frame(width: size.width, height: size.height)
         .ignoresSafeArea(.container)
+        .allowsHitTesting(false)
     }
 
-    private func showsPageArtworkBackground(in size: CGSize) -> Bool {
-        guard pageBackgroundEnabled else { return false }
-        if path.last?.isSettingsPage == true { return true }
-        guard path.isEmpty else { return false }
-        if compactWindowLayout && compactLibraryVisible { return true }
-        switch selection {
-        case .home, .explore, .search, .my, .settings:
-            return true
-        default:
-            return false
-        }
+    private func showsPageArtworkBackground(in _: CGSize) -> Bool {
+        pageBackgroundEnabled
     }
 
     @ViewBuilder
