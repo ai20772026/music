@@ -384,7 +384,7 @@ struct NowPlayingView: View {
     /// reuses the landscape panels while the controls keep their own space.
     private func portraitLayout(size: CGSize, topSafeAreaInset: CGFloat) -> some View {
         portraitControlsAutoHide(
-            portraitLayoutContent(size: size),
+            portraitLayoutContent(size: size, topSafeAreaInset: topSafeAreaInset),
             showsArtwork: portraitShowsArtwork
         )
     }
@@ -434,7 +434,7 @@ struct NowPlayingView: View {
             }
     }
 
-    private func portraitLayoutContent(size: CGSize) -> some View {
+    private func portraitLayoutContent(size: CGSize, topSafeAreaInset: CGFloat) -> some View {
         let isNarrow = size.width < 600
         let inset: CGFloat = isNarrow ? 24 : min(72, size.width * 0.06)
         let width = max(0, min(size.width - inset * 2, 960))
