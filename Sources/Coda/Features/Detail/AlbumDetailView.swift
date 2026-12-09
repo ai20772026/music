@@ -127,6 +127,9 @@ struct AlbumDetailView: View {
                                     source: .album(albumID),
                                               context: album.map { .album(id: albumID, name: $0.name) })
                 }
+                if let album {
+                    albumFooter(album)
+                }
                 VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                     if !otherAlbums.isEmpty {
                         SectionHeader(title: "该歌手的其他专辑")
@@ -265,12 +268,34 @@ struct AlbumDetailView: View {
     }
 
     @ViewBuilder
+    private func albumFooter(_ album: AlbumDetail) -> some View {
+        let details = [album.subType, album.company]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        if !details.isEmpty || album.artist != nil {
+            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                if !details.isEmpty {
+                    Text(details.joined(separator: " · "))
+                }
+                if let artist = album.artist {
+                    Text(artist.name)
+                }
+            }
+            .font(Theme.Typography.secondary)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, phoneLayout.contentInset)
+            .padding(.top, -Theme.Spacing.small)
+        }
+    }
+
+    @ViewBuilder
     private func albumHeader(_ album: AlbumDetail) -> some View {
         PlaylistHeader(
             artworkURL: album.picUrl, animatedArtworkURL: animatedArtworkURL, title: album.name,
             subtitle: album.artist?.name ?? String(localized: "专辑"),
             avatarURL: album.artist?.picUrl,
             metadataText: album.publishTime > 0 ? "\(tracks.count) 首歌曲 · \(totalDuration) · \(Formatters.date(fromMS: album.publishTime))" : "\(tracks.count) 首歌曲 · \(totalDuration)",
+            showsArtworkGlow: true,
             filter: $filter, searchFocused: $searchFocused,
             searchPlaceholder: String(localized: "在专辑中搜索")
         ) {

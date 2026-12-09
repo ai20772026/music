@@ -382,6 +382,7 @@ struct NowPlayingView: View {
                 showsMoreBesideFavorite: true,
                 metadataWidth: max(0, width - 72 - 12 - (player.currentTrack == nil ? 0 : 132 + 3 * Theme.Spacing.small)),
                 onAddToPlaylist: togglePlaylistPanel,
+                onOpenLyrics: openLyricsFromPreview,
                 onOpenComments: openCommentsPanel
             )
             .frame(maxWidth: .infinity)
@@ -671,6 +672,7 @@ struct NowPlayingView: View {
                     showsMoreBesideFavorite: true,
                     metadataWidth: max(0, controlsWidth - portraitMetadataActionsWidth),
                     onAddToPlaylist: togglePlaylistPanel,
+                    onOpenLyrics: openLyricsFromPreview,
                     onOpenComments: openCommentsPanel
                 )
                 .frame(width: controlsWidth, alignment: .leading)
@@ -896,6 +898,12 @@ struct NowPlayingView: View {
         case .queue: return .queue
         case .comments: return .comments
         }
+    }
+
+    private func openLyricsFromPreview() {
+        #if os(iOS)
+        toggleSingleColumnLyrics()
+        #endif
     }
 
     private var playbackContentPanel: some View {
@@ -1385,6 +1393,7 @@ struct NowPlayingView: View {
                                        showsCompactLyrics: true,
                                        movesMoreToDeviceRow: true, showsMoreBesideFavorite: true,
                                        onAddToPlaylist: togglePlaylistPanel,
+                                       onOpenLyrics: openLyricsFromPreview,
                                        onOpenComments: openCommentsPanel)
             }
             NowPlayingScrubber(showsRemainingTime: true, rowHeight: metrics.progressHeight,
@@ -1654,6 +1663,7 @@ private struct NowPlayingTrackInfoRow: View {
     /// Split player: metadata text follows the cover scale (Dynamic Type included).
     var metadataScale: CGFloat? = nil
     var onAddToPlaylist: (() -> Void)? = nil
+    var onOpenLyrics: () -> Void = {}
     var onOpenComments: () -> Void = {}
 
     private var titleFont: Font {
@@ -1727,7 +1737,7 @@ private struct NowPlayingTrackInfoRow: View {
                     color: .white.opacity(0.62),
                     onOpenDestination: onOpenDestination
                 )
-                if showsCompactLyrics { NowPlayingSingleLineLyric() }
+                if showsCompactLyrics { NowPlayingSingleLineLyric(onOpen: onOpenLyrics) }
             }
         }
         .multilineTextAlignment(textAlignment)
@@ -2333,6 +2343,7 @@ private struct NowPlayingSingleLineLyric: View {
     @EnvironmentObject private var player: PlayerService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var cursor = PlayerService.shared.lyricsCursor
+    let onOpen: () -> Void
 
     private var line: LyricLine? {
         guard player.isPlaying || player.progress > 0,
@@ -2343,14 +2354,29 @@ private struct NowPlayingSingleLineLyric: View {
 
     var body: some View {
         if let line, !line.text.isEmpty {
-            Text(line.text)
-                .font(Theme.Typography.caption)
-                .foregroundStyle(.white.opacity(0.74))
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentTransition(.opacity)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: line.id)
-                .accessibilityLabel(String(localized: "当前歌词：\(line.text)"))
+            Button(action: onOpen) {
+                ZStack(alignment: .leading) {
+                    Text(line.text)
+                        .font(Theme.Typography.secondary)
+                        .foregroundStyle(.white.opacity(0.74))
+                        .lineLimit(1)
+                        .id(line.id)
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .asymmetric(
+                                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                                    removal: .move(edge: .top).combined(with: .opacity)
+                                )
+                        )
+                }
+                .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                .clipped()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.34), value: line.id)
+            .accessibilityLabel(String(localized: "当前歌词：\(line.text)，打开歌词"))
         }
     }
 }

@@ -272,6 +272,7 @@ struct MusicLibraryHeaderLayout<Eyebrow: View, Metadata: View, Actions: View>: V
     var animatedArtworkURL: URL? = nil
     var description: String? = nil
     var circularCover = false
+    var showsArtworkGlow = false
     var isLoading = false
     var actionColumns: Int? = nil
     var usesPlaylistActions = false
@@ -380,11 +381,23 @@ struct MusicLibraryHeaderLayout<Eyebrow: View, Metadata: View, Actions: View>: V
 
     @ViewBuilder
     private var artwork: some View {
-        if circularCover {
-            artworkImage.clipShape(Circle())
-        } else {
-            artworkImage.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        ZStack {
+            if showsArtworkGlow, !circularCover, !isLoading {
+                CachedAsyncImage(url: coverURL?.resizedImageURL(128), animated: false)
+                    .frame(width: artworkSize, height: artworkSize)
+                    .scaleEffect(0.88)
+                    .blur(radius: 20)
+                    .saturation(2)
+                    .opacity(0.3)
+            }
+            if circularCover {
+                artworkImage.clipShape(Circle())
+            } else {
+                artworkImage.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
         }
+        .frame(width: artworkSize, height: artworkSize)
+        .accessibilityHidden(true)
     }
 
     private var artworkImage: some View {

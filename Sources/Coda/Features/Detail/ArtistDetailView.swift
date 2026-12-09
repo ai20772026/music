@@ -90,6 +90,19 @@ struct ArtistDetailView: View {
                     }
                 }
             }
+            if let artist,
+               let description = artist.briefDesc?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !description.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+                    Text("关于 \(artist.name)")
+                        .font(Theme.Typography.cardTitle)
+                    Text(description)
+                        .font(Theme.Typography.secondary)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, layout.contentInset)
+            }
             PlayerClearanceSpacer()
         }
         .loadingCrossfade(artist == nil && isLoading)
@@ -186,47 +199,100 @@ struct ArtistDetailView: View {
     }
 
     private func detailHeader(_ artist: ArtistSummary) -> some View {
-        PlaylistDetailHero(
-            artworkURL: artist.picUrl,
-            title: artist.name,
-            subtitle: artist.alias.isEmpty ? String(localized: "歌手") : artist.alias.joined(separator: " / "),
-            avatarURL: nil,
-            metadataText: provider == .netease ? "\(artist.musicSize) 首歌曲 · \(artist.albumSize) 张专辑" : "\(hotSongs.count) 首热门歌曲",
-            circularArtwork: true, showsAvatar: false
-        ) {
-            detailActions(artist)
+        ZStack(alignment: .bottom) {
+            CachedAsyncImage(url: artist.picUrl?.resizedImageURL(1200), animated: false)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.28),
+                    .init(color: .black.opacity(0.18), location: 0.56),
+                    .init(color: .black.opacity(0.82), location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            VStack(spacing: 4) {
+                Text(artist.name)
+                    .font(.system(size: 32, weight: .bold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.72)
+                    .shadow(color: .black.opacity(0.36), radius: 12, y: 2)
+
+                if !artist.alias.isEmpty {
+                    Text(artist.alias.joined(separator: " / "))
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .foregroundStyle(.white.opacity(0.82))
+                }
+
+                Text(provider == .netease
+                     ? "\(artist.musicSize) 首歌曲 · \(artist.albumSize) 张专辑"
+                     : "\(hotSongs.count) 首热门歌曲")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.82))
+
+                HStack(spacing: Theme.Spacing.control) {
+                    Button {
+                        player.play(tracks: hotSongs, source: .artist(artistID),
+                                    context: .artist(id: artistID, name: artist.name))
+                    } label: {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 23, weight: .semibold))
+                            .foregroundStyle(.black)
+                            .frame(width: 56, height: 56)
+                            .background(.white, in: Circle())
+                    }
+                    .disabled(hotSongs.isEmpty)
+                    .accessibilityLabel("播放歌手热门单曲")
+
+                    Button(action: toggleFollow) {
+                        Image(systemName: isFollowed ? "checkmark" : "plus")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 46, height: 46)
+                            .background(.white.opacity(0.2), in: Circle())
+                    }
+                    .disabled(!provider.supports(.collectionArtists) || !account.isLoggedIn(on: provider)
+                              || isLoadingFollow || isUpdatingFollow)
+                    .accessibilityLabel(isFollowed
+                                        ? String(localized: "取消关注歌手")
+                                        : String(localized: "关注歌手"))
+                    .accessibilityIdentifier("artistFollow")
+
+                    Menu {
+                        PlatformPageMenu(page: page(artist), replace: replaceDestination)
+                        DownloadCollectionButton(tracks: hotSongs, owner: "artist:\(artistID)",
+                                                 name: "\(artist.name) · 热门单曲", menuPresentation: true)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 46, height: 46)
+                            .background(.white.opacity(0.2), in: Circle())
+                    }
+                    .preparesPlatforms(of: page(artist))
+                    .accessibilityLabel("更多操作")
+                    .accessibilityIdentifier("artistMoreActions")
+                }
+                .padding(.top, 6)
+            }
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, layout.contentInset)
+            .padding(.bottom, 16)
         }
+        .aspectRatio(1165.0 / 604.0, contentMode: .fit)
+        .frame(maxHeight: 520)
+        .clipped()
     }
 
     private func page(_ artist: ArtistSummary) -> PlatformPage {
         .artist(artist, id: artistID, provider: provider)
     }
 
-    private func detailActions(_ artist: ArtistSummary, horizontalPadding: CGFloat? = nil) -> some View {
-        PlaylistPrimaryActions(
-            isSaved: isFollowed,
-            canSave: provider.supports(.collectionArtists) && account.isLoggedIn(on: provider) && !isLoadingFollow,
-            canPlay: !hotSongs.isEmpty,
-            isSaving: isUpdatingFollow,
-            onToggleSaved: toggleFollow,
-            onPlayAll: {
-                player.play(tracks: hotSongs, source: .artist(artistID),
-                            context: .artist(id: artistID, name: artist.name))
-            },
-            saveAccessibilityLabel: isFollowed ? String(localized: "取消关注歌手") : String(localized: "关注歌手"),
-            saveAccessibilityIdentifier: "artistFollow",
-            horizontalPadding: horizontalPadding
-        ) {
-            Menu {
-                PlatformPageMenu(page: page(artist), replace: replaceDestination)
-                DownloadCollectionButton(tracks: hotSongs, owner: "artist:\(artistID)",
-                                         name: "\(artist.name) · 热门单曲", menuPresentation: true)
-            } label: { PlaylistMoreLabel() }
-            .preparesPlatforms(of: page(artist))
-            .accessibilityLabel("更多操作")
-            .accessibilityIdentifier("artistMoreActions")
-        }
-    }
     private func albumCard(_ album: AlbumSummary) -> some View {
         NavigationLink(value: Destination.album(album.id)) {
             CoverCardBody(

@@ -13,6 +13,7 @@ struct PlaylistHeader<Actions: View>: View {
     let subtitle: String
     let avatarURL: String?
     let metadataText: String
+    var showsArtworkGlow = false
     @Binding var filter: String
     @Binding var searchFocused: Bool
     var searchPlaceholder: String = String(localized: "在歌单中搜索")
@@ -25,7 +26,8 @@ struct PlaylistHeader<Actions: View>: View {
                 IPadDetailHeader(artworkURL: artworkURL, animatedArtworkURL: animatedArtworkURL,
                                      title: title,
                                      subtitle: subtitle, avatarURL: avatarURL,
-                                     metadataText: metadataText, searchText: $filter,
+                                     metadataText: metadataText, showsArtworkGlow: showsArtworkGlow,
+                                     searchText: $filter,
                                      searchFocused: $searchFocused, searchPlaceholder: searchPlaceholder,
                                      isLoading: isLoading, actions: actions)
             } else {
@@ -41,7 +43,9 @@ struct PlaylistHeader<Actions: View>: View {
                     PlaylistDetailHero(artworkURL: artworkURL, animatedArtworkURL: animatedArtworkURL,
                                            title: title,
                                            subtitle: subtitle, avatarURL: avatarURL,
-                                           metadataText: metadataText, isLoading: isLoading,
+                                           metadataText: metadataText,
+                                           showsArtworkGlow: showsArtworkGlow,
+                                           isLoading: isLoading,
                                            bottomPadding: 0, actions: actions)
                 }
             }
@@ -88,6 +92,7 @@ struct PlaylistDetailHero<Actions: View>: View {
     let metadataText: String
     var circularArtwork = false
     var showsAvatar = true
+    var showsArtworkGlow = false
     var isLoading = false
     var bottomPadding: CGFloat = Theme.Spacing.small
     @ViewBuilder var actions: () -> Actions
@@ -103,7 +108,8 @@ struct PlaylistDetailHero<Actions: View>: View {
                                  title: title,
                                  subtitle: subtitle, avatarURL: avatarURL,
                                  metadataText: metadataText, circularArtwork: circularArtwork,
-                                 showsAvatar: showsAvatar, isLoading: isLoading, actions: actions)
+                                 showsAvatar: showsAvatar, showsArtworkGlow: showsArtworkGlow,
+                                 isLoading: isLoading, actions: actions)
         } else {
             phoneHero
         }
@@ -189,24 +195,36 @@ struct PlaylistDetailHero<Actions: View>: View {
 
     private var artwork: some View {
         let size = min(availableWidth * 0.68, 300)
-        return Group {
-            if isLoading {
-                // Size the skeleton itself, independently of an empty image's proposal.
-                SkeletonView(cornerRadius: circularArtwork ? size / 2 : 12)
-            } else {
-                CachedAsyncImage(url: artworkURL?.resizedImageURL(1536), animated: false)
-                    .overlay {
-                        #if os(iOS)
-                        if let animatedArtworkURL {
-                            AnimatedArtworkVideo(url: animatedArtworkURL)
-                        }
-                        #endif
-                    }
+        return ZStack {
+            if showsArtworkGlow, !isLoading {
+                CachedAsyncImage(url: artworkURL?.resizedImageURL(128), animated: false)
+                    .frame(width: size, height: size)
+                    .scaleEffect(0.88)
+                    .blur(radius: 20)
+                    .saturation(2)
+                    .opacity(0.3)
+                    .accessibilityHidden(true)
             }
-        }
+            Group {
+                if isLoading {
+                    // Size the skeleton itself, independently of an empty image's proposal.
+                    SkeletonView(cornerRadius: circularArtwork ? size / 2 : 12)
+                } else {
+                    CachedAsyncImage(url: artworkURL?.resizedImageURL(1536), animated: false)
+                        .overlay {
+                            #if os(iOS)
+                            if let animatedArtworkURL {
+                                AnimatedArtworkVideo(url: animatedArtworkURL)
+                            }
+                            #endif
+                        }
+                }
+            }
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: circularArtwork ? size / 2 : 12,
                                         style: .continuous))
+        }
+        .frame(width: size, height: size)
     }
 }
 
@@ -221,6 +239,7 @@ private struct IPadDetailHeader<Actions: View>: View {
     let metadataText: String
     var circularArtwork = false
     var showsAvatar = true
+    var showsArtworkGlow = false
     var searchText: Binding<String>? = nil
     var searchFocused: Binding<Bool>? = nil
     var searchPlaceholder: String = String(localized: "在歌单中搜索")
@@ -230,7 +249,8 @@ private struct IPadDetailHeader<Actions: View>: View {
     var body: some View {
         MusicLibraryHeaderLayout(title: title, icon: nil, coverURL: artworkURL,
                                  animatedArtworkURL: animatedArtworkURL,
-                                 circularCover: circularArtwork, isLoading: isLoading, usesPlaylistActions: true,
+                                 circularCover: circularArtwork, showsArtworkGlow: showsArtworkGlow,
+                                 isLoading: isLoading, usesPlaylistActions: true,
                                  searchText: searchText, searchFocused: searchFocused,
                                  searchPlaceholder: searchPlaceholder) {
             EmptyView()

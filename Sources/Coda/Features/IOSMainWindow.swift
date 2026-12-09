@@ -405,22 +405,25 @@ private final class CoverZoomMotion: NSObject, UIGestureRecognizerDelegate {
     func open(completion: @escaping () -> Void) {
         guard let surface else { completion(); return }
         surface.layoutIfNeeded()
-        defer {
-            pan?.isEnabled = true
-            completion()
-        }
         if reduceMotion {
             settleOpen()
+            completion()
             return
         }
-        surface.transform = .identity
         surface.mask = nil
+        surface.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
         surface.alpha = 0
-        let animator = UIViewPropertyAnimator(duration: 0.22, curve: .easeOut) {
+        let animator = UIViewPropertyAnimator(
+            duration: 0,
+            timingParameters: Self.spring(response: 0.42, dampingFraction: 0.9)
+        )
+        animator.addAnimations {
+            surface.transform = .identity
             surface.alpha = 1
         }
         run(animator) { position in
             if position == .end { self.settleOpen() }
+            completion()
         }
     }
 
