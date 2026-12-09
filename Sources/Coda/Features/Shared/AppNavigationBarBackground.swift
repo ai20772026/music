@@ -190,7 +190,6 @@ private struct AppNavigationBarBackground: ViewModifier {
                         }
                     }
                 }
-                    }
             #endif
         }
         .onPreferenceChange(AppPageBackgroundKey.self) { pageBackground = $0 }
