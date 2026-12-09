@@ -16,47 +16,95 @@ struct NowPlayingPortraitArtwork: View {
     let isPlaying: Bool
     var isFullBleed = false
     var showsStillImage = true
+    var showsBottomBlur = false
+    var bottomBlurRadius: CGFloat = 28
+    var bottomBlurOpacity: Double = 0.72
+    var bottomBlurScale: CGFloat = 1.08
+    var bottomBlurHeightFraction: CGFloat = 0.32
 
     @State private var bounceScale: CGFloat = 1
 
     var body: some View {
-        ZStack {
-            Rectangle().fill(.white.opacity(0.06))
-                .overlay {
-                    if image == nil, animatedArtworkURL == nil, showsStillImage {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 48, weight: .light))
-                            .foregroundStyle(.white.opacity(0.3))
-                    }
-                }
-            if showsStillImage, let image {
-                Image(platformImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            }
-            if let animatedArtworkURL {
-                AnimatedArtworkVideo(
-                    url: animatedArtworkURL,
-                    fallbackURL: animatedArtworkFallbackURL,
-                    isPlaying: true,
-                    reloadID: animatedArtworkRevision,
-                    fitsFrame: !isFullBleed,
-                    restartOnForeground: true
-                )
+        Group {
+            if isFullBleed {
+                artworkContent
+            } else {
+                artworkContent
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(
-            cornerRadius: isFullBleed ? 0 : 12,
-            style: .continuous
-        ))
         .scaleEffect(bounceScale)
         .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius, y: shadowOffset)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isPlaying)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: bottomBlurRadius)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: bottomBlurOpacity)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: bottomBlurScale)
         .task(id: shouldBounce) { await animateBounce() }
         .onChange(of: reduceMotion) { reduced in
             if reduced { resetBounce() }
         }
+    }
+
+    private var artworkContent: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Rectangle().fill(.white.opacity(0.06))
+                    .overlay {
+                        if image == nil, animatedArtworkURL == nil, showsStillImage {
+                            Image(systemName: "music.note")
+                                .font(.system(size: 48, weight: .light))
+                                .foregroundStyle(.white.opacity(0.3))
+                        }
+                    }
+                if showsStillImage, let image {
+                    Image(platformImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                    if showsBottomBlur {
+                        staticBottomBlur(image, size: geometry.size)
+                    }
+                }
+                if let animatedArtworkURL {
+                    AnimatedArtworkVideo(
+                        url: animatedArtworkURL,
+                        fallbackURL: animatedArtworkFallbackURL,
+                        isPlaying: true,
+                        reloadID: animatedArtworkRevision,
+                        fitsFrame: !isFullBleed,
+                        restartOnForeground: true,
+                        bottomBlurRadius: showsBottomBlur ? bottomBlurRadius : nil,
+                        bottomBlurOpacity: bottomBlurOpacity,
+                        bottomBlurScale: bottomBlurScale,
+                        bottomBlurHeightFraction: bottomBlurHeightFraction
+                    )
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+    }
+
+    private func staticBottomBlur(_ image: PlatformImage, size: CGSize) -> some View {
+        Image(platformImage: image)
+            .resizable()
+            .aspectRatio(contentMode: .fill)
+            .frame(width: size.width, height: size.height * bottomBlurHeightFraction)
+            .scaleEffect(bottomBlurScale, anchor: .bottom)
+            .blur(radius: bottomBlurRadius)
+            .mask {
+                LinearGradient(
+                    stops: [
+                        .init(color: .white, location: 0),
+                        .init(color: .white, location: 0.52),
+                        .init(color: .clear, location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .opacity(bottomBlurOpacity)
+            .clipped()
+            .frame(maxHeight: .infinity, alignment: .bottom)
     }
 
     private var shouldBounce: Bool { isArtworkPage && !isFullBleed && isPlaying && !reduceMotion }

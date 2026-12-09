@@ -100,7 +100,7 @@ struct ExploreView: View {
     private var bilibiliSection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
             HStack {
-                Text("B站")
+                Text("比站")
                     .font(Theme.Typography.sectionTitle)
                 Spacer()
             }
@@ -274,6 +274,12 @@ struct ProviderToplistsView: View {
             .padding(.top, Theme.Layout.contentInset)
         }
         .navigationTitle(provider.name)
+        .background {
+            FlowingPalettePageBackground(
+                palette: provider.palette,
+                paletteKey: "provider-\(provider.rawValue)"
+            )
+        }
         .panelRefresh(key: "aggregate-toplists:\(providers.map(\.rawValue).joined(separator: "|"))") { force in
             await model.loadToplists(of: providers, force: force)
         }

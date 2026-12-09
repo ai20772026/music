@@ -60,6 +60,32 @@ struct FlowingPaletteArtwork: View {
     }
 }
 
+struct FlowingPalettePageBackground: View {
+    let palette: [Color]
+    let paletteKey: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Theme.LikedMusic.background(colorScheme)
+                FlowingPaletteArtwork(
+                    palette: palette,
+                    paletteKey: paletteKey,
+                    variant: 1,
+                    size: geometry.size,
+                    isPageBackground: true
+                )
+                .opacity(colorScheme == .dark ? 0.58 : 0.28)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
 private struct MixClouds: PlatformViewRepresentable {
     let palette: [Color]
     let paletteKey: String

@@ -58,6 +58,8 @@ struct NowPlayingView: View {
     @State private var showsSingleColumnLyrics = false
     @State private var loadedArtwork = CachedImageState()
     @State private var loadedArtworkColors: ArtworkColors = .fallback
+    @State private var loadedArtworkBottomColors: [Color] = []
+    @State private var portraitArtworkEffectPlaying = false
     @State private var portraitLyricsEntrancePresented = true
     @State private var portraitLyricsEntranceStartedAt: ContinuousClock.Instant?
     @State private var portraitLyricsExitStartedAt: ContinuousClock.Instant?
@@ -264,6 +266,7 @@ struct NowPlayingView: View {
 
     private func loadArtwork() async {
         loadedArtworkColors = .fallback
+        loadedArtworkBottomColors = []
         guard let urlString = player.currentTrack?.album.picUrl,
               let url = currentArtworkURL else {
             loadedArtwork = CachedImageState()
@@ -273,7 +276,21 @@ struct NowPlayingView: View {
         let image = await ImageCache.shared.image(for: url) { preview in
             applyArtwork(preview, for: url, cacheKey: urlString)
         }
-        if let image { applyArtwork(image, for: url, cacheKey: urlString) }
+        if let image {
+            applyArtwork(image, for: url, cacheKey: urlString)
+            if let cgImage = image.cgImageRef {
+                let edgeSamples = await Task.detached(priority: .utility) {
+                    ArtworkPalette.sampleBottomEdge(from: cgImage)
+                }.value
+                guard !Task.isCancelled, currentArtworkURL == url else { return }
+                let edgeColors = edgeSamples.map(\.color)
+                if !edgeColors.isEmpty {
+                    withAnimation(reducePlayerMotion ? nil : .easeInOut(duration: 0.7)) {
+                        loadedArtworkBottomColors = edgeColors
+                    }
+                }
+            }
+        }
     }
 
     private func applyArtwork(_ image: PlatformImage, for url: URL, cacheKey: String) {
@@ -449,7 +466,36 @@ struct NowPlayingView: View {
         let lyricsPrepared = !showsFullControls || player.lyrics?.isEmpty != false
             || portraitPreparedLyricsTrackID == trackID
         let artworkOffset: CGFloat = portraitUsesAnimatedArtwork ? -36 : 0
+        let artworkPresentation = portraitArtworkPresentationFrame(
+            expanded: showsArtwork,
+            headerLeading: (width - contentWidth) / 2,
+            viewportWidth: size.width,
+            topSafeAreaInset: topSafeAreaInset
+        )
+        let artworkFrame = artworkPresentation.frame
+        let effectPlaying = portraitArtworkEffectPlaying
+        let gradientHeight = min(
+            max(artworkFrame.height * (effectPlaying ? 0.34 : 0.30), 96),
+            240
+        )
+        let continuationHeight = max(0, size.height - artworkFrame.maxY)
+        let blendHeight = gradientHeight + continuationHeight
         return ZStack(alignment: .bottom) {
+            if showsArtwork, artworkFrame.width > 0 {
+                NowPlayingArtworkBottomBlend(
+                    artwork: artworkImage,
+                    colors: loadedArtworkBottomColors,
+                    isPlaying: effectPlaying
+                )
+                .frame(width: artworkFrame.width, height: blendHeight)
+                .position(
+                    x: artworkFrame.midX,
+                    y: artworkFrame.maxY - gradientHeight + blendHeight / 2
+                )
+                .transition(.opacity)
+                .animation(reducePlayerMotion ? nil : .easeInOut(duration: 0.24), value: showsArtwork)
+            }
+
             // Keep the lyric viewport alive across artwork toggles. Recreating
             // its native text hosts during the transition stalls the first frames.
             VStack(spacing: isNarrow ? Theme.Spacing.small : Theme.Spacing.component) {
@@ -571,6 +617,12 @@ struct NowPlayingView: View {
             if !showsArtwork { portraitPageBehindArtwork = page }
         }
         .onAppear { portraitArtworkWasShown = showsArtwork }
+        .onAppear { portraitArtworkEffectPlaying = player.isPlaying }
+        .onChange(of: player.isPlaying) { isPlaying in
+            withAnimation(reducePlayerMotion ? nil : .easeInOut(duration: 0.55)) {
+                portraitArtworkEffectPlaying = isPlaying
+            }
+        }
         .onChange(of: showsArtwork) { expanded in
             portraitArtworkWasShown = expanded
             registerPortraitControlsActivity()
@@ -683,24 +735,19 @@ struct NowPlayingView: View {
     ) -> some View {
         if portraitArtworkPageFrame.width > 0 {
             let usesAnimatedArtwork = expanded && portraitUsesAnimatedArtwork
-            let artworkFrame = usesAnimatedArtwork && portraitArtworkVideoFrame.width > 0
-                ? portraitArtworkVideoFrame
-                : portraitArtworkPageFrame
-            let layoutTopPadding: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
-            let topBleed = layoutTopPadding + topSafeAreaInset
-            let fullBleedFrame = CGRect(
-                x: artworkFrame.midX - viewportWidth / 2,
-                y: artworkFrame.minY - topBleed,
-                width: viewportWidth,
-                height: artworkFrame.height + topBleed
+            let presentation = portraitArtworkPresentationFrame(
+                expanded: expanded,
+                headerLeading: headerLeading,
+                viewportWidth: viewportWidth,
+                topSafeAreaInset: topSafeAreaInset
             )
-            let isFullBleed = expanded && usesAnimatedArtwork
-            let displayedFrame = isFullBleed
-                ? fullBleedFrame
-                : expanded
-                    ? portraitArtworkPageFrame
-                    : CGRect(x: headerLeading, y: 0, width: 72, height: 72)
+            let displayedFrame = presentation.frame
             let sharedAnimatedArtworkURL = usesAnimatedArtwork ? portraitAnimatedArtworkURL : nil
+            let effectPlaying = portraitArtworkEffectPlaying
+            let gradientHeight = min(
+                max(displayedFrame.height * (effectPlaying ? 0.34 : 0.30), 96),
+                240
+            )
             NowPlayingPortraitArtwork(
                 image: artworkImage,
                 animatedArtworkURL: sharedAnimatedArtworkURL,
@@ -708,28 +755,62 @@ struct NowPlayingView: View {
                 animatedArtworkRevision: artworkStore.animatedArtworkRevision,
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying,
-                isFullBleed: isFullBleed,
-                showsStillImage: !usesAnimatedArtwork
+                isFullBleed: presentation.isFullBleed,
+                showsStillImage: true,
+                showsBottomBlur: expanded,
+                bottomBlurRadius: effectPlaying ? 34 : 26,
+                bottomBlurOpacity: effectPlaying ? 0.78 : 0.68,
+                bottomBlurScale: effectPlaying ? 1.10 : 1.05,
+                bottomBlurHeightFraction: displayedFrame.height > 0
+                    ? min(max(gradientHeight / displayedFrame.height, 0), 1)
+                    : 0
             )
-                .frame(width: displayedFrame.width, height: displayedFrame.height)
-                .position(x: displayedFrame.midX, y: displayedFrame.midY)
-                .animation(
-                    portraitArtworkTransitionReady
-                        ? PortraitPageMotion.artwork(reduced: reducePlayerMotion)
-                        : nil,
-                    value: expanded
-                )
-                .animation(
-                    portraitArtworkTransitionReady
-                        ? PortraitPageMotion.artwork(reduced: reducePlayerMotion)
-                        : nil,
-                    value: usesAnimatedArtwork
-                )
-                .animation(reducePlayerMotion ? nil : PortraitPageMotion.smooth(duration: 0.48),
-                           value: player.isPlaying)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            .frame(width: displayedFrame.width, height: displayedFrame.height)
+            .position(x: displayedFrame.midX, y: displayedFrame.midY)
+            .animation(
+                portraitArtworkTransitionReady
+                    ? PortraitPageMotion.artwork(reduced: reducePlayerMotion)
+                    : nil,
+                value: expanded
+            )
+            .animation(
+                portraitArtworkTransitionReady
+                    ? PortraitPageMotion.artwork(reduced: reducePlayerMotion)
+                    : nil,
+                value: usesAnimatedArtwork
+            )
+            .animation(reducePlayerMotion ? nil : PortraitPageMotion.smooth(duration: 0.48),
+                       value: player.isPlaying)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
+    }
+
+    private func portraitArtworkPresentationFrame(
+        expanded: Bool,
+        headerLeading: CGFloat,
+        viewportWidth: CGFloat,
+        topSafeAreaInset: CGFloat
+    ) -> (frame: CGRect, isFullBleed: Bool) {
+        let usesAnimatedArtwork = expanded && portraitUsesAnimatedArtwork
+        let artworkFrame = usesAnimatedArtwork && portraitArtworkVideoFrame.width > 0
+            ? portraitArtworkVideoFrame
+            : portraitArtworkPageFrame
+        let layoutTopPadding: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
+        let topBleed = layoutTopPadding + topSafeAreaInset
+        let fullBleedFrame = CGRect(
+            x: artworkFrame.midX - viewportWidth / 2,
+            y: artworkFrame.minY - topBleed,
+            width: viewportWidth,
+            height: artworkFrame.height + topBleed
+        )
+        let isFullBleed = expanded && usesAnimatedArtwork
+        let displayedFrame = isFullBleed
+            ? fullBleedFrame
+            : expanded
+                ? portraitArtworkPageFrame
+                : CGRect(x: headerLeading, y: 0, width: 72, height: 72)
+        return (displayedFrame, isFullBleed)
     }
 
     @ViewBuilder

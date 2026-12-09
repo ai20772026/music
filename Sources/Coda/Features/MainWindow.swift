@@ -408,9 +408,11 @@ struct MainWindow: View {
             compactMiniPlayerBar
                 .frame(height: Theme.Layout.FloatingChrome.miniPlayerHeight)
                 .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
+                .zIndex(1)
             GlassTabBar(items: IOSTab.barItems, selection: compactTab, onReselect: { _ in path = [] })
-            .frame(height: Theme.Layout.FloatingChrome.tabBarHeight)
-            .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
+                .frame(height: Theme.Layout.FloatingChrome.tabBarHeight)
+                .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
+                .zIndex(0)
         }
         .padding(.bottom, Theme.Layout.FloatingChrome.bottomMargin)
         .frame(height: compactBottomChromeHeight)

@@ -175,7 +175,43 @@ struct GlassTabBar: View {
 /// Shared floating glass material for the tab capsule.
 struct LegacyTabSurface: ViewModifier {
     func body(content: Content) -> some View {
-        content.modifier(FloatingGlassSurface(shape: Capsule()))
+        content.modifier(NavigationPlayerGlassSurface(shape: Capsule()))
+    }
+}
+
+private struct NavigationPlayerGlassSurface<S: Shape>: ViewModifier {
+    let shape: S
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @ObservedObject private var scrollState = AppChromeScrollState.shared
+
+    func body(content: Content) -> some View {
+        let dark = colorScheme == .dark
+        let progress = Double(scrollState.opacityProgress)
+        content
+            .background {
+                if reduceTransparency {
+                    shape.fill(dark ? Color.black : Color.white)
+                        .opacity(0.88 + 0.12 * progress)
+                } else {
+                    shape.fill(.ultraThinMaterial)
+                        .opacity(0.82 + 0.18 * progress)
+                }
+            }
+            .overlay {
+                shape.fill(LinearGradient(
+                    stops: [
+                        .init(color: .white.opacity(dark ? 0.10 : 0.22), location: 0),
+                        .init(color: .white.opacity(dark ? 0.035 : 0.08), location: 0.48),
+                        .init(color: .black.opacity(dark ? 0.045 : 0.015), location: 1)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+                .opacity(0.72 + 0.20 * progress)
+            }
+            .clipShape(shape)
+            .shadow(color: .black.opacity(dark ? 0.16 : 0.07), radius: 8, y: 3)
     }
 }
 
@@ -210,7 +246,7 @@ struct IOSMiniPlayerBar: View {
         if presentation.drawsBackground {
             content
                 .blocksTouchPassThrough(in: Capsule())
-                .modifier(FloatingGlassSurface(shape: Capsule()))
+                .modifier(NavigationPlayerGlassSurface(shape: Capsule()))
         } else {
             content
         }

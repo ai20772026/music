@@ -52,7 +52,10 @@ struct ScenePreservingScrollView<Content: View>: View {
         self.isPrimaryContent = isPrimaryContent
         self.content = content
         #if os(iOS)
-        _position = StateObject(wrappedValue: SceneScrollPosition(label: "\(file):\(line)"))
+        _position = StateObject(wrappedValue: SceneScrollPosition(
+            label: "\(file):\(line)",
+            tracksChrome: axes == .vertical && isPrimaryContent
+        ))
         #endif
     }
 
@@ -385,6 +388,7 @@ private struct SceneScrollProbe: UIViewRepresentable {
 
 private final class SceneScrollPosition: NSObject, ObservableObject {
     private let label: String
+    private let tracksChrome: Bool
     private weak var scrollView: UIScrollView?
     private var observations: [NSKeyValueObservation] = []
     private var store: SceneScrollPositionStore?
@@ -406,8 +410,9 @@ private final class SceneScrollPosition: NSObject, ObservableObject {
     private var restoreScheduled = false
     private var settleWork: DispatchWorkItem?
 
-    init(label: String) {
+    init(label: String, tracksChrome: Bool) {
         self.label = label
+        self.tracksChrome = tracksChrome
         super.init()
         suspended = UIApplication.shared.applicationState != .active
         // UIApplication resigns before the scene's snapshot layout starts.
@@ -442,7 +447,14 @@ private final class SceneScrollPosition: NSObject, ObservableObject {
         leadingInset = scroll.adjustedContentInset.left
         observations = [
             scroll.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
-                guard let self, !self.applying, !self.followLeadingInset(of: scroll) else { return }
+                guard let self else { return }
+                if self.tracksChrome {
+                    let chromeOffset = max(0, scroll.contentOffset.y + scroll.adjustedContentInset.top)
+                    Task { @MainActor in
+                        AppChromeScrollState.shared.update(contentOffset: chromeOffset)
+                    }
+                }
+                guard !self.applying, !self.followLeadingInset(of: scroll) else { return }
                 if self.restoring { self.scheduleRestore() }
                 else if !self.suspended && !self.startsAtTop { self.offset = self.recorded(scroll) }
             },

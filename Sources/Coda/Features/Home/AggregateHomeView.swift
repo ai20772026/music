@@ -34,7 +34,11 @@ struct AggregateHomeView: View {
                 AppTabRootTitleHeader(pageGapBelow: HomeLayout.sectionSpacing + 8)
                 LazyVStack(alignment: .leading, spacing: HomeLayout.sectionSpacing) {
                     if providers.isEmpty {
+                        #if os(iOS)
+                        AggregateFeaturedRow(features: features, homes: model.homes)
+                        #else
                         emptyPage
+                        #endif
                     } else {
                         AggregateFeaturedRow(features: features, homes: model.homes)
                             .pageHeaderTopPadding(8)
@@ -101,6 +105,9 @@ private struct AggregateFeaturedRow: View {
                 ForEach(groups) { group in
                     AggregateProviderFeatureCard(home: group.home, features: group.features)
                 }
+                #if os(iOS)
+                AggregateBilibiliFeatureCard()
+                #endif
             }
         }
         .padding(.horizontal, phoneLayout.contentInset)
@@ -108,6 +115,82 @@ private struct AggregateFeaturedRow: View {
         .accessibilityIdentifier("aggregateFeaturedRow")
     }
 }
+
+#if os(iOS)
+private struct AggregateBilibiliFeatureCard: View {
+    private struct Option: Identifiable {
+        let title: String
+        let icon: String
+        let query: String?
+        var id: String { title }
+    }
+
+    private let options = [
+        Option(title: "每日音乐推荐", icon: "sun.max.fill", query: "每日音乐推荐"),
+        Option(title: "宝藏音乐推荐", icon: "sparkles", query: "宝藏音乐推荐"),
+        Option(title: "热门歌曲", icon: "flame.fill", query: "热门歌曲"),
+        Option(title: "宝藏神曲", icon: "music.note", query: "宝藏神曲"),
+        Option(title: "音乐合集", icon: "square.stack.fill", query: "音乐合集"),
+        Option(title: "其他探索", icon: "magnifyingglass", query: nil)
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+            HStack {
+                Text("比站")
+                    .font(Theme.Typography.cardTitle)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
+                      spacing: Theme.Spacing.small) {
+                ForEach(options) { option in
+                    NavigationLink(value: Destination.bilibiliExploreSearch(option.query)) {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                            Image(systemName: option.icon)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white)
+                            Text(option.title)
+                                .font(Theme.Typography.caption.weight(.medium))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                        .padding(.horizontal, Theme.Spacing.small)
+                        .background(.white.opacity(0.16),
+                                    in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Theme.Radius.standard)
+                                .strokeBorder(.white.opacity(0.16), lineWidth: 0.5)
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("比站，\(option.title)")
+                }
+            }
+        }
+        .padding(Theme.Spacing.component)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .foregroundStyle(.white)
+        .background(
+            LinearGradient(colors: [Color(red: 0.92, green: 0.22, blue: 0.42),
+                                    Color(red: 0.52, green: 0.12, blue: 0.32)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous)
+                .strokeBorder(.white.opacity(0.28), lineWidth: 0.5)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("aggregate-feature-provider-bilibili")
+    }
+}
+#endif
 
 private struct AggregateProviderFeatureCard: View {
     let home: AggregateProviderHome
@@ -415,6 +498,12 @@ struct AggregatePageView: View {
                 grid
             }
         }
+        .background {
+            FlowingPalettePageBackground(
+                palette: page.provider.palette,
+                paletteKey: "provider-\(page.provider.rawValue)"
+            )
+        }
         .panelRefresh(key: "aggregate-page:\(page):\(home?.id ?? "")") { force in
             model.sync()
             await home?.load(force: force)
@@ -596,7 +685,12 @@ private struct AggregateSongsPage: View {
         }
         .loadingCrossfade(isLoading)
         .phoneCoverFlow(title: page.title, tracks: tracks, isLoading: isLoading && error == nil, cover: nil, source: .none, context: nil)
-        .modifier(DetailArtworkBackground(artworkURL: tracks.first?.album.picUrl))
+        .background {
+            FlowingPalettePageBackground(
+                palette: page.provider.palette,
+                paletteKey: "provider-\(page.provider.rawValue)"
+            )
+        }
         .musicLibraryNavigationTitle(page.title, enabled: true)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

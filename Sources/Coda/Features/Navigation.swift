@@ -132,6 +132,8 @@ enum Destination: Hashable {
     case localFavorites
     case localAlbumFavorites
     case bilibili
+    case bilibiliFavorites
+    case bilibiliFavoriteFolder(Int64)
     case bilibiliExploreSearch(String?)
     case bilibiliExploreCategories
     case externalPluginMedia(ExternalPluginMediaReference)
@@ -300,6 +302,10 @@ struct DestinationsModifier: ViewModifier {
             LocalAlbumFavoritesView()
         case .bilibili:
             BilibiliView()
+        case .bilibiliFavorites:
+            BilibiliView(startsInFavorites: true)
+        case .bilibiliFavoriteFolder(let folderID):
+            BilibiliView(startsInFavorites: true, favoriteFolderID: folderID)
         case .bilibiliExploreSearch(let query):
             BilibiliExploreSearchView(initialQuery: query)
         case .bilibiliExploreCategories:

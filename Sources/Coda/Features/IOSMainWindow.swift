@@ -824,6 +824,8 @@ public struct IOSMainWindow: View {
     /// The tab being pushed out while the next is pushed in (iOS 16–25 tab stack).
     @State private var leavingTab: IOSTab?
     @State private var slideCount = 0
+    @State private var isNavigationBackgroundTransitioning = false
+    @State private var navigationBackgroundTransitionID = 0
     /// The iOS 26 TabView's own selection. A plain `@State` binding, like the one 0.1.4
     /// gave it: with the computed `tabSelection` the Now Playing zoom lost the mini
     /// player as its source (see `iOS26TabInterface`).
@@ -1029,7 +1031,10 @@ public struct IOSMainWindow: View {
                         appPageBackground(
                             baseColor: Theme.LikedMusic.background(resolvedColorScheme),
                             size: geometry.size,
-                            showsFluid: pageBackgroundEnabled && showsPhoneSettingsArtworkBackground
+                            showsFluid: pageBackgroundEnabled
+                                && (showsPhoneRootArtworkBackground
+                                    || showsPhoneSettingsArtworkBackground
+                                    || isNavigationBackgroundTransitioning)
                         )
                     }
                     .ignoresSafeArea()
@@ -1085,10 +1090,12 @@ public struct IOSMainWindow: View {
                     showsBaseGradient: false,
                     isPageBackground: true
                 )
+                .transition(.opacity)
             }
         }
         .frame(width: size.width, height: size.height)
         .ignoresSafeArea(.container)
+        .animation(.easeInOut(duration: 0.18), value: showsFluid)
     }
 
     private func nowPlayingPresentation(
@@ -1202,9 +1209,11 @@ public struct IOSMainWindow: View {
         VStack(spacing: Theme.Layout.FloatingChrome.barSpacing) {
             IOSMiniPlayerBar(presentation: .legacyOverlay, transitionNamespace: nowPlayingTransition)
                 .frame(height: Theme.Layout.FloatingChrome.miniPlayerHeight)
+                .zIndex(1)
 
             GlassTabBar(items: IOSTab.barItems, selection: tabSelection, onReselect: popToRoot)
                 .frame(height: Theme.Layout.FloatingChrome.tabBarHeight)
+                .zIndex(0)
         }
         .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
     }
@@ -1384,34 +1393,34 @@ public struct IOSMainWindow: View {
     ) -> some View {
         NavigationStack(path: binding(for: tab)) {
             content()
-                .background {
-                    if showsPhonePageArtworkBackground(for: tab) {
-                        GeometryReader { geometry in
-                            appPageBackground(
-                                baseColor: Theme.LikedMusic.background(resolvedColorScheme),
-                                size: geometry.size,
-                                showsFluid: true
-                            )
-                        }
-                        .ignoresSafeArea()
-                    }
-                }
                 .appDestinations()
+        }
+        .background(Color.clear)
+        .onChange(of: binding(for: tab).wrappedValue) { _ in
+            retainFluidBackgroundDuringNavigation()
         }
         // The title bar goes too; `landscapeBackButton` stands in for its back button.
         .environment(\.phoneLandscapeChrome, isPhoneLandscape)
     }
 
-    private var showsPhonePageArtworkBackground: Bool {
-        showsPhonePageArtworkBackground(for: selectedTab)
+    private var showsPhoneRootArtworkBackground: Bool {
+        guard pageBackgroundEnabled else { return false }
+        let visibleTabs = [selectedTab, pagerTab] + (leavingTab.map { [$0] } ?? [])
+        return visibleTabs.contains { tab in
+            guard binding(for: tab).wrappedValue.isEmpty else { return false }
+            return tab != .library || !isPhoneLandscape
+        }
     }
 
-    private func showsPhonePageArtworkBackground(for tab: IOSTab) -> Bool {
-        guard pageBackgroundEnabled else { return false }
-        let path = binding(for: tab).wrappedValue
-        guard path.isEmpty else { return false }
-        if tab == .library && isPhoneLandscape { return false }
-        return selectedTab == tab || pagerTab == tab || leavingTab == tab
+    private func retainFluidBackgroundDuringNavigation() {
+        guard pageBackgroundEnabled else { return }
+        navigationBackgroundTransitionID += 1
+        let transitionID = navigationBackgroundTransitionID
+        isNavigationBackgroundTransitioning = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + AppAnimation.PageSlide.duration + 0.12) {
+            guard transitionID == navigationBackgroundTransitionID else { return }
+            isNavigationBackgroundTransitioning = false
+        }
     }
 
     private var showsPhoneSettingsArtworkBackground: Bool {

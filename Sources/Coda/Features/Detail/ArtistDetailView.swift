@@ -215,22 +215,7 @@ struct ArtistDetailView: View {
     private func detailHeader(_ artist: ArtistSummary, assets: DetailArtworkAssets?) -> some View {
         let foreground = assets?.palette.onBackground ?? Color.white
         let secondary = assets?.palette.onBackgroundVariant ?? Color.white.opacity(0.82)
-        let fadeColor = assets?.palette.wash ?? Color.black
-        return ZStack(alignment: .bottom) {
-            CachedAsyncImage(url: artist.picUrl?.resizedImageURL(1200), animated: false)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0.24),
-                    .init(color: fadeColor.opacity(0.34), location: 0.62),
-                    .init(color: fadeColor, location: 1)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-
+        return DetailArtworkHero(artworkURL: artist.picUrl, usesArtworkWash: true) {
             VStack(spacing: 4) {
                 Text(artist.name)
                     .font(.system(size: 36, weight: .bold))
@@ -254,12 +239,7 @@ struct ArtistDetailView: View {
             }
             .foregroundStyle(foreground)
             .multilineTextAlignment(.center)
-            .padding(.horizontal, layout.contentInset)
-            .padding(.bottom, 16)
         }
-        .aspectRatio(1165.0 / 604.0, contentMode: .fit)
-        .frame(maxHeight: 520)
-        .clipped()
         .overlay(alignment: .topTrailing) {
             Menu {
                 PlatformPageMenu(page: page(artist), replace: replaceDestination)
@@ -353,16 +333,22 @@ struct ArtistDetailView: View {
                 player.play(tracks: hotSongs, source: .artist(artistID),
                             context: .artist(id: artistID, name: artist.name))
             } label: {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 27, weight: .semibold))
-                    .foregroundStyle(.black)
-                    .frame(width: 70, height: 70)
-                    .background(.white, in: Circle())
-                    .contentShape(Circle())
+                HStack(spacing: 10) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 18, weight: .bold))
+                    Text("播放")
+                        .font(.system(size: 17, weight: .semibold))
+                }
+                .foregroundStyle(.black)
+                .padding(.horizontal, 24)
+                .frame(height: 60)
+                .background(.white, in: Capsule())
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .disabled(hotSongs.isEmpty)
             .accessibilityLabel("播放歌手热门单曲")
+            .accessibilityIdentifier("artistPlay")
 
             profileActionButton(icon: isFollowed ? "star.fill" : "star",
                                 label: isFollowed ? "取消关注歌手" : "关注歌手",

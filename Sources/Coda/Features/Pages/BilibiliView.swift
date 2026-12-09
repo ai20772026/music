@@ -3,6 +3,11 @@ import CoreImage.CIFilterBuiltins
 import Combine
 import SwiftUI
 
+private enum BilibiliExploreStyle {
+    static let palette = ArtworkPalette.flowingColors(fromHex: "EB386B")
+    static let paletteKey = "bilibili-explore"
+}
+
 private enum BilibiliSection: String, CaseIterable, Identifiable {
     case recommended = "推荐"
     case dynamic = "动态"
@@ -169,6 +174,12 @@ struct BilibiliExploreSearchView: View {
     @State private var draftQuery = ""
     @State private var submittedQuery = ""
 
+    init(initialQuery: String?) {
+        self.initialQuery = initialQuery
+        _draftQuery = State(initialValue: initialQuery ?? "")
+        _submittedQuery = State(initialValue: initialQuery ?? "")
+    }
+
     private var title: String {
         initialQuery ?? "其他探索"
     }
@@ -176,30 +187,32 @@ struct BilibiliExploreSearchView: View {
     var body: some View {
         ScenePreservingScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                HStack(spacing: Theme.Spacing.small) {
-                    TextField("搜索比站视频", text: $draftQuery)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.search)
-                        .onSubmit(submitSearch)
+                if initialQuery == nil {
+                    HStack(spacing: Theme.Spacing.small) {
+                        TextField("搜索比站视频", text: $draftQuery)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.search)
+                            .onSubmit(submitSearch)
 
-                    Button(action: submitSearch) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.body.weight(.semibold))
-                            .frame(width: 42, height: 42)
-                            .contentShape(Circle())
+                        Button(action: submitSearch) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.body.weight(.semibold))
+                                .frame(width: 42, height: 42)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.white)
+                        .background(Color(red: 0.92, green: 0.22, blue: 0.42), in: Circle())
+                        .disabled(draftQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityLabel("搜索")
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.white)
-                    .background(Color(red: 0.92, green: 0.22, blue: 0.42), in: Circle())
-                    .disabled(draftQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityLabel("搜索")
+                    .padding(.leading, Theme.Spacing.component)
+                    .padding(.trailing, Theme.Spacing.small)
+                    .compatGlass(interactive: true, in: Capsule())
+                    .padding(.horizontal, Theme.Layout.contentInset)
+                    .padding(.top, Theme.Spacing.component)
                 }
-                .padding(.leading, Theme.Spacing.component)
-                .padding(.trailing, Theme.Spacing.small)
-                .compatGlass(interactive: true, in: Capsule())
-                .padding(.horizontal, Theme.Layout.contentInset)
-                .padding(.top, Theme.Spacing.component)
 
                 if !submittedQuery.isEmpty {
                     BilibiliPlatformSearchResultsView(query: submittedQuery, tab: .all)
@@ -213,10 +226,11 @@ struct BilibiliExploreSearchView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: initialQuery) {
-            guard let initialQuery else { return }
-            draftQuery = initialQuery
-            submittedQuery = initialQuery
+        .background {
+            FlowingPalettePageBackground(
+                palette: BilibiliExploreStyle.palette,
+                paletteKey: BilibiliExploreStyle.paletteKey
+            )
         }
     }
 
@@ -283,6 +297,12 @@ struct BilibiliExploreCategoriesView: View {
         }
         .navigationTitle("其他歌单")
         .navigationBarTitleDisplayMode(.inline)
+        .background {
+            FlowingPalettePageBackground(
+                palette: BilibiliExploreStyle.palette,
+                paletteKey: BilibiliExploreStyle.paletteKey
+            )
+        }
     }
 }
 
@@ -306,6 +326,13 @@ private final class BilibiliViewModel: ObservableObject {
     private var dynamicOffset: String?
     private var loadedQuery = ""
     var videos: [BilibiliVideo] { entries.map(\.video) }
+
+    init(startsInFavorites: Bool = false, favoriteFolderID: Int64? = nil) {
+        folderID = favoriteFolderID
+        if startsInFavorites || favoriteFolderID != nil {
+            section = .favorites
+        }
+    }
 
     func load(query: String = "", append: Bool = false) async {
         guard !isLoading, (!append || hasMorePages) else { return }
@@ -336,6 +363,10 @@ private final class BilibiliViewModel: ObservableObject {
                     throw BilibiliAPIError.notLoggedIn
                 }
                 if let folderID {
+                    if folders.isEmpty {
+                        folders = try await api.favoriteFolders()
+                        guard requestID == request else { return }
+                    }
                     let favoritePage = try await api.favoriteVideos(folderID: folderID, page: page)
                     nextVideos = favoritePage.videos
                     serverHasMore = favoritePage.hasMore
@@ -507,11 +538,18 @@ final class BilibiliPlaybackController {
 }
 
 struct BilibiliView: View {
-    @StateObject private var model = BilibiliViewModel()
+    @StateObject private var model: BilibiliViewModel
     @ObservedObject private var player = PlayerService.shared
     @ObservedObject private var accountPresentation = BilibiliAccountPresentation.shared
     @State private var query = ""
     @State private var selectedVideo: BilibiliVideo?
+
+    init(startsInFavorites: Bool = false, favoriteFolderID: Int64? = nil) {
+        _model = StateObject(wrappedValue: BilibiliViewModel(
+            startsInFavorites: startsInFavorites,
+            favoriteFolderID: favoriteFolderID
+        ))
+    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -738,6 +776,179 @@ struct BilibiliView: View {
             try BilibiliPlaybackController.shared.play(video: detailed, part: part)
         } catch {
             model.errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct BilibiliLibraryFavoritesSection: View {
+    var refreshID = 0
+    var insetsHeaders = true
+
+    @ObservedObject private var presentation = BilibiliAccountPresentation.shared
+    @Environment(\.openDestination) private var openDestination
+    @State private var folders: [BilibiliFavoriteFolder] = []
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var requestID = UUID()
+
+    private var horizontalInset: CGFloat {
+        insetsHeaders ? Theme.Layout.contentInset : 0
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.component) {
+            SectionHeader(title: "比站收藏夹", subtitle: "\(folders.count)") {
+                openFavorites()
+            }
+            .padding(.horizontal, horizontalInset)
+
+            if !presentation.canUseAccount {
+                Button(action: openAccount) {
+                    Label(
+                        presentation.isLoggedIn ? "比站账号已关闭，前往账号管理" : "登录比站以查看收藏夹",
+                        systemImage: presentation.isLoggedIn ? "person.crop.circle" : "folder.badge.plus"
+                    )
+                    .font(Theme.Typography.secondary)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+                    .padding(.horizontal, Theme.Spacing.component)
+                    .background(Color.secondary.opacity(0.08),
+                                in: RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, horizontalInset)
+            } else if isLoading && folders.isEmpty {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 92)
+            } else if let errorMessage, folders.isEmpty {
+                ErrorStateView(message: errorMessage) {
+                    Task { await load() }
+                }
+                .frame(minHeight: 92)
+                .padding(.horizontal, horizontalInset)
+            } else if folders.isEmpty {
+                Text("比站还没有收藏夹")
+                    .font(Theme.Typography.secondary)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 76)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: Theme.Spacing.control) {
+                        ForEach(Array(folders.enumerated()), id: \.element.id) { index, folder in
+                            NavigationLink(value: Destination.bilibiliFavoriteFolder(folder.id)) {
+                                folderCard(folder, index: index)
+                            }
+                            .buttonStyle(.interactiveCard)
+                        }
+                    }
+                    .padding(.horizontal, horizontalInset)
+                    .padding(.vertical, 2)
+                }
+                if let errorMessage {
+                    HStack(spacing: Theme.Spacing.small) {
+                        Text(errorMessage)
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Button("重试") { Task { await load() } }
+                            .font(Theme.Typography.caption.weight(.semibold))
+                    }
+                    .padding(.horizontal, horizontalInset)
+                }
+            }
+        }
+        .modifier(BilibiliAccountPresenter(presentation: presentation))
+        .onAppear { Task { await load() } }
+        .onChange(of: presentation.canUseAccount) { _ in
+            Task { await load() }
+        }
+        .onChange(of: presentation.accountName) { _ in
+            Task { await load() }
+        }
+        .onChange(of: refreshID) { _ in
+            Task { await load() }
+        }
+    }
+
+    private func folderCard(_ folder: BilibiliFavoriteFolder, index: Int) -> some View {
+        let colors = [
+            Color(red: 0.10, green: 0.57, blue: 0.86),
+            Color(red: 0.40, green: 0.46, blue: 0.88),
+            Color(red: 0.08, green: 0.65, blue: 0.68),
+            Color(red: 0.86, green: 0.42, blue: 0.52)
+        ]
+        let color = colors[index % colors.count]
+        return VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+            RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [color.opacity(0.88), color.opacity(0.56)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "folder.fill")
+                        .font(.system(size: 38, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.88))
+                        .rotationEffect(.degrees(-8))
+                        .padding(Theme.Spacing.component)
+                }
+                .frame(height: 90)
+
+            Text(folder.title)
+                .font(Theme.Typography.cardTitle)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Text("\(folder.count) 个视频")
+                .font(Theme.Typography.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(width: 142, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("打开比站收藏夹")
+    }
+
+    private func openFavorites() {
+        if presentation.canUseAccount {
+            openDestination(.bilibiliFavorites)
+        } else {
+            openAccount()
+        }
+    }
+
+    private func openAccount() {
+        if presentation.isLoggedIn {
+            openDestination(.accountManagement)
+        } else {
+            presentation.showsQRLogin = true
+        }
+    }
+
+    @MainActor
+    private func load() async {
+        let request = UUID()
+        requestID = request
+        guard presentation.canUseAccount else {
+            folders = []
+            errorMessage = nil
+            isLoading = false
+            return
+        }
+
+        isLoading = true
+        errorMessage = nil
+        defer {
+            if requestID == request { isLoading = false }
+        }
+        do {
+            let loaded = try await BilibiliIOSAPI.shared.favoriteFolders()
+            guard requestID == request, presentation.canUseAccount else { return }
+            folders = loaded
+        } catch {
+            guard requestID == request else { return }
+            errorMessage = error.localizedDescription
         }
     }
 }

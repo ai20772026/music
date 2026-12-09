@@ -16,6 +16,14 @@ struct ArtworkColors: Equatable {
     )
 }
 
+struct ArtworkEdgeSample: Sendable {
+    let red: Double
+    let green: Double
+    let blue: Double
+
+    var color: Color { Color(red: red, green: green, blue: blue) }
+}
+
 enum ArtworkPalette {
     private static var cache: [String: ArtworkColors] = [:]
 
@@ -65,6 +73,58 @@ enum ArtworkPalette {
         if cache.count > 200 { cache.removeAll() }
         cache[cacheKey] = colors
         return colors
+    }
+
+    /// Samples five colors across the bottom edge for the full-screen player blend.
+    static func sampleBottomEdge(from cgImage: CGImage) -> [ArtworkEdgeSample] {
+        let columns = 5
+        let rows = 3
+        let bytesPerPixel = 4
+        var pixels = [UInt8](repeating: 0, count: columns * rows * bytesPerPixel)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+
+        guard let context = CGContext(
+            data: &pixels,
+            width: columns,
+            height: rows,
+            bitsPerComponent: 8,
+            bytesPerRow: columns * bytesPerPixel,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else { return [] }
+
+        let sourceHeight = max(1, Int((CGFloat(cgImage.height) * 0.18).rounded()))
+        let bottomRect = CGRect(
+            x: 0,
+            y: CGFloat(max(0, cgImage.height - sourceHeight)),
+            width: CGFloat(cgImage.width),
+            height: CGFloat(sourceHeight)
+        )
+        guard let bottom = cgImage.cropping(to: bottomRect) else { return [] }
+        context.draw(bottom, in: CGRect(x: 0, y: 0, width: columns, height: rows))
+
+        return (0..<columns).map { x in
+            var red = 0.0
+            var green = 0.0
+            var blue = 0.0
+            var sampleCount = 0.0
+            for y in 0..<rows {
+                let offset = (y * columns + x) * bytesPerPixel
+                let alpha = Double(pixels[offset + 3]) / 255
+                guard alpha > 0 else { continue }
+                red += Double(pixels[offset]) / 255 / alpha
+                green += Double(pixels[offset + 1]) / 255 / alpha
+                blue += Double(pixels[offset + 2]) / 255 / alpha
+                sampleCount += 1
+            }
+            guard sampleCount > 0 else { return ArtworkEdgeSample(red: 0, green: 0, blue: 0) }
+            return ArtworkEdgeSample(
+                red: min(1, red / sampleCount),
+                green: min(1, green / sampleCount),
+                blue: min(1, blue / sampleCount)
+            )
+        }
     }
 
     private static func compute(from image: PlatformImage) -> ArtworkColors {

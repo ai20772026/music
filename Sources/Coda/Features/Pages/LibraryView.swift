@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 // The same library page is used by phone tabs and compact windows.
 
@@ -12,45 +15,60 @@ struct LibraryView: View {
     @Environment(\.phoneLandscapeChrome) private var phoneLandscapeChrome
     @ObservedObject private var aggregate = AggregateMode.shared
     @State private var focusedLandscapeAlbumID: String?
+    @State private var bilibiliFavoritesRefreshID = 0
 
     var phoneLayout = PhonePageLayout()
     private var isPhone: Bool { phoneLayout.isEnabled }
+    private var isIPad: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        false
+        #endif
+    }
+    private var landscapeBackgroundPalette: [Color] {
+        pageBackgroundEnabled
+            ? ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex)
+            : account.provider.palette
+    }
+    private var landscapeBackgroundPaletteKey: String {
+        pageBackgroundEnabled
+            ? "profile-\(pageBackgroundColorHex)"
+            : "provider-\(account.provider.rawValue)"
+    }
 
     var body: some View {
-        Group {
-            if isPhone {
-                ZStack {
-                    if phoneLandscapeChrome {
-                        landscapeAlbumPage
-                            .transition(.opacity)
-                    } else {
-                        phonePage
-                            .transition(.opacity)
-                    }
-                }
-                .animation(.easeInOut(duration: 0.32), value: phoneLandscapeChrome)
-            } else {
-                tabletPage
-            }
-        }
-        .textCase(nil)
-        .background {
-            if isPhone && phoneLandscapeChrome && pageBackgroundEnabled {
-                GeometryReader { geometry in
+        GeometryReader { geometry in
+            let showsLandscapeCarousel = phoneLandscapeChrome
+                || (isIPad && geometry.size.width > geometry.size.height)
+
+            Group {
+                if isPhone {
                     ZStack {
-                        Theme.LikedMusic.background(colorScheme)
-                        FlowingPaletteArtwork(
-                            palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
-                            paletteKey: "profile-\(pageBackgroundColorHex)",
-                            variant: 0,
-                            size: geometry.size,
-                            showsBaseGradient: false,
-                            isPageBackground: true
-                        )
+                        if showsLandscapeCarousel {
+                            landscapeAlbumPage
+                                .transition(.opacity)
+                        } else {
+                            phonePage
+                                .transition(.opacity)
+                        }
                     }
-                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .animation(.easeInOut(duration: 0.32), value: showsLandscapeCarousel)
+                } else if showsLandscapeCarousel {
+                    landscapeAlbumPage
+                        .transition(.opacity)
+                } else {
+                    tabletPage
                 }
-                .ignoresSafeArea()
+            }
+            .textCase(nil)
+            .background {
+                if showsLandscapeCarousel {
+                    FlowingPalettePageBackground(
+                        palette: landscapeBackgroundPalette,
+                        paletteKey: landscapeBackgroundPaletteKey
+                    )
+                }
             }
         }
         .appTabRootNavigationTitle(String(localized: "音乐库"))
@@ -65,16 +83,11 @@ struct LibraryView: View {
         LibraryLandscapeAlbumCarousel(
             selection: $focusedLandscapeAlbumID
         )
-        .background {
-            if isPhone && phoneLandscapeChrome && pageBackgroundEnabled {
-                Color.clear
-            } else {
-                Theme.LikedMusic.background(colorScheme)
-            }
-        }
+        .background(Color.clear)
     }
 
     private func refresh(force: Bool) async {
+        bilibiliFavoritesRefreshID &+= 1
         if account.provider.supports(.profileStatistics), account.authenticatedAccountID != nil {
             if isPhone { await account.refreshSublists(force: force) }
             return
@@ -96,6 +109,9 @@ struct LibraryView: View {
                     .padding(.horizontal, phoneLayout.contentInset)
                     .padding(.top, Theme.Spacing.component)
                 if !aggregate.providers.isEmpty { AggregateLibrarySections() }
+                #if os(iOS)
+                BilibiliLibraryFavoritesSection(refreshID: bilibiliFavoritesRefreshID)
+                #endif
                 PlayerClearanceSpacer()
             }
             .appTabRootTitleLift()
@@ -150,8 +166,8 @@ struct LibraryView: View {
 
         var body: some View {
             GeometryReader { geometry in
-                let width = min(geometry.size.width * 0.58, geometry.size.height * 0.98)
-                let height = min(geometry.size.height * 0.72, 270)
+                let height = min(geometry.size.height * 0.76, 360)
+                let width = min(geometry.size.width * 0.44, height * 1.08)
                 let step = width * 0.58
 
                 VStack(spacing: 0) {
@@ -173,23 +189,32 @@ struct LibraryView: View {
                         emptyState
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        ZStack {
-                            ForEach(visibleIndices, id: \.self) { index in
-                                let item = albums[index]
-                                let distance = CGFloat(index) - position
-                                albumCard(item.shown, index: index, width: width, height: height)
-                                    .rotation3DEffect(
-                                        .degrees(Double(-distance * 46)),
-                                        axis: (x: 0, y: 1, z: 0),
-                                        perspective: 0.68
-                                    )
-                                    .scaleEffect(1 - min(0.14, abs(distance) * 0.07))
-                                    .offset(x: distance * step, y: abs(distance) * 5)
-                                    .opacity(max(0.15, 1 - abs(distance) * 0.25))
-                                    .zIndex(-Double(abs(distance)))
+                        ZStack(alignment: .leading) {
+                            LazyHStack(spacing: step - width) {
+                                ForEach(visibleIndices, id: \.self) { index in
+                                    let item = albums[index]
+                                    let distance = CGFloat(index) - position
+                                    albumCard(item.shown, index: index, width: width, height: height)
+                                        .rotation3DEffect(
+                                            .degrees(Double(-distance * 38)),
+                                            axis: (x: 0, y: 1, z: 0),
+                                            perspective: 0.72
+                                        )
+                                        .rotationEffect(.degrees(Double(distance * 2.5)))
+                                        .scaleEffect(1 - min(0.18, abs(distance) * 0.08))
+                                        .offset(y: abs(distance) * 13 + max(0, distance) * 3)
+                                        .opacity(max(0.24, 1 - abs(distance) * 0.2))
+                                        .zIndex(-Double(abs(distance)))
+                                        .frame(width: width, height: height)
+                                }
                             }
+                            .offset(
+                                x: geometry.size.width / 2 - width / 2
+                                    - (position - CGFloat(visibleIndices.lowerBound)) * step
+                            )
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
                         .contentShape(Rectangle())
                         .highPriorityGesture(dragGesture(step: step))
                         .accessibilityElement(children: .contain)
@@ -247,47 +272,66 @@ struct LibraryView: View {
         private func albumCard(_ album: AlbumSummary, index: Int,
                                width: CGFloat, height: CGFloat) -> some View {
             Button {
-                if index == selectedIndex {
-                    openDestination(.album(album.id))
-                } else {
-                    move(to: index)
-                }
+                openDestination(.album(album.id))
             } label: {
-                VStack(spacing: 0) {
-                    HStack(spacing: 6) {
-                        Text(album.name)
-                            .font(.system(size: 15, weight: .bold))
-                            .lineLimit(1)
-                        if !album.artistName.isEmpty {
-                            Text(album.artistName)
-                                .font(.system(size: 13, weight: .medium))
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(Color.black.opacity(0.88))
-                    .padding(.horizontal, 12)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 34)
-                    .background(Self.bannerColors[index % Self.bannerColors.count])
+                ZStack(alignment: .trailing) {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.82), Color.black.opacity(0.5)],
+                                startPoint: .top,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .offset(x: 8, y: 5)
 
-                    CachedAsyncImage(url: album.picUrl?.resizedImageURL(768), animated: false) {
-                        Theme.LikedMusic.cover
+                    HStack(spacing: 0) {
+                        VStack(spacing: 0) {
+                            HStack(spacing: 6) {
+                                Text(album.name)
+                                    .font(.system(size: 15, weight: .bold))
+                                    .lineLimit(1)
+                                if !album.artistName.isEmpty {
+                                    Text(album.artistName)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .foregroundStyle(Color.black.opacity(0.88))
+                            .padding(.horizontal, 12)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(Self.bannerColors[index % Self.bannerColors.count])
+
+                            CachedAsyncImage(url: album.picUrl?.resizedImageURL(768), animated: false) {
+                                Theme.LikedMusic.cover
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
+                        }
+                        Rectangle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.28), Color.black.opacity(0.62)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .frame(width: 10)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(.white.opacity(0.28), lineWidth: 1)
+                    }
                 }
                 .frame(width: width, height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(.white.opacity(0.24), lineWidth: 1)
-                }
-                .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 10)
+                .shadow(color: .black.opacity(0.3), radius: 22, x: 0, y: 14)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(album.name), \(album.artistName)")
-            .accessibilityHint(index == selectedIndex ? "打开专辑" : "居中显示专辑")
+            .accessibilityHint("打开专辑详情")
         }
 
         private func dragGesture(step: CGFloat) -> some Gesture {
@@ -354,6 +398,18 @@ struct LibraryView: View {
                         .listRowSeparator(.hidden)
                 }
             }
+
+            #if os(iOS)
+            Section {
+                BilibiliLibraryFavoritesSection(
+                    refreshID: bilibiliFavoritesRefreshID,
+                    insetsHeaders: false
+                )
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            #endif
 
             Section {
                 PlayerClearanceSpacer()

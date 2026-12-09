@@ -180,11 +180,11 @@ struct ProviderPlaylistCategoriesView: View {
                             .padding(.horizontal, Theme.Spacing.page)
                             .frame(minHeight: 56)
                             .contentShape(Rectangle())
+                            .background(.ultraThinMaterial,
+                                        in: RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous))
                         }
                         .buttonStyle(.plain)
-                        .overlay(alignment: .bottom) {
-                            Divider().padding(.leading, Theme.Spacing.page)
-                        }
+                        .padding(.horizontal, Theme.Spacing.component)
                     }
                 }
 
@@ -203,6 +203,13 @@ struct ProviderPlaylistCategoriesView: View {
             }
         }
         .navigationTitle("其他歌单")
+        .background {
+            FlowingPalettePageBackground(
+                palette: provider.palette,
+                paletteKey: "provider-\(provider.rawValue)"
+            )
+        }
+        .accessibilityIdentifier("provider-playlist-category-picker-\(provider.rawValue)")
         .task { await catalog.load() }
     }
 }
@@ -256,6 +263,12 @@ struct ProviderPlaylistCategoryView: View {
             }
         }
         .navigationTitle(LocalizedStringKey(title))
+        .background {
+            FlowingPalettePageBackground(
+                palette: provider.palette,
+                paletteKey: "provider-\(provider.rawValue)"
+            )
+        }
         .task(id: ExploreCategoryModel.refreshKey(of: category)) { await model.refresh(category) }
     }
 }

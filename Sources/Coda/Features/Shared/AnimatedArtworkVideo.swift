@@ -19,6 +19,10 @@ struct AnimatedArtworkVideo: View {
     var fitsFrame = false
     var preferredPeakBitRate: Double = 100_000_000
     var restartOnForeground = false
+    var bottomBlurRadius: CGFloat?
+    var bottomBlurOpacity: Double = 0.76
+    var bottomBlurScale: CGFloat = 1.08
+    var bottomBlurHeightFraction: CGFloat = 0.32
 
     private var shouldPlay: Bool {
         isPlaying && !reduceMotion && applicationIsActive
@@ -27,7 +31,34 @@ struct AnimatedArtworkVideo: View {
     var body: some View {
         Group {
             if playback.isReady, let player = playback.player {
-                AnimatedArtworkPlayerLayer(player: player, fitsFrame: fitsFrame)
+                GeometryReader { geometry in
+                    ZStack(alignment: .bottom) {
+                        AnimatedArtworkPlayerLayer(player: player, fitsFrame: fitsFrame)
+                        if let bottomBlurRadius {
+                            AnimatedArtworkPlayerLayer(player: player, fitsFrame: fitsFrame)
+                                .frame(
+                                    width: geometry.size.width,
+                                    height: geometry.size.height
+                                        * min(max(bottomBlurHeightFraction, 0), 1)
+                                )
+                                .scaleEffect(bottomBlurScale, anchor: .bottom)
+                                .blur(radius: bottomBlurRadius)
+                                .mask {
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: .white, location: 0),
+                                            .init(color: .white, location: 0.52),
+                                            .init(color: .clear, location: 1)
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                }
+                                .opacity(bottomBlurOpacity)
+                        }
+                    }
+                    .clipped()
+                }
             } else {
                 Color.clear
             }
@@ -83,6 +114,9 @@ struct AnimatedArtworkVideo: View {
             playback.stop()
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: playback.isReady)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: bottomBlurRadius)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: bottomBlurOpacity)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: bottomBlurScale)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
