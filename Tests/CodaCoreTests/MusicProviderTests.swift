@@ -154,6 +154,34 @@ extension MusicProviderTests {
         #expect(kuwo.formats.map(\.token) == ["320k"])
     }
 
+    @Test func miguAndKuwoEntitySearchParsersKeepPlatformIdentifiers() throws {
+        let miguAlbums = #"{"code":"000000","albumResultData":{"resultList":[[{"albumId":"album-1","name":"Migu Album","singer":"Singer","img1":"https://img.example/album.jpg","songNum":"12"}]]}}"#
+        let album = try #require(MiguSongLookup.parseAlbums(Data(miguAlbums.utf8)).first)
+        #expect(album.id == "album-1")
+        #expect(album.artistName == "Singer")
+        #expect(album.trackCount == 12)
+
+        let miguArtists = #"{"code":"000000","singerResultData":{"resultList":[[{"singerId":"singer-1","singerName":"Singer","img1":"https://img.example/singer.jpg"}]]}}"#
+        let artist = try #require(MiguSongLookup.parseArtists(Data(miguArtists.utf8)).first)
+        #expect(artist.id == "singer-1")
+        #expect(artist.name == "Singer")
+
+        let miguPlaylists = #"{"code":"000000","songListResultData":{"result":[{"id":"1234","name":"Migu Mix","musicNum":"8","musicListPicUrl":"https://img.example/list.jpg"}]}}"#
+        let miguPlaylist = try #require(MiguSongLookup.parsePlaylists(Data(miguPlaylists.utf8)).first)
+        #expect(miguPlaylist.miguPlaylistID == "1234")
+        #expect(miguPlaylist.trackCount == 8)
+
+        let kuwoPlaylists = #"{"abslist":[{"playlistid":"5678","name":"Kuwo%20Mix","songnum":"9","pic":"https://img.example/kw.jpg"}]}"#
+        let kuwoPlaylist = try #require(KuwoSongLookup.parsePlaylists(Data(kuwoPlaylists.utf8)).first)
+        #expect(kuwoPlaylist.kuwoPlaylistID == "5678")
+        #expect(kuwoPlaylist.name == "Kuwo Mix")
+
+        let kuwoAlbum = #"{"musiclist":[{"musicrid":"MUSIC_90","name":"Track","artist":"Singer","album":"Kuwo Album","duration":"180","albumid":"album-kw"}]}"#
+        let kuwoSong = try #require(KuwoSongLookup.parseSongs(Data(kuwoAlbum.utf8)).first)
+        #expect(kuwoSong.songID == "90")
+        #expect(kuwoSong.albumID == "album-kw")
+    }
+
     @Test func customSourcePlaybackReceivesNativeMiguAndKuwoIDs() async throws {
         var miguQuery = UnblockQuery(origin: .migu, title: "Migu", artists: ["Singer"], album: "Album", durationMS: 180_000)
         miguQuery.miguID = "migu-1"

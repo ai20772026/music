@@ -42,6 +42,21 @@ actor KuwoSongLookup {
         return try Self.parseSongs(data)
     }
 
+    func searchPlaylists(keyword: String, page: Int, limit: Int) async throws -> [ProviderPlaylist] {
+        let keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return [] }
+        let data = try await Self.search(keyword, page: page, limit: limit, kind: .playlists)
+        return try Self.parsePlaylists(data)
+    }
+
+    func albumSongs(id: String, page: Int = 1, limit: Int = 100) async throws -> [KuwoSongReference] {
+        try Self.parseSongs(await Self.albumData(id: id, page: page, limit: limit))
+    }
+
+    func playlistSongs(id: String, page: Int = 1, limit: Int = 100) async throws -> [KuwoSongReference] {
+        try Self.parseSongs(await Self.playlistData(id: id, page: page, limit: limit))
+    }
+
     nonisolated static func parse(_ data: Data, query: UnblockQuery) throws -> KuwoSongReference? {
         let songs = try parseSongs(data)
         let candidates = songs.map {
@@ -55,23 +70,31 @@ actor KuwoSongLookup {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw URLError(.cannotParseResponse)
         }
-        let rows = root["abslist"] as? [[String: Any]] ?? []
+        let rows = root["abslist"] as? [[String: Any]] ?? root["musiclist"] as? [[String: Any]] ?? []
         return rows.compactMap { item -> KuwoSongReference? in
-            guard let rawID = string(item["MUSICRID"]), let title = string(item["SONGNAME"]) else { return nil }
+            guard let rawID = string(item["MUSICRID"]) ?? string(item["musicrid"]) ?? string(item["rid"]) ?? string(item["id"]),
+                  let title = string(item["SONGNAME"]) ?? string(item["name"]) ?? string(item["NAME"]) else { return nil }
             let songID = rawID.hasPrefix("MUSIC_") ? String(rawID.dropFirst(6)) : rawID
-            let artists = decode(string(item["ARTIST"]) ?? "").replacingOccurrences(of: "&", with: "、")
-            let album = decode(string(item["ALBUM"]) ?? "")
-            let duration = number(item["DURATION"])
+            let artists = decode(string(item["ARTIST"]) ?? string(item["artist"]) ?? string(item["artistName"]) ?? "").replacingOccurrences(of: "&", with: "、")
+            let album = decode(string(item["ALBUM"]) ?? string(item["album"]) ?? string(item["albumName"]) ?? "")
+            let duration = number(item["DURATION"] ?? item["duration"])
             let durationMS = duration.isFinite && duration > 0 && duration < Double(Int.max / 1000)
                 ? Int(duration * 1000) : 0
-            let image = string(item["web_albumpic_short"]) ?? ""
-            let cover = image.isEmpty ? "" : "https://img1.kuwo.cn/star/albumcover/\(image.replacingOccurrences(of: "120/", with: "500/"))"
+            let image = string(item["web_albumpic_short"]) ?? string(item["pic"]) ?? string(item["cover"]) ?? ""
+            let cover: String
+            if image.hasPrefix("http://") {
+                cover = "https://" + String(image.dropFirst("http://".count))
+            } else if image.hasPrefix("https://") {
+                cover = image
+            } else {
+                cover = image.isEmpty ? "" : "https://img1.kuwo.cn/star/albumcover/\(image.replacingOccurrences(of: "120/", with: "500/"))"
+            }
             let song = KuwoSongReference(
                 songID: songID,
                 title: decode(title),
                 artists: artists,
                 album: album,
-                albumID: decode(string(item["ALBUMID"]) ?? ""),
+                albumID: decode(string(item["ALBUMID"]) ?? string(item["albumid"]) ?? string(item["albumId"]) ?? ""),
                 durationMS: durationMS,
                 coverURL: cover,
                 formats: formats(string(item["N_MINFO"]) ?? "")
@@ -80,10 +103,47 @@ actor KuwoSongLookup {
         }
     }
 
-    private static func search(_ keyword: String, page: Int, limit: Int) async throws -> Data {
+    nonisolated static func parsePlaylists(_ data: Data) throws -> [ProviderPlaylist] {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw URLError(.cannotParseResponse)
+        }
+        let rows = root["abslist"] as? [[String: Any]] ?? []
+        return rows.compactMap { item in
+            guard let rawID = string(item["playlistid"]) ?? string(item["id"]),
+                  let id = Int(rawID),
+                  let name = string(item["name"]) else { return nil }
+            let image = string(item["pic"]) ?? string(item["img"])
+            var playlist = ProviderPlaylist(id: id, name: decode(name), coverURL: image.flatMap { URL(string: $0) },
+                                            trackCount: integer(item["songnum"]) ?? 0, source: .kuwo)
+            playlist.kuwoPlaylistID = rawID
+            return playlist
+        }
+    }
+
+    private enum SearchKind: Equatable { case songs, playlists }
+
+    private static func search(_ keyword: String, page: Int, limit: Int, kind: SearchKind = .songs) async throws -> Data {
         var components = URLComponents(string: "https://search.kuwo.cn/r.s")
         let pageSize = min(max(limit, 1), 50)
-        components?.queryItems = [
+        if kind == .playlists {
+            components?.queryItems = [
+                URLQueryItem(name: "all", value: keyword),
+                URLQueryItem(name: "pn", value: String(max(page - 1, 0))),
+                URLQueryItem(name: "rn", value: String(pageSize)),
+                URLQueryItem(name: "rformat", value: "json"),
+                URLQueryItem(name: "encoding", value: "utf8"),
+                URLQueryItem(name: "ver", value: "mbox"),
+                URLQueryItem(name: "vipver", value: "MUSIC_8.7.7.0_BCS37"),
+                URLQueryItem(name: "plat", value: "pc"),
+                URLQueryItem(name: "devid", value: "28156413"),
+                URLQueryItem(name: "ft", value: "playlist"),
+                URLQueryItem(name: "pay", value: "0"),
+                URLQueryItem(name: "needliveshow", value: "0"),
+            ]
+            guard let url = components?.url else { throw URLError(.badURL) }
+            return try await fetch(url)
+        }
+        var queryItems = [
             URLQueryItem(name: "client", value: "kt"),
             URLQueryItem(name: "all", value: keyword),
             URLQueryItem(name: "pn", value: String(max(page - 1, 0))),
@@ -93,7 +153,6 @@ actor KuwoSongLookup {
             URLQueryItem(name: "vipver", value: "1"),
             URLQueryItem(name: "show_copyright_off", value: "1"),
             URLQueryItem(name: "newver", value: "1"),
-            URLQueryItem(name: "ft", value: "music"),
             URLQueryItem(name: "cluster", value: "0"),
             URLQueryItem(name: "strategy", value: "2012"),
             URLQueryItem(name: "encoding", value: "utf8"),
@@ -102,7 +161,45 @@ actor KuwoSongLookup {
             URLQueryItem(name: "mobi", value: "1"),
             URLQueryItem(name: "issubtitle", value: "1"),
         ]
+        queryItems.append(URLQueryItem(name: "ft", value: "music"))
+        components?.queryItems = queryItems
         guard let url = components?.url else { throw URLError(.badURL) }
+        return try await fetch(url)
+    }
+
+    private static func albumData(id: String, page: Int, limit: Int) async throws -> Data {
+        var components = URLComponents(string: "https://search.kuwo.cn/r.s")
+        components?.queryItems = [
+            URLQueryItem(name: "stype", value: "albuminfo"),
+            URLQueryItem(name: "albumid", value: id),
+            URLQueryItem(name: "pn", value: String(max(page - 1, 0))),
+            URLQueryItem(name: "rn", value: String(min(max(limit, 1), 100))),
+            URLQueryItem(name: "show_copyright_off", value: "0"),
+            URLQueryItem(name: "encoding", value: "utf"),
+            URLQueryItem(name: "vipver", value: "MUSIC_9.1.0"),
+        ]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        return try await fetch(url)
+    }
+
+    private static func playlistData(id: String, page: Int, limit: Int) async throws -> Data {
+        var components = URLComponents(string: "https://nplserver.kuwo.cn/pl.svc")
+        components?.queryItems = [
+            URLQueryItem(name: "op", value: "getlistinfo"),
+            URLQueryItem(name: "pid", value: id),
+            URLQueryItem(name: "pn", value: String(max(page - 1, 0))),
+            URLQueryItem(name: "rn", value: String(min(max(limit, 1), 100))),
+            URLQueryItem(name: "encode", value: "utf8"),
+            URLQueryItem(name: "keyset", value: "pl2012"),
+            URLQueryItem(name: "identity", value: "kuwo"),
+            URLQueryItem(name: "pcmp4", value: "1"),
+            URLQueryItem(name: "newver", value: "1"),
+        ]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        return try await fetch(url)
+    }
+
+    private static func fetch(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url)
         request.timeoutInterval = 12
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -110,6 +207,11 @@ actor KuwoSongLookup {
             throw URLError(.badServerResponse)
         }
         return data
+    }
+
+    nonisolated private static func integer(_ value: Any?) -> Int? {
+        guard let raw = string(value) else { return nil }
+        return Int(raw)
     }
 
     nonisolated private static func formats(_ value: String) -> [LXSourceAudioFormat] {

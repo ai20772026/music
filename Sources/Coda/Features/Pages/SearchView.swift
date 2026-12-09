@@ -525,7 +525,7 @@ struct SearchView: View {
                 }
                 #endif
                 if !searchablePlatforms.isEmpty { scopePicker }
-                SearchTabPicker(model: searchModel)
+                SearchTabPicker(model: searchModel, selectedColor: searchAccentColor)
                 if MusicProviderContext.shared.current.supports(.searchSuggestions) {
                     keywordChips
                         .accessibilityElement(children: .contain)
@@ -559,6 +559,21 @@ struct SearchView: View {
 
     private var searchModel: SearchViewModel {
         session.model(aggregating: !mode.searchProviders.isEmpty || session.scope != .all)
+    }
+
+    private var searchAccentColor: Color {
+        switch session.scope {
+        case .platform(let provider):
+            return provider.palette.first ?? Theme.accent
+        case .bilibili:
+            return Color(red: 0.92, green: 0.22, blue: 0.42)
+        case .all:
+            return mode.searchProviders.isEmpty
+                ? (MusicProviderContext.shared.current.palette.first ?? Theme.accent)
+                : Theme.accent
+        case .plugin(_, _):
+            return Theme.accent
+        }
     }
 
     @ViewBuilder
@@ -728,6 +743,7 @@ struct SearchView: View {
 
 private struct SearchTabPicker: View {
     @ObservedObject var model: SearchViewModel
+    let selectedColor: Color
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -736,7 +752,7 @@ private struct SearchTabPicker: View {
                     SearchOptionChip(
                         title: tab.rawValue,
                         selected: model.tab == tab,
-                        color: Theme.accent
+                        color: selectedColor
                     ) {
                         model.tab = tab
                     }

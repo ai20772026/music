@@ -48,6 +48,7 @@ struct FlowingPaletteArtwork: View {
             }
             MixClouds(palette: palette, paletteKey: paletteKey, variant: variant % 2,
                       reduceMotion: reduceMotion, isPageBackground: isPageBackground)
+                .frame(width: size.width, height: size.height)
             if !isPageBackground {
                 LinearGradient(stops: [.init(color: palette[0].opacity(0), location: 0.5),
                                        .init(color: palette[2].opacity(0.55), location: 1)],
@@ -170,6 +171,8 @@ private final class MixCloudsView: PlatformView {
         #if os(macOS)
         wantsLayer = true
         #else
+        isOpaque = false
+        backgroundColor = .clear
         isUserInteractionEnabled = false
         #endif
         canvas.masksToBounds = true

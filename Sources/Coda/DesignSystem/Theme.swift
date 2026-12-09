@@ -292,8 +292,10 @@ extension View {
     @ViewBuilder
     func compatHiddenNavigationBarBackground() -> some View {
         #if os(iOS)
-        if #available(iOS 18.0, *) {
-            toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        // Keep the system's Liquid Glass on iOS 26; older systems get their
+        // compatible material from `PhoneNavigationBackground`.
+        if #available(iOS 26.0, *) {
+            self
         } else {
             toolbarBackground(.hidden, for: .navigationBar)
         }

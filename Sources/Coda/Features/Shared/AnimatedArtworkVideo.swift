@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreVideo
 import QuartzCore
 import SwiftUI
 
@@ -18,6 +19,7 @@ struct AnimatedArtworkVideo: View {
     var fitsFrame = false
     var preferredPeakBitRate: Double = 100_000_000
     var restartOnForeground = false
+    var onEdgeSample: (([Color]) -> Void)? = nil
 
     private var shouldPlay: Bool {
         isPlaying && !reduceMotion && applicationIsActive
@@ -35,6 +37,7 @@ struct AnimatedArtworkVideo: View {
         .onAppear {
             let isActive = UIApplication.shared.applicationState == .active
             applicationIsActive = isActive
+            playback.setEdgeSampleHandler(onEdgeSample)
             playback.configure(url: url, fallbackURL: fallbackURL, shouldPlay: isPlaying && !reduceMotion && isActive,
                                preferredPeakBitRate: preferredPeakBitRate)
         }
@@ -78,7 +81,10 @@ struct AnimatedArtworkVideo: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             resumeForActiveApplication()
         }
-        .onDisappear { playback.stop() }
+        .onDisappear {
+            playback.setEdgeSampleHandler(nil)
+            playback.stop()
+        }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: playback.isReady)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -105,6 +111,8 @@ struct AnimatedArtworkVideo: View {
 
 @MainActor
 private final class AnimatedArtworkPlayback: ObservableObject {
+    private static let edgeSampleInterval: CFTimeInterval = 0.45
+
     @Published private(set) var player: AVPlayer?
     @Published private(set) var isReady = false
 
@@ -118,8 +126,14 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private var retriedStalledResume = false
     private var seekGeneration = 0
     private var sampledVideoFrameCount = 0
+    private var lastEdgeSampleTime: CFTimeInterval = 0
+    private var edgeSampleHandler: (([Color]) -> Void)?
     private var shouldPlay = false
     private var preferredPeakBitRate: Double = 100_000_000
+
+    func setEdgeSampleHandler(_ handler: (([Color]) -> Void)?) {
+        edgeSampleHandler = handler
+    }
 
     func configure(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
         self.preferredPeakBitRate = preferredPeakBitRate
@@ -296,13 +310,61 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                 guard let self, let output else { return }
                 let itemTime = output.itemTime(forHostTime: CACurrentMediaTime())
                 if output.hasNewPixelBuffer(forItemTime: itemTime),
-                   output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) != nil {
+                   let pixelBuffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) {
                     self.sampledVideoFrameCount += 1
+                    let sampleTime = CACurrentMediaTime()
+                    if let edgeSampleHandler = self.edgeSampleHandler,
+                       sampleTime - self.lastEdgeSampleTime >= Self.edgeSampleInterval {
+                        self.lastEdgeSampleTime = sampleTime
+                        if let colors = Self.sampleEdgeColors(from: pixelBuffer) {
+                            edgeSampleHandler(colors)
+                        }
+                    }
                 }
                 do { try await Task.sleep(nanoseconds: 250_000_000) }
                 catch { return }
             }
         }
+    }
+
+    private static func sampleEdgeColors(from pixelBuffer: CVPixelBuffer) -> [Color]? {
+        guard CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else { return nil }
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        guard width > 0, height > 0, bytesPerRow >= width * 4 else { return nil }
+
+        let bytes = baseAddress.assumingMemoryBound(to: UInt8.self)
+        // Preserve the cover's horizontal light/shadow pattern at its fade boundary.
+        let firstRow = min(height - 1, Int(Double(height) * 0.60))
+        let endRow = max(firstRow + 1, min(height, Int(Double(height) * 0.72)))
+        let rowStep = max(1, (endRow - firstRow) / 3)
+        var colors: [Color] = []
+
+        for segment in 0..<7 {
+            let firstColumn = width * segment / 7
+            let endColumn = max(firstColumn + 1, width * (segment + 1) / 7)
+            let columnStep = max(1, (endColumn - firstColumn) / 12)
+            var red = 0.0
+            var green = 0.0
+            var blue = 0.0
+            var count = 0
+            for row in stride(from: firstRow, to: endRow, by: rowStep) {
+                for column in stride(from: firstColumn, to: endColumn, by: columnStep) {
+                    let offset = row * bytesPerRow + column * 4
+                    blue += Double(bytes[offset]) / 255
+                    green += Double(bytes[offset + 1]) / 255
+                    red += Double(bytes[offset + 2]) / 255
+                    count += 1
+                }
+            }
+            guard count > 0 else { return nil }
+            colors.append(Color(red: red / Double(count), green: green / Double(count),
+                                blue: blue / Double(count)))
+        }
+        return colors
     }
 
     private func seekToStartAndPlay(_ player: AVPlayer) {

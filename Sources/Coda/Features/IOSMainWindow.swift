@@ -1030,7 +1030,7 @@ public struct IOSMainWindow: View {
                             appPageBackground(
                                 baseColor: Theme.LikedMusic.background(resolvedColorScheme),
                                 size: geometry.size,
-                                showsFluid: showsPhonePageArtworkBackground
+                                showsFluid: showsPhoneSettingsArtworkBackground
                             )
                         }
                         .ignoresSafeArea()
@@ -1386,6 +1386,18 @@ public struct IOSMainWindow: View {
     ) -> some View {
         NavigationStack(path: binding(for: tab)) {
             content()
+                .background {
+                    if showsPhonePageArtworkBackground(for: tab) {
+                        GeometryReader { geometry in
+                            appPageBackground(
+                                baseColor: Theme.LikedMusic.background(resolvedColorScheme),
+                                size: geometry.size,
+                                showsFluid: true
+                            )
+                        }
+                        .ignoresSafeArea()
+                    }
+                }
                 .appDestinations()
         }
         // The title bar goes too; `landscapeBackButton` stands in for its back button.
@@ -1393,10 +1405,19 @@ public struct IOSMainWindow: View {
     }
 
     private var showsPhonePageArtworkBackground: Bool {
+        showsPhonePageArtworkBackground(for: selectedTab)
+    }
+
+    private func showsPhonePageArtworkBackground(for tab: IOSTab) -> Bool {
         guard pageBackgroundEnabled else { return false }
-        let path = binding(for: selectedTab).wrappedValue
-        if path.isEmpty { return true }
-        return path.last?.isSettingsPage == true
+        let path = binding(for: tab).wrappedValue
+        guard selectedTab == tab else { return false }
+        return path.isEmpty
+    }
+
+    private var showsPhoneSettingsArtworkBackground: Bool {
+        guard pageBackgroundEnabled else { return false }
+        return binding(for: selectedTab).wrappedValue.last?.isSettingsPage == true
     }
 
     /// Every tab stays mounted. The shown one sits in place and the others wait off to

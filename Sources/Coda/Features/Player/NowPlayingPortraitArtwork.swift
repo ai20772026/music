@@ -17,6 +17,7 @@ struct NowPlayingPortraitArtwork: View {
     var isFullBleed = false
     var showsStillImage = true
     var blend = NowPlayingArtworkBlend.neutral
+    var onEdgeSample: (([Color]) -> Void)? = nil
 
     @State private var bounceScale: CGFloat = 1
 
@@ -42,7 +43,8 @@ struct NowPlayingPortraitArtwork: View {
                     isPlaying: true,
                     reloadID: animatedArtworkRevision,
                     fitsFrame: !isFullBleed,
-                    restartOnForeground: true
+                    restartOnForeground: true,
+                    onEdgeSample: onEdgeSample
                 )
             }
         }

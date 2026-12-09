@@ -34,6 +34,32 @@ actor MiguSongLookup {
         return try Self.parseSongs(data)
     }
 
+    func searchAlbums(keyword: String, page: Int, limit: Int) async throws -> [ProviderAlbum] {
+        let keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return [] }
+        return try Self.parseAlbums(await Self.search(keyword, page: page, limit: limit, category: .albums))
+    }
+
+    func searchArtists(keyword: String, page: Int, limit: Int) async throws -> [ProviderArtist] {
+        let keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return [] }
+        return try Self.parseArtists(await Self.search(keyword, page: page, limit: limit, category: .artists))
+    }
+
+    func searchPlaylists(keyword: String, page: Int, limit: Int) async throws -> [ProviderPlaylist] {
+        let keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return [] }
+        return try Self.parsePlaylists(await Self.search(keyword, page: page, limit: limit, category: .playlists))
+    }
+
+    func albumSongs(id: String, page: Int = 1, limit: Int = 100) async throws -> [MiguSongReference] {
+        try Self.parseSongRows(await Self.albumData(id: id, page: page, limit: limit), path: ["songList"])
+    }
+
+    func playlistSongs(id: String, page: Int = 1, limit: Int = 100) async throws -> [MiguSongReference] {
+        try Self.parseSongRows(await Self.playlistData(id: id, page: page, limit: limit), path: ["data", "songList"])
+    }
+
     func song(for query: UnblockQuery) async throws -> MiguSongReference? {
         if let songID = query.miguID, let copyrightID = query.miguCopyrightID {
             return MiguSongReference(
@@ -77,13 +103,84 @@ actor MiguSongLookup {
         }
         let rows = (root["songResultData"] as? [String: Any])?["resultList"] as? [[Any]] ?? []
         let songs = rows.flatMap { $0.compactMap { $0 as? [String: Any] } }
-        return songs.compactMap { item -> MiguSongReference? in
-            guard let songID = string(item["songId"]),
-                  let copyrightID = string(item["copyrightId"]),
+        return parseSongRows(songs)
+    }
+
+    nonisolated private static func parseSongRows(_ data: Data, path: [String]) throws -> [MiguSongReference] {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw URLError(.cannotParseResponse)
+        }
+        var value: Any = root
+        for key in path {
+            guard let object = value as? [String: Any], let next = object[key] else {
+                throw URLError(.cannotParseResponse)
+            }
+            value = next
+        }
+        guard let rows = value as? [[String: Any]] else { throw URLError(.cannotParseResponse) }
+        return parseSongRows(rows)
+    }
+
+    nonisolated static func parseAlbums(_ data: Data) throws -> [ProviderAlbum] {
+        let rows = try resultRows(data, section: "albumResultData")
+        return rows.compactMap { item in
+            guard let id = string(item["albumId"]) ?? string(item["id"]),
+                  let name = string(item["name"]) ?? string(item["albumName"]) ?? string(item["title"]) else { return nil }
+            let artist = string(item["singer"]) ?? string(item["artist"]) ?? singerNames(item)
+            let image = string(item["img3"]) ?? string(item["img2"]) ?? string(item["img1"])
+                ?? string((item["imgItems"] as? [[String: Any]])?.first?["img"])
+            return ProviderAlbum(id: id, name: name, artistName: artist, coverURL: image.flatMap(imageURL), source: .migu,
+                                 trackCount: integer(item["songNum"]) ?? integer(item["musicNum"]))
+        }
+    }
+
+    nonisolated static func parseArtists(_ data: Data) throws -> [ProviderArtist] {
+        let rows = try resultRows(data, section: "singerResultData")
+        return rows.compactMap { item in
+            guard let id = string(item["singerId"]) ?? string(item["id"]),
+                  let name = string(item["singerName"]) ?? string(item["name"]) else { return nil }
+            let image = string(item["img3"]) ?? string(item["img2"]) ?? string(item["img1"])
+                ?? string(item["pic"]) ?? string(item["avatar"])
+            return ProviderArtist(id: id, name: name, coverURL: image.flatMap(imageURL), source: .migu)
+        }
+    }
+
+    nonisolated static func parsePlaylists(_ data: Data) throws -> [ProviderPlaylist] {
+        let rows = try resultRows(data, section: "songListResultData", listKey: "result")
+        return rows.compactMap { item in
+            guard let id = string(item["id"]) ?? string(item["musicListId"]),
+                  let numericID = Int(id),
+                  let name = string(item["name"]) else { return nil }
+            let image = string(item["musicListPicUrl"]) ?? string(item["picUrl"]) ?? string(item["img"])
+            var playlist = ProviderPlaylist(id: numericID, name: name, coverURL: image.flatMap(imageURL),
+                                            trackCount: integer(item["musicNum"]) ?? 0, source: .migu)
+            playlist.miguPlaylistID = id
+            return playlist
+        }
+    }
+
+    nonisolated private static func resultRows(_ data: Data, section: String, listKey: String = "resultList") throws -> [[String: Any]] {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw URLError(.cannotParseResponse)
+        }
+        guard String(describing: root["code"] ?? "") == "000000",
+              let result = root[section] as? [String: Any],
+              let value = result[listKey] else { return [] }
+        if let rows = value as? [[Any]] {
+            return rows.flatMap { $0.compactMap { $0 as? [String: Any] } }
+        }
+        return value as? [[String: Any]] ?? []
+    }
+
+    nonisolated private static func parseSongRows(_ items: [[String: Any]]) -> [MiguSongReference] {
+        items.compactMap { item -> MiguSongReference? in
+            guard let songID = string(item["songId"]) ?? string(item["contentId"]),
                   let title = string(item["name"]) ?? string(item["songName"]) else { return nil }
-            let artists = (item["singerList"] as? [[String: Any]] ?? [])
+            let copyrightID = string(item["copyrightId"]) ?? songID
+            let singerList = (item["singerList"] as? [[String: Any]] ?? [])
                 .compactMap { string($0["name"]) }
                 .joined(separator: "、")
+            let artists = singerList.isEmpty ? (string(item["singer"]) ?? string(item["artist"]) ?? "") : singerList
             let duration = number(item["duration"])
             let durationMS = duration.isFinite && duration > 0 && duration < Double(Int.max / 1000)
                 ? Int((duration * 1000).rounded()) : 0
@@ -117,14 +214,27 @@ actor MiguSongLookup {
             .joined()
     }
 
-    private static func search(_ keyword: String, page: Int, limit: Int) async throws -> Data {
+    private enum SearchCategory {
+        case songs, albums, artists, playlists
+
+        var switchValue: String {
+            switch self {
+            case .songs: return #"{"song":1,"album":0,"singer":0,"tagSong":1,"mvSong":0,"bestShow":1,"songlist":0,"lyricSong":0}"#
+            case .albums: return #"{"song":0,"album":1,"singer":0,"tagSong":0,"mvSong":0,"bestShow":0,"songlist":0,"lyricSong":0}"#
+            case .artists: return #"{"song":0,"album":0,"singer":1,"tagSong":0,"mvSong":0,"bestShow":0,"songlist":0,"lyricSong":0}"#
+            case .playlists: return #"{"song":0,"album":0,"singer":0,"tagSong":0,"mvSong":0,"bestShow":0,"songlist":1,"lyricSong":0}"#
+            }
+        }
+    }
+
+    private static func search(_ keyword: String, page: Int, limit: Int, category: SearchCategory = .songs) async throws -> Data {
         let timestamp = String(Int(Date().timeIntervalSince1970 * 1000))
         var components = URLComponents(string: "https://jadeite.migu.cn/music_search/v3/search/searchAll")
         let pageSize = min(max(limit, 1), 50)
         components?.queryItems = [
             URLQueryItem(name: "isCorrect", value: "0"),
             URLQueryItem(name: "isCopyright", value: "1"),
-            URLQueryItem(name: "searchSwitch", value: #"{"song":1,"album":0,"singer":0,"tagSong":1,"mvSong":0,"bestShow":1,"songlist":0,"lyricSong":0}"#),
+            URLQueryItem(name: "searchSwitch", value: category.switchValue),
             URLQueryItem(name: "pageSize", value: String(pageSize)),
             URLQueryItem(name: "text", value: keyword),
             URLQueryItem(name: "pageNo", value: String(max(page, 1))),
@@ -146,6 +256,49 @@ actor MiguSongLookup {
             throw URLError(.badServerResponse)
         }
         return data
+    }
+
+    private static func fetch(_ endpoint: String, query: [URLQueryItem]) async throws -> Data {
+        guard var components = URLComponents(string: endpoint) else { throw URLError(.badURL) }
+        components.queryItems = query
+        guard let url = components.url else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 Version/13.0.3 Mobile/15E148 Safari/604.1",
+                         forHTTPHeaderField: "User-Agent")
+        request.setValue("https://m.music.migu.cn/", forHTTPHeaderField: "Referer")
+        request.timeoutInterval = 12
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        return data
+    }
+
+    private static func albumData(id: String, page: Int, limit: Int) async throws -> Data {
+        try await fetch("https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/queryAlbumSong", query: [
+            URLQueryItem(name: "albumId", value: id), URLQueryItem(name: "pageNo", value: String(max(page, 1))),
+            URLQueryItem(name: "pageSize", value: String(min(max(limit, 1), 100))),
+        ])
+    }
+
+    private static func playlistData(id: String, page: Int, limit: Int) async throws -> Data {
+        try await fetch("https://app.c.nf.migu.cn/MIGUM3.0/resource/playlist/song/v2.0", query: [
+            URLQueryItem(name: "playlistId", value: id), URLQueryItem(name: "pageNo", value: String(max(page, 1))),
+            URLQueryItem(name: "pageSize", value: String(min(max(limit, 1), 100))),
+        ])
+    }
+
+    nonisolated private static func singerNames(_ item: [String: Any]) -> String {
+        (item["singerList"] as? [[String: Any]] ?? []).compactMap { string($0["name"]) }.joined(separator: "、")
+    }
+
+    nonisolated private static func imageURL(_ value: String) -> URL? {
+        URL(string: value.hasPrefix("http") ? value : "https://d.musicapp.migu.cn\(value)")
+    }
+
+    nonisolated private static func integer(_ value: Any?) -> Int? {
+        guard let raw = string(value) else { return nil }
+        return Int(raw)
     }
 
     nonisolated private static func string(_ value: Any?) -> String? {

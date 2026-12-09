@@ -162,33 +162,44 @@ private struct AppNavigationBarBackground: ViewModifier {
     @ObservedObject private var player = PlayerChromeState.shared
     #endif
     func body(content: Content) -> some View {
-        content
+        Group {
             #if os(iOS)
-            .toolbarRole(.navigationStack)
-            .toolbar(phoneLayout.isEnabled && !phoneLandscapeChrome ? .visible : .hidden, for: .navigationBar)
-            .compatHiddenNavigationBarBackground()
-            .modifier(PhoneNavigationBackground(backgroundColor: pageBackground))
+            if #available(iOS 26.0, *), phoneLayout.isEnabled, !phoneLandscapeChrome {
+                content
+                    .toolbarRole(.navigationStack)
+                    .toolbar(.visible, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
+            } else {
+                content
+                    .toolbarRole(.navigationStack)
+                    .toolbar(phoneLayout.isEnabled && !phoneLandscapeChrome ? .visible : .hidden, for: .navigationBar)
+                    .compatHiddenNavigationBarBackground()
+                    .modifier(PhoneNavigationBackground(backgroundColor: pageBackground))
+            }
             #else
-            // MainWindowConfigurator controls NSToolbar visibility. Hiding the
-            // SwiftUI window toolbar also removes the native window buttons
-            // from a hidden-titlebar window on current macOS releases.
-            .toolbar {
-                if phoneLayout.isEnabled && player.showNowPlaying {
-                    ToolbarItem(placement: .principal) {
-                        Color.clear
-                            .frame(width: 1, height: 1)
-                            .accessibilityHidden(true)
+            content
+                // MainWindowConfigurator controls NSToolbar visibility. Hiding the
+                // SwiftUI window toolbar also removes the native window buttons
+                // from a hidden-titlebar window on current macOS releases.
+                .toolbar {
+                    if phoneLayout.isEnabled && player.showNowPlaying {
+                        ToolbarItem(placement: .principal) {
+                            Color.clear
+                                .frame(width: 1, height: 1)
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
-            }
+                    }
             #endif
-            .onPreferenceChange(AppPageBackgroundKey.self) { pageBackground = $0 }
+        }
+        .onPreferenceChange(AppPageBackgroundKey.self) { pageBackground = $0 }
     }
 }
 
 #if os(iOS)
-/// Clear the system bar background while UIKit still owns layout, titles,
-/// scroll-edge transitions and the back gesture.
+/// Use native Liquid Glass on iOS 26 and a blurred translucent bar on older
+/// systems while UIKit retains layout, titles, scroll edges and back gestures.
 private struct PhoneNavigationBackground: ViewModifier {
     let backgroundColor: Color?
     var phoneLayout = PhonePageLayout()
@@ -200,7 +211,7 @@ private struct PhoneNavigationBackground: ViewModifier {
     }
 }
 
-/// Clear the existing navigation bar, including its status-bar extension.
+/// Apply the compatible material to the existing bar, including its status-bar extension.
 private struct LegacyPhoneNavigationBackground: UIViewControllerRepresentable {
     let backgroundColor: Color?
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -247,6 +258,8 @@ private final class NavigationBackgroundController: UIViewController {
             appearance.backgroundColor = pageBackground ?? .systemBackground
         } else {
             appearance.configureWithTransparentBackground()
+            appearance.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterial)
+            appearance.backgroundColor = pageBackground?.withAlphaComponent(0.12) ?? .clear
         }
         appearance.shadowColor = .clear
         bar.standardAppearance = appearance

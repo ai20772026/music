@@ -363,6 +363,8 @@ struct ProviderPlaylist: Identifiable, Hashable, Codable, Sendable {
     var isQQRadio: Bool? = nil
     var qishui: QishuiPlaylistReference? = nil
     var bodian: BodianPlaylistReference? = nil
+    var miguPlaylistID: String? = nil
+    var kuwoPlaylistID: String? = nil
     // Cloud-list IDs belong to an account; public collection IDs identify the source.
     var kugouGlobalCollectionID: String? = nil
     var kugouCreateUserID: String? = nil

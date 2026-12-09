@@ -65,6 +65,7 @@ struct NowPlayingView: View {
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitArtworkVideoFrame: CGRect = .zero
     @State private var portraitArtworkBlend = NowPlayingArtworkBlend.neutral
+    @State private var animatedArtworkEdgeColors: [Color]?
     @State private var portraitArtworkTransitionReady = false
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
@@ -166,6 +167,9 @@ struct NowPlayingView: View {
         }
         #endif
         .onChange(of: player.currentTrack?.id) { _ in
+            #if os(iOS)
+            animatedArtworkEdgeColors = nil
+            #endif
             if playlistTrack != nil { playlistTrack = player.currentTrack }
             iPadComments = iPadPanel == .comments
                 ? player.currentTrack.map { SongCommentsStore(trackID: $0.id) } : nil
@@ -236,7 +240,8 @@ struct NowPlayingView: View {
                             artwork: artworkImage,
                             artworkKey: player.currentTrack?.album.picUrl,
                             colors: colors,
-                            blend: portraitArtworkBlend
+                            blend: portraitArtworkBlend,
+                            animatedEdgeColors: portraitUsesAnimatedArtwork ? animatedArtworkEdgeColors : nil
                         )
                         .transition(.opacity)
                     } else {
@@ -752,7 +757,12 @@ struct NowPlayingView: View {
                 isPlaying: player.isPlaying,
                 isFullBleed: isFullBleed,
                 showsStillImage: !usesAnimatedArtwork,
-                blend: blend
+                blend: blend,
+                onEdgeSample: { edgeColors in
+                    withAnimation(.easeInOut(duration: 0.65)) {
+                        animatedArtworkEdgeColors = edgeColors
+                    }
+                }
             )
                 .frame(width: displayedFrame.width, height: displayedFrame.height)
                 .position(x: displayedFrame.midX, y: displayedFrame.midY)

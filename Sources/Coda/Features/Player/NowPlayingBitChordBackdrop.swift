@@ -43,6 +43,7 @@ struct NowPlayingBitChordBackdrop: View {
     let artworkKey: String?
     let colors: ArtworkColors
     let blend: NowPlayingArtworkBlend
+    let animatedEdgeColors: [Color]?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var artworkMesh: NowPlayingArtworkMesh?
@@ -83,10 +84,44 @@ struct NowPlayingBitChordBackdrop: View {
                     }
                     .frame(width: size.width, height: size.height, alignment: .top)
                 }
+                if let animatedEdgeColors, animatedEdgeColors.count > 1 {
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: edgeHeight)
+                        ZStack {
+                            LinearGradient(
+                                colors: animatedEdgeColors,
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            LinearGradient(
+                                stops: [
+                                    .init(color: animatedEdgeColors.first?.opacity(0.24) ?? .clear, location: 0),
+                                    .init(color: .clear, location: 0.48),
+                                    .init(color: animatedEdgeColors.last?.opacity(0.22) ?? .clear, location: 1),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        }
+                        .blur(radius: 24)
+                        .opacity(0.78)
+                        .mask {
+                            LinearGradient(
+                                colors: [.black.opacity(0.92), .black.opacity(0.48)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        }
+                    }
+                    .frame(width: size.width, height: size.height, alignment: .top)
+                    .clipped()
+                    .transition(.opacity)
+                }
             }
             .frame(width: size.width, height: size.height)
             .animation(.easeInOut(duration: 0.85), value: colors)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: blend)
+            .animation(.easeInOut(duration: 0.65), value: animatedEdgeColors)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
