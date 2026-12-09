@@ -1571,7 +1571,7 @@ struct NowPlayingView: View {
                 AnimatedArtworkVideo(
                     url: animatedArtworkURL,
                     fallbackURL: artworkStore.animatedArtworkTallURL,
-                    isPlaying: player.isPlaying,
+                    isPlaying: true,
                     reloadID: artworkStore.animatedArtworkRevision,
                     fitsFrame: true
                 )

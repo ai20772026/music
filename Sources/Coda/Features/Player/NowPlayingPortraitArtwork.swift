@@ -39,7 +39,7 @@ struct NowPlayingPortraitArtwork: View {
                 AnimatedArtworkVideo(
                     url: animatedArtworkURL,
                     fallbackURL: animatedArtworkFallbackURL,
-                    isPlaying: isPlaying,
+                    isPlaying: true,
                     reloadID: animatedArtworkRevision,
                     fitsFrame: !isFullBleed,
                     restartOnForeground: true,
