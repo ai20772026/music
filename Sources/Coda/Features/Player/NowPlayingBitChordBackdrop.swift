@@ -161,7 +161,7 @@ private struct ArtworkBottomBlendLayer: View {
     var body: some View {
         LinearGradient(
             stops: [
-                .init(color: palette.edge, location: 0),
+                .init(color: palette.main, location: 0),
                 .init(color: palette.main, location: 0.46),
                 .init(color: palette.edge, location: 1)
             ],

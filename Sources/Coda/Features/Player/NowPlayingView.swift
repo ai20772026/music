@@ -228,7 +228,9 @@ struct NowPlayingView: View {
 
     private var backdropBottomColor: Color {
         #if os(iOS)
-        portraitArtworkBottomPalette?.main ?? colors.secondary
+        portraitShowsArtwork
+            ? (portraitArtworkBottomPalette?.main ?? colors.secondary)
+            : colors.secondary
         #else
         colors.secondary
         #endif
@@ -238,13 +240,30 @@ struct NowPlayingView: View {
         Group {
             if settings.nowPlayingArtworkBackdropEnabled {
                 #if os(iOS)
-                NowPlayingBitChordBackdrop(
-                    artwork: artworkImage,
-                    artworkKey: player.currentTrack?.album.picUrl,
-                    colors: colors,
-                    bottomPalette: portraitArtworkBottomPalette,
-                    blend: portraitArtworkBlend,
-                    isPlaying: player.isPlaying
+                ZStack {
+                    if portraitShowsArtwork {
+                        NowPlayingBitChordBackdrop(
+                            artwork: artworkImage,
+                            artworkKey: player.currentTrack?.album.picUrl,
+                            colors: colors,
+                            bottomPalette: portraitArtworkBottomPalette,
+                            blend: portraitArtworkBlend,
+                            isPlaying: player.isPlaying
+                        )
+                        .transition(.opacity)
+                    } else {
+                        NowPlayingFluidBackground(
+                            artwork: artworkImage,
+                            artworkKey: player.currentTrack?.album.picUrl,
+                            colors: colors,
+                            playing: player.isPlaying
+                        )
+                        .transition(.opacity)
+                    }
+                }
+                .animation(
+                    reducePlayerMotion ? nil : .easeInOut(duration: 0.45),
+                    value: portraitShowsArtwork
                 )
                 #else
                 NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
