@@ -96,11 +96,17 @@ struct DetailArtworkRGB: Equatable {
     let blue: Double
 
     fileprivate func replacing(saturation range: ClosedRange<Double>, lightness: Double) -> Color {
+        replacing(saturation: range, lightness: lightness...lightness)
+    }
+
+    fileprivate func replacing(saturation saturationRange: ClosedRange<Double>,
+                               lightness lightnessRange: ClosedRange<Double>) -> Color {
         let hue = hsl.hue
         let sourceSaturation = hsl.saturation
         let saturation = sourceSaturation < 0.12
             ? sourceSaturation
-            : min(max(sourceSaturation, range.lowerBound), range.upperBound)
+            : min(max(sourceSaturation, saturationRange.lowerBound), saturationRange.upperBound)
+        let lightness = min(max(hsl.lightness, lightnessRange.lowerBound), lightnessRange.upperBound)
         let chroma = (1 - abs(2 * lightness - 1)) * saturation
         let section = hue * 6
         let intermediate = chroma * (1 - abs(section.truncatingRemainder(dividingBy: 2) - 1))

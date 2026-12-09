@@ -100,19 +100,19 @@ struct ExploreView: View {
     private var bilibiliSection: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
             HStack {
-                Text("比站")
+                Text("B站")
                     .font(Theme.Typography.sectionTitle)
                 Spacer()
             }
-            NavigationLink(value: Destination.bilibili) {
-                Label("推荐、动态、收藏与视频搜索", systemImage: "safari")
-                    .font(Theme.Typography.secondary.weight(.medium))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-                    .padding(.horizontal, Theme.Spacing.component)
-                    .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
+
+            HStack(spacing: Theme.Spacing.control) {
+                browseCard("推荐歌单", icon: "sparkles",
+                           destination: .bilibiliExploreSearch("推荐歌单"))
+                browseCard("其他歌单", icon: "music.note.list",
+                           destination: .bilibiliExploreCategories)
+                browseCard("排行榜", icon: "chart.bar",
+                           destination: .bilibiliExploreSearch("音乐排行榜"))
             }
-            .buttonStyle(.plain)
         }
         .padding(Theme.Spacing.component)
         .foregroundStyle(.white)

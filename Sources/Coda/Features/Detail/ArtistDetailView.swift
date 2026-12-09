@@ -216,7 +216,7 @@ struct ArtistDetailView: View {
         let foreground = assets?.palette.onBackground ?? Color.white
         let secondary = assets?.palette.onBackgroundVariant ?? Color.white.opacity(0.82)
         let fadeColor = assets?.palette.wash ?? Color.black
-        ZStack(alignment: .bottom) {
+        return ZStack(alignment: .bottom) {
             CachedAsyncImage(url: artist.picUrl?.resizedImageURL(1200), animated: false)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()

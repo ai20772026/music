@@ -163,6 +163,129 @@ struct BilibiliPlatformSearchResultsView: View {
     }
 }
 
+struct BilibiliExploreSearchView: View {
+    let initialQuery: String?
+
+    @State private var draftQuery = ""
+    @State private var submittedQuery = ""
+
+    private var title: String {
+        initialQuery ?? "其他探索"
+    }
+
+    var body: some View {
+        ScenePreservingScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                HStack(spacing: Theme.Spacing.small) {
+                    TextField("搜索比站视频", text: $draftQuery)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .onSubmit(submitSearch)
+
+                    Button(action: submitSearch) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 42, height: 42)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white)
+                    .background(Color(red: 0.92, green: 0.22, blue: 0.42), in: Circle())
+                    .disabled(draftQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel("搜索")
+                }
+                .padding(.leading, Theme.Spacing.component)
+                .padding(.trailing, Theme.Spacing.small)
+                .compatGlass(interactive: true, in: Capsule())
+                .padding(.horizontal, Theme.Layout.contentInset)
+                .padding(.top, Theme.Spacing.component)
+
+                if !submittedQuery.isEmpty {
+                    BilibiliPlatformSearchResultsView(query: submittedQuery, tab: .all)
+                } else {
+                    EmptyStateView(icon: "magnifyingglass", title: "搜索比站视频")
+                        .frame(maxWidth: .infinity, minHeight: 180)
+                }
+
+                PlayerClearanceSpacer()
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: initialQuery) {
+            guard let initialQuery else { return }
+            draftQuery = initialQuery
+            submittedQuery = initialQuery
+        }
+    }
+
+    private func submitSearch() {
+        let query = draftQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return }
+        submittedQuery = query
+    }
+}
+
+struct BilibiliExploreCategoriesView: View {
+    private let categories = [
+        "热门华语新歌", "2026 热歌榜", "抖音 BGM 合集", "全网高分单曲",
+        "循环不腻，深夜治愈", "通勤单曲循环", "睡前轻音乐", "开车专用",
+        "自习专注", "微醺氛围感", "独处慢歌", "华语流行",
+        "R&B", "复古 disco", "citypop", "独立民谣", "日系 ACG",
+        "韩流", "欧美摇滚", "lofi hiphop", "纯音乐 OST",
+        "无损高音质", "现场 live 合集", "acoustic 不插电", "remix 混音",
+        "纯伴奏", "老歌重制", "精选无损歌单", "高音质合集", "官方正版音源合集"
+    ]
+
+    private let columns = [
+        GridItem(.flexible(), spacing: Theme.Spacing.small),
+        GridItem(.flexible(), spacing: Theme.Spacing.small)
+    ]
+
+    var body: some View {
+        ScenePreservingScrollView {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.small) {
+                ForEach(categories, id: \.self) { category in
+                    NavigationLink(value: Destination.bilibiliExploreSearch(category)) {
+                        HStack(spacing: Theme.Spacing.small) {
+                            Image(systemName: "music.note.list")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Color(red: 0.92, green: 0.22, blue: 0.42))
+                            Text(category)
+                                .font(Theme.Typography.secondary.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, Theme.Spacing.component)
+                        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+                        .background(.thinMaterial, in: RoundedRectangle(
+                            cornerRadius: Theme.Radius.standard,
+                            style: .continuous
+                        ))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous)
+                                .strokeBorder(Color(red: 0.92, green: 0.22, blue: 0.42).opacity(0.12), lineWidth: 1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, Theme.Layout.contentInset)
+            .padding(.top, Theme.Spacing.component)
+
+            PlayerClearanceSpacer()
+        }
+        .navigationTitle("其他歌单")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 @MainActor
 private final class BilibiliViewModel: ObservableObject {
     @Published var entries: [BilibiliVideoTrackEntry] = []
