@@ -16,8 +16,6 @@ enum Theme {
     static let pageBackgroundColorHexKey = "localProfile.pageBackgroundColorHex"
     static let customForegroundEnabledKey = "localProfile.customForegroundEnabled"
     static let customForegroundColorHexKey = "localProfile.customForegroundColorHex"
-    static let nowPlayingArtworkBottomFadeEnabledKey = "player.artworkBottomFadeEnabled"
-    static let nowPlayingArtworkBottomFadeLengthKey = "player.artworkBottomFadeLength"
 
     static var accent: Color {
         resolvedAccent(

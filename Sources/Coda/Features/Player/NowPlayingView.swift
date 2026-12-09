@@ -52,8 +52,6 @@ struct NowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reducePlayerMotion
     @ScaledMetric(relativeTo: .title3) private var iPadMetadataHeight: CGFloat = 56
     #if os(iOS)
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeEnabledKey) private var artworkBottomFadeEnabled = true
-    @AppStorage(Theme.nowPlayingArtworkBottomFadeLengthKey) private var artworkBottomFadeLength = 0.45
     #endif
     #if os(iOS)
     @State private var showsSingleColumnLyrics = false
@@ -98,12 +96,6 @@ struct NowPlayingView: View {
                 #if os(iOS)
                 if usesPortraitLayout(size: geo.size) {
                     portraitLayout(size: geo.size, topSafeAreaInset: geo.safeAreaInsets.top)
-                    if artworkBottomFadeEnabled, portraitUsesAnimatedArtwork,
-                       portraitShowsArtwork, portraitArtworkPageFrame.width > 0 {
-                        portraitArtworkBottomFade(size: geo.size, safeAreaInsets: geo.safeAreaInsets)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
                 } else {
                     regularLayout(size: geo.size)
                 }
@@ -746,81 +738,6 @@ struct NowPlayingView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
-    }
-
-    private func portraitArtworkBottomFade(size: CGSize, safeAreaInsets: EdgeInsets) -> some View {
-        let artworkFrame = portraitArtworkVideoFrame.width > 0
-            ? portraitArtworkVideoFrame
-            : portraitArtworkPageFrame
-        let topPadding: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
-        let bottomBleed = min(iPadMetadataHeight, 48)
-        let topBleed = topPadding + safeAreaInsets.top
-        let fullBleedHeight = artworkFrame.height + topBleed + bottomBleed
-        let maskedArtworkBottom = topPadding + artworkFrame.maxY + bottomBleed
-        let gradientStart = min(size.height, max(0, maskedArtworkBottom - fullBleedHeight * artworkBottomFadeLength))
-        let gradientHeight = max(0, size.height + safeAreaInsets.bottom - gradientStart)
-        let artworkColors = ArtworkPalette.flowingColors(fromHex: colors.accentHex)
-        let animatedColor = portraitArtworkBottomColor ?? colors.primary
-        let blobColors = [animatedColor, colors.secondary, artworkColors[2]]
-
-        return ZStack {
-            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: reducePlayerMotion)) { timeline in
-                GeometryReader { geometry in
-                    let width = geometry.size.width
-                    let height = geometry.size.height
-                    let time = timeline.date.timeIntervalSinceReferenceDate
-                    let diameter = max(width, height) * 1.15
-
-                    ZStack {
-                        ForEach(blobColors.indices, id: \.self) { index in
-                            let phase = Double(index) * 2.1
-                            Circle()
-                                .fill(
-                                    RadialGradient(
-                                        colors: [
-                                            blobColors[index].opacity(0.48),
-                                            blobColors[index].opacity(0.18),
-                                            .clear
-                                        ],
-                                        center: .center,
-                                        startRadius: 0,
-                                        endRadius: diameter * 0.56
-                                    )
-                                )
-                                .frame(width: diameter, height: diameter)
-                                .position(
-                                    x: width * (index == 1 ? 0.76 : 0.24)
-                                        + CGFloat(sin(time * 0.07 + phase)) * width * 0.08,
-                                    y: height * (index == 2 ? 0.28 : 0.7)
-                                        + CGFloat(cos(time * 0.06 + phase)) * height * 0.16
-                                )
-                        }
-                    }
-                    .frame(width: width, height: height)
-                    .blur(radius: max(24, min(width, height) * 0.12))
-                    .blendMode(.screen)
-                    .mask {
-                        LinearGradient(stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .black.opacity(0.7), location: 0.42),
-                            .init(color: .black, location: 1)
-                        ], startPoint: .top, endPoint: .bottom)
-                    }
-                }
-            }
-
-            LinearGradient(stops: [
-                .init(color: .clear, location: 0),
-                .init(color: .black.opacity(0.35), location: 0.45),
-                .init(color: .black.opacity(0.72), location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-        }
-        .frame(height: gradientHeight)
-        .frame(maxHeight: .infinity, alignment: .bottom)
-        .offset(y: safeAreaInsets.bottom)
-        .animation(.easeInOut(duration: 0.8), value: colors)
-        .animation(.easeInOut(duration: 0.8), value: portraitArtworkBottomColor)
-        .allowsHitTesting(false)
     }
 
     @ViewBuilder

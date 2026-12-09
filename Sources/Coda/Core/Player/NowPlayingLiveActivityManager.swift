@@ -12,6 +12,7 @@ final class NowPlayingLiveActivityManager {
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Coda", category: "NowPlayingLiveActivity")
     private var lastEnqueuedState: NowPlayingActivityAttributes.ContentState?
     private var operationTask: Task<Void, Never>?
+    private var endIsEnqueued = false
 
     private init() {}
 
@@ -38,6 +39,7 @@ final class NowPlayingLiveActivityManager {
         )
         guard shouldPublish(state) else { return }
         lastEnqueuedState = state
+        endIsEnqueued = false
         enqueue { [weak self] in
             await self?.publish(state)
         }
@@ -45,6 +47,8 @@ final class NowPlayingLiveActivityManager {
 
     func end() {
         guard #available(iOS 16.1, *) else { return }
+        guard !endIsEnqueued else { return }
+        endIsEnqueued = true
         lastEnqueuedState = nil
         enqueue { [weak self] in
             await self?.finish()

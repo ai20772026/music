@@ -192,15 +192,19 @@ final class NowPlayingManager {
         refreshLikeState()
         #if os(iOS)
         if #available(iOS 16.1, *) {
-            NowPlayingLiveActivityManager.shared.update(
-                trackID: track.identityKey,
-                title: track.name,
-                artist: track.artistNames,
-                album: track.album.name,
-                duration: duration,
-                elapsed: player?.progress ?? 0,
-                isPlaying: player?.isPlaying ?? true
-            )
+            if player?.isPlaying ?? true {
+                NowPlayingLiveActivityManager.shared.update(
+                    trackID: track.identityKey,
+                    title: track.name,
+                    artist: track.artistNames,
+                    album: track.album.name,
+                    duration: duration,
+                    elapsed: player?.progress ?? 0,
+                    isPlaying: true
+                )
+            } else {
+                NowPlayingLiveActivityManager.shared.end()
+            }
         }
         #endif
 
@@ -257,15 +261,19 @@ final class NowPlayingManager {
         #if os(iOS)
         setAnimatedArtworkPlaying(rate > 0)
         if #available(iOS 16.1, *), let track = player?.currentTrack {
-            NowPlayingLiveActivityManager.shared.update(
-                trackID: track.identityKey,
-                title: track.name,
-                artist: track.artistNames,
-                album: track.album.name,
-                duration: player?.duration ?? track.duration,
-                elapsed: elapsed,
-                isPlaying: rate > 0
-            )
+            if rate > 0 {
+                NowPlayingLiveActivityManager.shared.update(
+                    trackID: track.identityKey,
+                    title: track.name,
+                    artist: track.artistNames,
+                    album: track.album.name,
+                    duration: player?.duration ?? track.duration,
+                    elapsed: elapsed,
+                    isPlaying: true
+                )
+            } else {
+                NowPlayingLiveActivityManager.shared.end()
+            }
         }
         #endif
     }
