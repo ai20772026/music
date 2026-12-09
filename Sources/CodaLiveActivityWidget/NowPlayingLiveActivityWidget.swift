@@ -92,11 +92,11 @@ private struct LockScreenNowPlayingActivity: View {
 }
 
 private struct ActivityArtwork: View {
-    let data: Data?
+    let data: Data
 
     var body: some View {
         Group {
-            if let data, let image = UIImage(data: data) {
+            if data.count <= 1_200, let image = UIImage(data: data) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()

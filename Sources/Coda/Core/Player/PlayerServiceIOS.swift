@@ -390,7 +390,7 @@ final class PlayerService: ObservableObject {
             Task { try? await AudioCache.shared.enforce(maximumSizeMB: await SettingsManager.shared.effectiveAudioCacheSizeMB()) }
         }
         restoreState()
-        if #available(iOS 16.1, *), currentTrack == nil {
+        if #available(iOS 16.1, *), (currentTrack == nil || !isPlaying) {
             NowPlayingLiveActivityManager.shared.end()
         }
         // Restoring a paused session does not call startPlaying. Its lyrics

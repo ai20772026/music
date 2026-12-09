@@ -46,7 +46,7 @@ public struct NowPlayingActivityAttributes: ActivityAttributes {
         public let elapsed: TimeInterval
         public let isPlaying: Bool
         public let updatedAt: Date
-        public let artworkData: Data?
+        public let artworkData: Data
 
         public init(
             trackID: String,
@@ -57,17 +57,44 @@ public struct NowPlayingActivityAttributes: ActivityAttributes {
             elapsed: TimeInterval,
             isPlaying: Bool,
             updatedAt: Date,
-            artworkData: Data? = nil
+            artworkData: Data = Data()
         ) {
             self.trackID = trackID
             self.title = title
             self.artist = artist
             self.album = album
-            self.duration = duration
-            self.elapsed = elapsed
+            self.duration = duration.isFinite ? max(0, duration) : 0
+            self.elapsed = elapsed.isFinite ? max(0, elapsed) : 0
             self.isPlaying = isPlaying
             self.updatedAt = updatedAt
             self.artworkData = artworkData
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case trackID
+            case title
+            case artist
+            case album
+            case duration
+            case elapsed
+            case isPlaying
+            case updatedAt
+            case artworkData
+        }
+
+        public init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            trackID = try values.decode(String.self, forKey: .trackID)
+            title = try values.decode(String.self, forKey: .title)
+            artist = try values.decode(String.self, forKey: .artist)
+            album = try values.decode(String.self, forKey: .album)
+            let decodedDuration = try values.decode(TimeInterval.self, forKey: .duration)
+            let decodedElapsed = try values.decode(TimeInterval.self, forKey: .elapsed)
+            duration = decodedDuration.isFinite ? max(0, decodedDuration) : 0
+            elapsed = decodedElapsed.isFinite ? max(0, decodedElapsed) : 0
+            isPlaying = try values.decode(Bool.self, forKey: .isPlaying)
+            updatedAt = try values.decode(Date.self, forKey: .updatedAt)
+            artworkData = try values.decodeIfPresent(Data.self, forKey: .artworkData) ?? Data()
         }
     }
 

@@ -25,7 +25,7 @@ final class NowPlayingLiveActivityManager {
         duration: TimeInterval,
         elapsed: TimeInterval,
         isPlaying: Bool,
-        artworkData: Data? = nil
+        artworkData: Data = Data()
     ) {
         guard #available(iOS 16.1, *) else { return }
         guard isPlaying else {
@@ -38,8 +38,8 @@ final class NowPlayingLiveActivityManager {
             title: title,
             artist: artist,
             album: album,
-            duration: max(0, duration),
-            elapsed: max(0, elapsed),
+            duration: duration.isFinite ? max(0, duration) : 0,
+            elapsed: elapsed.isFinite ? max(0, elapsed) : 0,
             isPlaying: isPlaying,
             updatedAt: Date(),
             artworkData: artworkData
@@ -86,15 +86,18 @@ final class NowPlayingLiveActivityManager {
 
     private func publish(_ state: NowPlayingActivityAttributes.ContentState) async {
         guard #available(iOS 16.1, *) else { return }
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            logger.info("Live Activities are disabled")
-            return
-        }
-
         let activities = Activity<NowPlayingActivityAttributes>.activities
         for activity in activities {
             log(activity, action: "Found")
         }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            logger.info("Live Activities are disabled; ending existing player activities")
+            for activity in activities {
+                await endActivity(activity, reason: "Live Activities disabled")
+            }
+            return
+        }
+
         if let activity = activities.first(where: {
             $0.attributes.sessionID == sessionID && $0.activityState == .active
         }) {
@@ -134,6 +137,10 @@ final class NowPlayingLiveActivityManager {
         _ activity: Activity<NowPlayingActivityAttributes>,
         reason: String
     ) async {
+        guard activity.activityState == .active || activity.activityState == .stale else {
+            log(activity, action: "Skipping end: \(reason)")
+            return
+        }
         log(activity, action: "Ending: \(reason)")
         await activity.end(using: nil, dismissalPolicy: .immediate)
         log(activity, action: "Ended: \(reason)")

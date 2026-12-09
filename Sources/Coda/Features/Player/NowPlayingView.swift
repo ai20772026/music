@@ -240,8 +240,7 @@ struct NowPlayingView: View {
                 NowPlayingBitChordBackdrop(
                     artwork: artworkImage,
                     artworkKey: player.currentTrack?.album.picUrl,
-                    colors: colors,
-                    animatedArtworkColor: portraitArtworkBottomColor
+                    colors: colors
                 )
                 #else
                 NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,

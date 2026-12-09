@@ -13,11 +13,7 @@ enum NowPlayingArtworkMeshRenderer {
     private static let gridSize = 6
     private static let textureSize = 32
 
-    static func render(
-        from image: PlatformImage,
-        seed: Int,
-        edgeTint: Color?
-    ) -> NowPlayingArtworkMesh? {
+    static func render(from image: PlatformImage, seed: Int) -> NowPlayingArtworkMesh? {
         guard let source = image.cgImageRef else { return nil }
         var sourcePixels = [UInt8](repeating: 0, count: gridSize * gridSize * 4)
         let rendered = sourcePixels.withUnsafeMutableBytes { bytes -> Bool in
@@ -51,7 +47,6 @@ enum NowPlayingArtworkMeshRenderer {
                 grid[targetOffset + 3] = 255
             }
         }
-        apply(edgeTint, to: &grid)
         rotateRowsBelowEdge(&grid, seed: seed)
         var texture = resample(grid)
         for _ in 0..<3 {
@@ -66,24 +61,6 @@ enum NowPlayingArtworkMeshRenderer {
                 height: 1
               ) else { return nil }
         return NowPlayingArtworkMesh(edge: edgeImage, texture: textureImage)
-    }
-
-    private static func apply(_ tint: Color?, to pixels: inout [UInt8]) {
-        guard let tint else { return }
-        var red: CGFloat = 0
-        var green: CGFloat = 0
-        var blue: CGFloat = 0
-        var alpha: CGFloat = 0
-        guard UIColor(tint).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return }
-        let tintChannels = [red, green, blue].map { UInt8(min(max($0 * alpha * 255, 0), 255)) }
-        for column in 0..<gridSize {
-            let offset = column * 4
-            for channel in 0..<3 {
-                let source = Double(pixels[offset + channel])
-                let sampled = Double(tintChannels[channel])
-                pixels[offset + channel] = UInt8((source * 0.55 + sampled * 0.45).rounded())
-            }
-        }
     }
 
     private static func rotateRowsBelowEdge(_ pixels: inout [UInt8], seed: Int) {

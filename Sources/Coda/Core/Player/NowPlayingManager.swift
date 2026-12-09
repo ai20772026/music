@@ -23,7 +23,7 @@ final class NowPlayingManager {
     private var currentLyric: String?
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Coda", category: "NowPlaying")
     #if os(iOS)
-    private var liveActivityArtworkData: Data?
+    private var liveActivityArtworkData = Data()
     private var animatedArtworkLookupTask: Task<Void, Never>?
     private var animatedArtworkFrameTask: Task<Void, Never>?
     private var animatedArtworkPlayer: AVPlayer?
@@ -173,7 +173,7 @@ final class NowPlayingManager {
             currentLyric = nil
             #if os(iOS)
             staticArtwork = nil
-            liveActivityArtworkData = nil
+            liveActivityArtworkData = Data()
             hasAnimatedArtworkFrame = false
             #endif
         }
@@ -260,7 +260,7 @@ final class NowPlayingManager {
         #if os(iOS)
         stopAnimatedArtwork()
         staticArtwork = nil
-        liveActivityArtworkData = nil
+        liveActivityArtworkData = Data()
         hasAnimatedArtworkFrame = false
         #endif
         currentTrackID = nil
@@ -300,8 +300,8 @@ final class NowPlayingManager {
         )
     }
 
-    private static func makeLiveActivityArtworkData(from image: UIImage) -> Data? {
-        guard image.size.width > 0, image.size.height > 0 else { return nil }
+    private static func makeLiveActivityArtworkData(from image: UIImage) -> Data {
+        guard image.size.width > 0, image.size.height > 0 else { return Data() }
         let size = CGSize(width: 48, height: 48)
         let renderer = UIGraphicsImageRenderer(size: size)
         let thumbnail = renderer.image { _ in
@@ -320,7 +320,7 @@ final class NowPlayingManager {
                 return data
             }
         }
-        return nil
+        return Data()
     }
 
     private func prepareAnimatedArtwork(for track: Track, forceRefresh: Bool = false) {

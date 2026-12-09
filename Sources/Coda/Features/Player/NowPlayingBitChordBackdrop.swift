@@ -7,11 +7,9 @@ struct NowPlayingBitChordBackdrop: View {
     let artwork: PlatformImage?
     let artworkKey: String?
     let colors: ArtworkColors
-    let animatedArtworkColor: Color?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var artworkMesh: NowPlayingArtworkMesh?
-    @State private var meshRevision = 0
 
     private var flowingPalette: [Color] {
         ArtworkPalette.flowingColors(fromHex: colors.accentHex)
@@ -47,8 +45,6 @@ struct NowPlayingBitChordBackdrop: View {
                             .clipped()
                     }
                     .frame(width: size.width, height: size.height)
-                    .id(meshRevision)
-                    .transition(.opacity)
                 }
             }
             .frame(width: size.width, height: size.height)
@@ -60,29 +56,15 @@ struct NowPlayingBitChordBackdrop: View {
         .task(id: meshTaskID) {
             rebuildMesh()
         }
-        .onChange(of: animatedArtworkColor) { _ in
-            rebuildMesh()
-        }
     }
 
     private func rebuildMesh() {
         guard let artwork else {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-                artworkMesh = nil
-                meshRevision &+= 1
-            }
+            artworkMesh = nil
             return
         }
         let seed = artworkKey?.unicodeScalars.reduce(0) { $0 &+ Int($1.value) } ?? 0
-        let nextMesh = NowPlayingArtworkMeshRenderer.render(
-            from: artwork,
-            seed: seed,
-            edgeTint: animatedArtworkColor
-        )
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-            artworkMesh = nextMesh
-            meshRevision &+= 1
-        }
+        artworkMesh = NowPlayingArtworkMeshRenderer.render(from: artwork, seed: seed)
     }
 }
 #endif
