@@ -566,7 +566,7 @@ struct SearchView: View {
         case .platform(let provider):
             return provider.palette.first ?? Theme.accent
         case .bilibili:
-            return Color(red: 0.92, green: 0.22, blue: 0.42)
+            return BilibiliPlatformStyle.accentColor
         case .all:
             return mode.searchProviders.isEmpty
                 ? (MusicProviderContext.shared.current.palette.first ?? Theme.accent)
@@ -712,7 +712,7 @@ struct SearchView: View {
                         }
                     case .bilibili:
                         scopeChip(platform.name, selected: session.scope == .bilibili,
-                                  color: Color(red: 0.92, green: 0.22, blue: 0.42)) {
+                                  color: BilibiliPlatformStyle.accentColor) {
                             session.scope = .bilibili
                         }
                     }

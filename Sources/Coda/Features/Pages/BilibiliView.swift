@@ -3,19 +3,14 @@ import CoreImage.CIFilterBuiltins
 import Combine
 import SwiftUI
 
-private enum BilibiliExploreStyle {
-    static let palette = ArtworkPalette.flowingColors(fromHex: "EB386B")
-    static let paletteKey = "bilibili-explore"
-}
-
 struct BilibiliFlowingCardBackground: View {
     var variant = 0
 
     var body: some View {
         GeometryReader { geometry in
             FlowingPaletteArtwork(
-                palette: BilibiliExploreStyle.palette,
-                paletteKey: BilibiliExploreStyle.paletteKey,
+                palette: BilibiliPlatformStyle.palette,
+                paletteKey: BilibiliPlatformStyle.paletteKey,
                 variant: variant,
                 size: geometry.size
             )
@@ -221,7 +216,7 @@ struct BilibiliExploreSearchView: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.white)
-                        .background(Color(red: 0.92, green: 0.22, blue: 0.42), in: Circle())
+                        .background(BilibiliPlatformStyle.accentColor, in: Circle())
                         .disabled(draftQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityLabel("搜索")
                     }
@@ -246,8 +241,8 @@ struct BilibiliExploreSearchView: View {
         .navigationBarTitleDisplayMode(.inline)
         .background {
             FlowingPalettePageBackground(
-                palette: BilibiliExploreStyle.palette,
-                paletteKey: BilibiliExploreStyle.paletteKey
+                palette: BilibiliPlatformStyle.palette,
+                paletteKey: BilibiliPlatformStyle.paletteKey
             )
         }
     }
@@ -317,8 +312,8 @@ struct BilibiliExploreCategoriesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .background {
             FlowingPalettePageBackground(
-                palette: BilibiliExploreStyle.palette,
-                paletteKey: BilibiliExploreStyle.paletteKey
+                palette: BilibiliPlatformStyle.palette,
+                paletteKey: BilibiliPlatformStyle.paletteKey
             )
         }
     }
@@ -1191,11 +1186,7 @@ struct BilibiliAccountCard: View {
         .frame(maxWidth: .infinity, minHeight: 60)
         .foregroundStyle(.white)
         .background {
-            LinearGradient(
-                colors: [Color(red: 0.02, green: 0.58, blue: 0.78), Color(red: 0.0, green: 0.42, blue: 0.68)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            BilibiliFlowingCardBackground()
         }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {

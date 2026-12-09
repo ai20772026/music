@@ -1391,6 +1391,7 @@ public struct IOSMainWindow: View {
             content()
                 .appDestinations()
         }
+        .modifier(TransparentPageNavigationBackground(enabled: pageBackgroundEnabled))
         .background {
             GeometryReader { geometry in
                 appPageBackground(
@@ -1434,6 +1435,25 @@ public struct IOSMainWindow: View {
         case .search: return $searchPath
         case .library: return $libraryPath
         case .my: return $myPath
+        }
+    }
+}
+
+private struct TransparentPageNavigationBackground: ViewModifier {
+    let enabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            if #available(iOS 17.0, *) {
+                content
+                    .containerBackground(.clear, for: .navigation)
+                    .scrollContentBackground(.hidden)
+            } else {
+                content.scrollContentBackground(.hidden)
+            }
+        } else {
+            content
         }
     }
 }

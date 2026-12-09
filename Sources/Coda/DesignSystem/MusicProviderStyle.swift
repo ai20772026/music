@@ -28,4 +28,12 @@ extension MusicProvider {
         case .kuwo: return [0xFF5000, 0xFF9A32, 0xCE3900, 0xFFD065].map(rgb)
         }
     }
+
+}
+
+enum BilibiliPlatformStyle {
+    static let brandColorHex = "FB7299"
+    static let accentColor = Theme.color(fromHex: brandColorHex) ?? .pink
+    static let palette = ArtworkPalette.flowingColors(fromHex: brandColorHex)
+    static let paletteKey = "bilibili-\(brandColorHex)"
 }

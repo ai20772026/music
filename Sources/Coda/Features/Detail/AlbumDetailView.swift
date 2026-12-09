@@ -18,6 +18,7 @@ struct AlbumDetailView: View {
     @State private var authentication: String?
     @State private var filter = ""
     @State private var searchFocused = false
+    @State private var isSearchPresented = false
     @State private var isSubscribing = false
     @State private var animatedArtworkURL: URL?
     @ObservedObject private var downloads = DownloadManager.shared
@@ -31,8 +32,6 @@ struct AlbumDetailView: View {
     @Environment(\.detailArtworkPalette) private var detailArtworkPalette
     @Environment(\.replaceDestination) private var replaceDestination
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Coda", category: "AnimatedArtwork")
-
-    private var isCompact: Bool { phoneLayout.isEnabled }
 
     var phoneLayout = PhonePageLayout()
     private var usesPlaylistStyle: Bool { phoneLayout.isEnabled }
@@ -151,7 +150,7 @@ struct AlbumDetailView: View {
             }
         }
         .loadingCrossfade(album == nil && isLoading)
-        .musicLibraryArtworkBackground(album?.picUrl)
+        .modifier(DetailArtworkBackground(artworkURL: album?.picUrl, usesArtworkWash: true))
         .musicLibraryNavigationTitle(album?.name ?? String(localized: "专辑"), enabled: true)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -289,66 +288,62 @@ struct AlbumDetailView: View {
 
     @ViewBuilder
     private func albumHeader(_ album: AlbumDetail) -> some View {
-        Group {
-            if usesPlaylistStyle {
-                if animatedArtworkURL != nil {
-                    VStack(spacing: Theme.Spacing.component) {
-                        DetailArtworkHero(artworkURL: album.picUrl, animatedArtworkURL: animatedArtworkURL) {
-                            VStack(spacing: 4) {
-                                Text(album.name)
-                                    .font(.system(size: 34, weight: .bold))
-                                    .foregroundStyle(detailArtworkPalette.onBackground)
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(2)
-                                    .minimumScaleFactor(0.72)
-                                    .accessibilityAddTraits(.isHeader)
-                                Text(album.artist?.name ?? String(localized: "专辑"))
-                                    .font(Theme.Typography.secondary)
-                                    .foregroundStyle(detailArtworkPalette.onBackgroundVariant)
-                                    .lineLimit(1)
-                                Text(albumMetadata(album))
-                                    .font(Theme.Typography.caption)
-                                    .foregroundStyle(detailArtworkPalette.onBackgroundVariant)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
-                        }
-                        albumActionRow(album)
-                        PlaylistSearchBar(
-                            text: $filter,
-                            isFocused: $searchFocused,
-                            placeholder: String(localized: "在专辑中搜索")
-                        )
-                        .padding(.horizontal, phoneLayout.contentInset)
-                    }
-                } else {
-                    PlaylistHeader(
-                        artworkURL: album.picUrl, title: album.name,
-                        subtitle: album.artist?.name ?? String(localized: "专辑"),
-                        avatarURL: album.artist?.picUrl,
-                        metadataText: albumMetadata(album),
-                        showsArtworkGlow: false,
-                        usesArtworkPageStyle: false,
-                        filter: $filter, searchFocused: $searchFocused,
-                        searchPlaceholder: String(localized: "在专辑中搜索")
-                    ) {
-                        albumActionRow(album)
-                    }
-                }
-            } else {
-                PlaylistHeader(
-                    artworkURL: album.picUrl, animatedArtworkURL: animatedArtworkURL, title: album.name,
-                    subtitle: album.artist?.name ?? String(localized: "专辑"),
-                    avatarURL: album.artist?.picUrl,
-                    metadataText: albumMetadata(album),
-                    showsArtworkGlow: animatedArtworkURL != nil,
-                    usesArtworkPageStyle: true,
-                    filter: $filter, searchFocused: $searchFocused,
-                    searchPlaceholder: String(localized: "在专辑中搜索")
-                ) {
-                    albumActionRow(album)
+        let titleShadow = detailArtworkPalette.onBackground == .black
+            ? Color.white.opacity(0.20)
+            : Color.black.opacity(0.30)
+        VStack(spacing: Theme.Spacing.component) {
+            DetailArtworkHero(
+                artworkURL: album.picUrl,
+                animatedArtworkURL: animatedArtworkURL,
+                usesArtworkWash: true,
+                artworkPixelSize: 4096,
+                bottomFadeHeight: 112
+            ) {
+                VStack(spacing: 4) {
+                    Text(album.name)
+                        .font(.system(size: 36, weight: .bold))
+                        .foregroundStyle(detailArtworkPalette.onBackground)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.72)
+                        .shadow(color: titleShadow, radius: 12, y: 2)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(album.artist?.name ?? String(localized: "专辑"))
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .foregroundStyle(detailArtworkPalette.onBackgroundVariant)
+                    Text(albumMetadata(album))
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(detailArtworkPalette.onBackgroundVariant)
                 }
             }
+            .multilineTextAlignment(.center)
+            .overlay(alignment: .topTrailing) {
+                HStack(spacing: Theme.Spacing.small) {
+                    Button(action: toggleAlbumSearch) {
+                        albumHeaderControlIcon(isSearchPresented ? "xmark" : "magnifyingglass")
+                    }
+                    .accessibilityLabel(isSearchPresented ? "关闭搜索" : "搜索专辑歌曲")
+                    .accessibilityIdentifier("albumSearchToggle")
+
+                    albumMoreMenu(album)
+                }
+                .padding(Theme.Spacing.component)
+            }
+            .animation(.easeInOut(duration: 0.4), value: animatedArtworkURL)
+
+            if isSearchPresented {
+                PlaylistSearchBar(
+                    text: $filter,
+                    isFocused: $searchFocused,
+                    placeholder: String(localized: "在专辑中搜索")
+                )
+                .padding(.horizontal, phoneLayout.contentInset)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            albumActionRow(album)
         }
         .sheet(isPresented: $showFullDescription) {
             NavigationStack {
@@ -415,56 +410,77 @@ struct AlbumDetailView: View {
                       || isLoading || isSubscribing)
             .accessibilityLabel(isSubscribed ? String(localized: "取消收藏专辑") : String(localized: "收藏专辑"))
             .accessibilityIdentifier("albumSubscribe")
-
-            Menu {
-                #if os(iOS)
-                Button {
-                    let favorite = LocalAlbumFavorite(
-                        albumID: albumID,
-                        provider: provider,
-                        name: album.name,
-                        artistName: album.artist?.name ?? "",
-                        coverURL: album.picUrl,
-                        publishTime: album.publishTime
-                    )
-                    do {
-                        try localAlbumFavorites.toggle(favorite)
-                        ToastCenter.shared.show(localAlbumFavorites.contains(albumID: albumID, provider: provider)
-                                                ? String(localized: "已添加到本地收藏专辑")
-                                                : String(localized: "已从本地收藏专辑移除"))
-                    } catch {
-                        ToastCenter.shared.show("保存本地专辑收藏失败：\(error.localizedDescription)")
-                    }
-                } label: {
-                    Label(localAlbumFavorites.contains(albumID: albumID, provider: provider)
-                          ? "从本地收藏专辑移除" : "添加到本地收藏专辑",
-                          systemImage: localAlbumFavorites.contains(albumID: albumID, provider: provider)
-                            ? "bookmark.slash" : "bookmark")
-                }
-                #endif
-                if let artist = album.artist {
-                    NavigationLink(value: Destination.artist(artist.id)) {
-                        Label("查看歌手", systemImage: "person.fill")
-                    }
-                }
-                if let description = album.description, !description.isEmpty {
-                    Button { showFullDescription = true } label: {
-                        Label("专辑简介", systemImage: "text.alignleft")
-                    }
-                }
-                PlatformPageMenu(page: page(album), replace: replaceDestination)
-                DownloadCollectionButton(tracks: tracks, owner: "album:\(albumID)",
-                                         name: album.name, menuPresentation: true)
-            } label: {
-                PlaylistMoreLabel()
-            }
-            .preparesPlatforms(of: page(album))
-            .accessibilityLabel("更多操作")
-            .accessibilityIdentifier("albumMoreActions")
         }
         .buttonStyle(.plain)
         .frame(maxWidth: 380)
         .padding(.horizontal, phoneLayout.contentInset)
+    }
+
+    private func albumHeaderControlIcon(_ systemName: String) -> some View {
+        Image(systemName: systemName)
+            .font(.system(size: 19, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 46, height: 46)
+            .background(.black.opacity(0.24), in: Circle())
+            .overlay(Circle().stroke(.white.opacity(0.34), lineWidth: 1))
+    }
+
+    private func albumMoreMenu(_ album: AlbumDetail) -> some View {
+        Menu {
+            #if os(iOS)
+            Button {
+                let favorite = LocalAlbumFavorite(
+                    albumID: albumID,
+                    provider: provider,
+                    name: album.name,
+                    artistName: album.artist?.name ?? "",
+                    coverURL: album.picUrl,
+                    publishTime: album.publishTime
+                )
+                do {
+                    try localAlbumFavorites.toggle(favorite)
+                    ToastCenter.shared.show(localAlbumFavorites.contains(albumID: albumID, provider: provider)
+                                            ? String(localized: "已添加到本地收藏专辑")
+                                            : String(localized: "已从本地收藏专辑移除"))
+                } catch {
+                    ToastCenter.shared.show("保存本地专辑收藏失败：\(error.localizedDescription)")
+                }
+            } label: {
+                Label(localAlbumFavorites.contains(albumID: albumID, provider: provider)
+                      ? "从本地收藏专辑移除" : "添加到本地收藏专辑",
+                      systemImage: localAlbumFavorites.contains(albumID: albumID, provider: provider)
+                        ? "bookmark.slash" : "bookmark")
+            }
+            #endif
+            if let artist = album.artist {
+                NavigationLink(value: Destination.artist(artist.id)) {
+                    Label("查看歌手", systemImage: "person.fill")
+                }
+            }
+            if let description = album.description, !description.isEmpty {
+                Button { showFullDescription = true } label: {
+                    Label("专辑简介", systemImage: "text.alignleft")
+                }
+            }
+            PlatformPageMenu(page: page(album), replace: replaceDestination)
+            DownloadCollectionButton(tracks: tracks, owner: "album:\(albumID)",
+                                     name: album.name, menuPresentation: true)
+        } label: {
+            albumHeaderControlIcon("ellipsis")
+        }
+        .preparesPlatforms(of: page(album))
+        .accessibilityLabel("更多操作")
+        .accessibilityIdentifier("albumMoreActions")
+    }
+
+    private func toggleAlbumSearch() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            isSearchPresented.toggle()
+            searchFocused = isSearchPresented
+            if !isSearchPresented {
+                filter = ""
+            }
+        }
     }
 
     private func albumActionIcon(_ systemName: String) -> some View {

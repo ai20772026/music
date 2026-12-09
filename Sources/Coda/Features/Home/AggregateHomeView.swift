@@ -175,12 +175,9 @@ private struct AggregateBilibiliFeatureCard: View {
         .padding(Theme.Spacing.component)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .foregroundStyle(.white)
-        .background(
-            LinearGradient(colors: [Color(red: 0.92, green: 0.22, blue: 0.42),
-                                    Color(red: 0.52, green: 0.12, blue: 0.32)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous)
-        )
+        .background {
+            BilibiliFlowingCardBackground()
+        }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.Radius.cover, style: .continuous)
