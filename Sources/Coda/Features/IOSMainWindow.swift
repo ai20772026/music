@@ -1445,7 +1445,7 @@ private struct TransparentPageNavigationBackground: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if enabled {
-            if #available(iOS 17.0, *) {
+            if #available(iOS 18.0, *) {
                 content
                     .containerBackground(.clear, for: .navigation)
                     .scrollContentBackground(.hidden)
