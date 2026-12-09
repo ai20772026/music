@@ -21,6 +21,7 @@ struct AlbumDetailView: View {
     @State private var isSearchPresented = false
     @State private var isSubscribing = false
     @State private var animatedArtworkURL: URL?
+    @State private var artworkAssets: DetailArtworkAssets?
     @ObservedObject private var downloads = DownloadManager.shared
     #if os(iOS)
     @ObservedObject private var localAlbumFavorites = LocalAlbumFavoritesStore.shared
@@ -29,7 +30,6 @@ struct AlbumDetailView: View {
     private let player = PlayerService.shared
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var settings: SettingsManager
-    @Environment(\.detailArtworkPalette) private var detailArtworkPalette
     @Environment(\.replaceDestination) private var replaceDestination
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Coda", category: "AnimatedArtwork")
 
@@ -83,8 +83,18 @@ struct AlbumDetailView: View {
             }
         }
         .toolbar {
-            if errorMessage != nil, downloads.network.connected, album != nil || savedCollectionID != nil {
-                ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                if let album {
+                    Button(action: toggleAlbumSearch) {
+                        Image(systemName: isSearchPresented ? "xmark" : "magnifyingglass")
+                            .font(.system(size: 17, weight: .semibold))
+                    }
+                    .accessibilityLabel(isSearchPresented ? "关闭搜索" : "搜索专辑歌曲")
+                    .accessibilityIdentifier("albumSearchToggle")
+
+                    albumMoreMenu(album)
+                }
+                if errorMessage != nil, downloads.network.connected, album != nil || savedCollectionID != nil {
                     Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
                         .accessibilityLabel("重试")
                         .help("重试")
@@ -155,6 +165,9 @@ struct AlbumDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .task(id: album?.picUrl) {
+            await loadArtworkAssets()
+        }
         .task(id: animatedArtworkLookupKey) {
             await loadAnimatedArtwork()
         }
@@ -191,6 +204,23 @@ struct AlbumDetailView: View {
             logger.error("Album artwork lookup failed: \(error.localizedDescription, privacy: .public)")
         }
         #endif
+    }
+
+    private func loadArtworkAssets() async {
+        guard let artwork = album?.picUrl, let url = URL(string: artwork) else {
+            artworkAssets = nil
+            return
+        }
+        let provider = DetailArtworkProvider.shared
+        let cached = await provider.cachedAssets(for: url)
+        let loaded: DetailArtworkAssets?
+        if let cached {
+            loaded = cached
+        } else {
+            loaded = await provider.assets(for: url)
+        }
+        guard !Task.isCancelled, album?.picUrl == artwork else { return }
+        artworkAssets = loaded
     }
 
     private var isCollected: Bool {
@@ -288,7 +318,9 @@ struct AlbumDetailView: View {
 
     @ViewBuilder
     private func albumHeader(_ album: AlbumDetail) -> some View {
-        let titleShadow = detailArtworkPalette.onBackground == .black
+        let foreground = artworkAssets?.palette.onBackground ?? Color.white
+        let secondary = artworkAssets?.palette.onBackgroundVariant ?? Color.white.opacity(0.82)
+        let titleShadow = artworkAssets?.isDark == false
             ? Color.white.opacity(0.20)
             : Color.black.opacity(0.30)
         VStack(spacing: Theme.Spacing.component) {
@@ -296,13 +328,12 @@ struct AlbumDetailView: View {
                 artworkURL: album.picUrl,
                 animatedArtworkURL: animatedArtworkURL,
                 usesArtworkWash: true,
-                artworkPixelSize: 4096,
+                artworkPixelSize: 1536,
                 bottomFadeHeight: 112
             ) {
                 VStack(spacing: 4) {
                     Text(album.name)
                         .font(.system(size: 36, weight: .bold))
-                        .foregroundStyle(detailArtworkPalette.onBackground)
                         .lineLimit(2)
                         .minimumScaleFactor(0.72)
                         .shadow(color: titleShadow, radius: 12, y: 2)
@@ -310,27 +341,16 @@ struct AlbumDetailView: View {
                     Text(album.artist?.name ?? String(localized: "专辑"))
                         .font(.subheadline)
                         .lineLimit(1)
-                        .foregroundStyle(detailArtworkPalette.onBackgroundVariant)
+                        .foregroundStyle(secondary)
                     Text(albumMetadata(album))
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .foregroundStyle(detailArtworkPalette.onBackgroundVariant)
+                        .foregroundStyle(secondary)
                 }
+                .foregroundStyle(foreground)
             }
             .multilineTextAlignment(.center)
-            .overlay(alignment: .topTrailing) {
-                HStack(spacing: Theme.Spacing.small) {
-                    Button(action: toggleAlbumSearch) {
-                        albumHeaderControlIcon(isSearchPresented ? "xmark" : "magnifyingglass")
-                    }
-                    .accessibilityLabel(isSearchPresented ? "关闭搜索" : "搜索专辑歌曲")
-                    .accessibilityIdentifier("albumSearchToggle")
-
-                    albumMoreMenu(album)
-                }
-                .padding(Theme.Spacing.component)
-            }
             .animation(.easeInOut(duration: 0.4), value: animatedArtworkURL)
 
             if isSearchPresented {
@@ -416,13 +436,9 @@ struct AlbumDetailView: View {
         .padding(.horizontal, phoneLayout.contentInset)
     }
 
-    private func albumHeaderControlIcon(_ systemName: String) -> some View {
+    private func albumToolbarIcon(_ systemName: String) -> some View {
         Image(systemName: systemName)
-            .font(.system(size: 19, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 46, height: 46)
-            .background(.black.opacity(0.24), in: Circle())
-            .overlay(Circle().stroke(.white.opacity(0.34), lineWidth: 1))
+            .font(.system(size: 17, weight: .semibold))
     }
 
     private func albumMoreMenu(_ album: AlbumDetail) -> some View {
@@ -466,7 +482,7 @@ struct AlbumDetailView: View {
             DownloadCollectionButton(tracks: tracks, owner: "album:\(albumID)",
                                      name: album.name, menuPresentation: true)
         } label: {
-            albumHeaderControlIcon("ellipsis")
+            albumToolbarIcon("ellipsis")
         }
         .preparesPlatforms(of: page(album))
         .accessibilityLabel("更多操作")

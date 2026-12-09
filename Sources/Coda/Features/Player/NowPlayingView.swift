@@ -1534,10 +1534,11 @@ struct NowPlayingView: View {
                     .transition(.opacity)
             }
             #if os(iOS)
-            if let animatedArtworkURL = artworkStore.animatedArtworkURL {
+            if let animatedArtworkURL = artworkStore.animatedArtworkURL ?? artworkStore.animatedArtworkTallURL {
                 AnimatedArtworkVideo(
                     url: animatedArtworkURL,
-                    fallbackURL: artworkStore.animatedArtworkTallURL,
+                    fallbackURL: artworkStore.animatedArtworkURL == nil
+                        ? nil : artworkStore.animatedArtworkTallURL,
                     isPlaying: true,
                     reloadID: artworkStore.animatedArtworkRevision,
                     fitsFrame: true
