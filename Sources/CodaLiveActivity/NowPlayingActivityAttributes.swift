@@ -3,13 +3,35 @@ import ActivityKit
 import Foundation
 
 public enum NowPlayingActivityLink {
-    public static let scheme = "com.hhlz.hhy.now-playing"
-    public static let host = "now-playing"
-    public static let url = URL(string: "\(scheme)://\(host)")!
+    public static let scheme = "coda"
+    public static let host = "player"
+    private static let legacyScheme = "com.hhlz.hhy.now-playing"
+    private static let legacyHost = "now-playing"
+
+    public static func url(forTrackID trackID: String) -> URL {
+        var components = URLComponents()
+        components.scheme = scheme
+        components.host = host
+        components.queryItems = [URLQueryItem(name: "id", value: trackID)]
+        guard let url = components.url else {
+            preconditionFailure("Could not build the Coda Live Activity URL")
+        }
+        return url
+    }
+
+    public static func trackID(from url: URL) -> String? {
+        guard url.scheme?.caseInsensitiveCompare(scheme) == .orderedSame,
+              url.host?.caseInsensitiveCompare(host) == .orderedSame,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let trackID = components.queryItems?.first(where: { $0.name == "id" })?.value,
+              !trackID.isEmpty else { return nil }
+        return trackID
+    }
 
     public static func matches(_ url: URL) -> Bool {
-        url.scheme?.caseInsensitiveCompare(scheme) == .orderedSame
-            && url.host?.caseInsensitiveCompare(host) == .orderedSame
+        trackID(from: url) != nil
+            || (url.scheme?.caseInsensitiveCompare(legacyScheme) == .orderedSame
+                && url.host?.caseInsensitiveCompare(legacyHost) == .orderedSame)
     }
 }
 

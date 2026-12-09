@@ -8,7 +8,7 @@ import WidgetKit
 struct NowPlayingLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: NowPlayingActivityAttributes.self) { context in
-            Link(destination: NowPlayingActivityLink.url) {
+            Link(destination: NowPlayingActivityLink.url(forTrackID: context.state.trackID)) {
                 LockScreenNowPlayingActivity(state: context.state)
             }
                 .buttonStyle(.plain)
@@ -50,7 +50,7 @@ struct NowPlayingLiveActivityWidget: Widget {
                     .frame(width: 18, height: 18)
                     .clipShape(Circle())
             }
-            .widgetURL(NowPlayingActivityLink.url)
+            .widgetURL(NowPlayingActivityLink.url(forTrackID: context.state.trackID))
         }
     }
 }

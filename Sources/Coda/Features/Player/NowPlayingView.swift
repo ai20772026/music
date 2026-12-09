@@ -239,8 +239,8 @@ struct NowPlayingView: View {
                 #if os(iOS)
                 NowPlayingBitChordBackdrop(
                     artwork: artworkImage,
+                    artworkKey: player.currentTrack?.album.picUrl,
                     colors: colors,
-                    playing: player.isPlaying,
                     animatedArtworkColor: portraitArtworkBottomColor
                 )
                 #else

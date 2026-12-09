@@ -28,6 +28,10 @@ final class NowPlayingLiveActivityManager {
         artworkData: Data? = nil
     ) {
         guard #available(iOS 16.1, *) else { return }
+        guard isPlaying else {
+            end()
+            return
+        }
 
         let state = NowPlayingActivityAttributes.ContentState(
             trackID: trackID,
@@ -88,34 +92,58 @@ final class NowPlayingLiveActivityManager {
         }
 
         let activities = Activity<NowPlayingActivityAttributes>.activities
-        if let activity = activities.first(where: { $0.attributes.sessionID == sessionID }) {
+        for activity in activities {
+            log(activity, action: "Found")
+        }
+        if let activity = activities.first(where: {
+            $0.attributes.sessionID == sessionID && $0.activityState == .active
+        }) {
+            log(activity, action: "Updating")
             await activity.update(using: state)
+            log(activity, action: "Updated")
             for duplicate in activities where duplicate.id != activity.id {
-                await duplicate.end(using: nil, dismissalPolicy: .immediate)
+                await endActivity(duplicate, reason: "Duplicate activity")
             }
             return
         }
 
         for staleActivity in activities {
-            await staleActivity.end(using: nil, dismissalPolicy: .immediate)
+            await endActivity(staleActivity, reason: "Stale activity before request")
         }
 
         do {
-            _ = try Activity.request(
+            let activity = try Activity.request(
                 attributes: NowPlayingActivityAttributes(sessionID: sessionID),
                 contentState: state,
                 pushType: nil
             )
+            log(activity, action: "Requested")
         } catch {
-            logger.error("Could not start Now Playing Live Activity: \(error.localizedDescription, privacy: .public)")
+            logger.error("Could not request Now Playing Live Activity: \(error.localizedDescription, privacy: .public)")
         }
     }
 
     private func finish() async {
         guard #available(iOS 16.1, *) else { return }
         for activity in Activity<NowPlayingActivityAttributes>.activities {
-            await activity.end(using: nil, dismissalPolicy: .immediate)
+            await endActivity(activity, reason: "Playback ended")
         }
+    }
+
+    private func endActivity(
+        _ activity: Activity<NowPlayingActivityAttributes>,
+        reason: String
+    ) async {
+        log(activity, action: "Ending: \(reason)")
+        await activity.end(using: nil, dismissalPolicy: .immediate)
+        log(activity, action: "Ended: \(reason)")
+    }
+
+    private func log(_ activity: Activity<NowPlayingActivityAttributes>, action: String) {
+        let state = String(describing: activity.activityState)
+        logger.info(
+            "\(action, privacy: .public) Live Activity id=\(activity.id, privacy: .public) state=\(state, privacy: .public)"
+        )
     }
 }
 #endif
