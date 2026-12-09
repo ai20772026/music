@@ -193,8 +193,8 @@ private struct ArtworkBottomBlendLayer: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: blend)
         .animation(breathingAnimation, value: breathing)
         .onAppear { breathing = shouldBreathe }
-        .onChange(of: isPlaying) { breathing = shouldBreathe }
-        .onChange(of: reduceMotion) { breathing = shouldBreathe }
+        .onChange(of: isPlaying) { _ in breathing = shouldBreathe }
+        .onChange(of: reduceMotion) { _ in breathing = shouldBreathe }
     }
 }
 #endif
