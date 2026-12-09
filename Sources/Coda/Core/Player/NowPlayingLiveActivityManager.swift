@@ -79,8 +79,12 @@ final class NowPlayingLiveActivityManager {
             return
         }
 
-        if let activity = Activity<NowPlayingActivityAttributes>.activities.first {
+        let activities = Activity<NowPlayingActivityAttributes>.activities
+        if let activity = activities.first {
             await activity.update(using: state)
+            for duplicate in activities.dropFirst() {
+                await duplicate.end(using: nil, dismissalPolicy: .immediate)
+            }
             return
         }
 

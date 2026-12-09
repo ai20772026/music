@@ -6,6 +6,11 @@ public enum NowPlayingActivityLink {
     public static let scheme = "com.hhlz.hhy.now-playing"
     public static let host = "now-playing"
     public static let url = URL(string: "\(scheme)://\(host)")!
+
+    public static func matches(_ url: URL) -> Bool {
+        url.scheme?.caseInsensitiveCompare(scheme) == .orderedSame
+            && url.host?.caseInsensitiveCompare(host) == .orderedSame
+    }
 }
 
 @available(iOS 16.1, *)

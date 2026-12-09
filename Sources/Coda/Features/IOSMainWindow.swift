@@ -869,8 +869,7 @@ public struct IOSMainWindow: View {
             ))
             .preferredColorScheme(settings.appearance.colorScheme)
             .onOpenURL { url in
-                guard url.scheme?.lowercased() == NowPlayingActivityLink.scheme,
-                      url.host?.lowercased() == NowPlayingActivityLink.host else { return }
+                guard NowPlayingActivityLink.matches(url) else { return }
                 player.showNowPlaying = true
             }
             // `.preferredColorScheme(nil)` does not reliably hand a fixed theme

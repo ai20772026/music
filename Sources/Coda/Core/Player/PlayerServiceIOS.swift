@@ -340,6 +340,7 @@ final class PlayerService: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.kugouReporter.finish(position: self.engine.currentPlaybackTime ?? self.progress, completed: false)
+                NowPlayingLiveActivityManager.shared.end()
             }
         }
         NotificationCenter.default.addObserver(
@@ -387,6 +388,9 @@ final class PlayerService: ObservableObject {
             Task { try? await AudioCache.shared.enforce(maximumSizeMB: await SettingsManager.shared.effectiveAudioCacheSizeMB()) }
         }
         restoreState()
+        if currentTrack == nil {
+            NowPlayingLiveActivityManager.shared.end()
+        }
         // Restoring a paused session does not call startPlaying. Its lyrics
         // still need to load before the player is opened for the first time.
         Task { await loadCurrentLyricsIfNeeded() }
