@@ -36,6 +36,7 @@ struct ArtistDetailView: View {
         ProfileDetailPage(artworkBackdropURL: artist?.picUrl, usesArtworkBackdrop: true) {
             if let artist {
                 profileHeader(artist)
+                artistActions(artist)
                 if !hotSongs.isEmpty {
                     SectionHeader(title: "热门单曲", action: {
                     openDestination(.artistSection(artistID, .songs))
@@ -233,51 +234,6 @@ struct ArtistDetailView: View {
                      : "\(hotSongs.count) 首热门歌曲")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white.opacity(0.82))
-
-                HStack(spacing: Theme.Spacing.control) {
-                    Button {
-                        player.play(tracks: hotSongs, source: .artist(artistID),
-                                    context: .artist(id: artistID, name: artist.name))
-                    } label: {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 23, weight: .semibold))
-                            .foregroundStyle(.black)
-                            .frame(width: 56, height: 56)
-                            .background(.white, in: Circle())
-                    }
-                    .disabled(hotSongs.isEmpty)
-                    .accessibilityLabel("播放歌手热门单曲")
-
-                    Button(action: toggleFollow) {
-                        Image(systemName: isFollowed ? "checkmark" : "plus")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 46, height: 46)
-                            .background(.white.opacity(0.2), in: Circle())
-                    }
-                    .disabled(!provider.supports(.collectionArtists) || !account.isLoggedIn(on: provider)
-                              || isLoadingFollow || isUpdatingFollow)
-                    .accessibilityLabel(isFollowed
-                                        ? String(localized: "取消关注歌手")
-                                        : String(localized: "关注歌手"))
-                    .accessibilityIdentifier("artistFollow")
-
-                    Menu {
-                        PlatformPageMenu(page: page(artist), replace: replaceDestination)
-                        DownloadCollectionButton(tracks: hotSongs, owner: "artist:\(artistID)",
-                                                 name: "\(artist.name) · 热门单曲", menuPresentation: true)
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 46, height: 46)
-                            .background(.white.opacity(0.2), in: Circle())
-                    }
-                    .preparesPlatforms(of: page(artist))
-                    .accessibilityLabel("更多操作")
-                    .accessibilityIdentifier("artistMoreActions")
-                }
-                .padding(.top, 6)
             }
             .foregroundStyle(.white)
             .multilineTextAlignment(.center)
@@ -287,6 +243,81 @@ struct ArtistDetailView: View {
         .aspectRatio(1165.0 / 604.0, contentMode: .fit)
         .frame(maxHeight: 520)
         .clipped()
+        .overlay(alignment: .topTrailing) {
+            Menu {
+                PlatformPageMenu(page: page(artist), replace: replaceDestination)
+                DownloadCollectionButton(tracks: hotSongs, owner: "artist:\(artistID)",
+                                         name: "\(artist.name) · 热门单曲", menuPresentation: true)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 46, height: 46)
+                    .background(.black.opacity(0.24), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.34), lineWidth: 1))
+            }
+            .padding(Theme.Spacing.component)
+            .preparesPlatforms(of: page(artist))
+            .accessibilityLabel("更多操作")
+            .accessibilityIdentifier("artistMoreActions")
+        }
+    }
+
+    private func artistActions(_ artist: ArtistSummary) -> some View {
+        HStack(spacing: 24) {
+            profileActionButton(icon: "shuffle", label: "随机播放歌手热门单曲",
+                                disabled: hotSongs.isEmpty, identifier: "artistShuffle") {
+                if !player.shuffleEnabled { player.toggleShuffle() }
+                player.play(tracks: hotSongs, source: .artist(artistID),
+                            context: .artist(id: artistID, name: artist.name))
+            }
+
+            Button {
+                player.play(tracks: hotSongs, source: .artist(artistID),
+                            context: .artist(id: artistID, name: artist.name))
+            } label: {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 27, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .frame(width: 70, height: 70)
+                    .background(.white, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(hotSongs.isEmpty)
+            .accessibilityLabel("播放歌手热门单曲")
+
+            profileActionButton(icon: isFollowed ? "star.fill" : "star",
+                                label: isFollowed ? "取消关注歌手" : "关注歌手",
+                                disabled: !provider.supports(.collectionArtists)
+                                    || !account.isLoggedIn(on: provider)
+                                    || isLoadingFollow || isUpdatingFollow,
+                                identifier: "artistFollow",
+                                action: toggleFollow)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, layout.contentInset)
+    }
+
+    private func profileActionButton(
+        icon: String,
+        label: String,
+        disabled: Bool,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .semibold))
+                .frame(width: 52, height: 52)
+                .compatGlass(interactive: true, in: Circle())
+                .overlay(Circle().stroke(.primary.opacity(0.12), lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
 
     private func page(_ artist: ArtistSummary) -> PlatformPage {

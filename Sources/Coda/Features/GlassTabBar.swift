@@ -138,9 +138,14 @@ struct GlassTabBar: View {
     /// The sliding indicator — a bar-height capsule with Telegram's faint tint.
     private var selectionPill: some View {
         Capsule(style: .continuous)
-            .fill(colorScheme == .dark
-                  ? Color.white.opacity(0.10)
-                  : Color.black.opacity(0.075))
+            .compatGlass(in: Capsule(style: .continuous))
+            .overlay {
+                Capsule(style: .continuous)
+                    .fill(colorScheme == .dark
+                          ? Color.white.opacity(0.10)
+                          : Color.black.opacity(0.075))
+            }
+            .allowsHitTesting(false)
     }
 
     private func index(for x: CGFloat, cellW: CGFloat, count: Int) -> Int {
@@ -193,6 +198,7 @@ struct IOSMiniPlayerBar: View {
 
     @EnvironmentObject private var player: PlayerService
     let presentation: Presentation
+    var transitionNamespace: Namespace.ID? = nil
 
     var body: some View {
         playerBarSurface
@@ -244,7 +250,7 @@ struct IOSMiniPlayerBar: View {
 
     private var trackSummary: some View {
         HStack(spacing: presentation.isInline ? 8 : 10) {
-            MiniPlayerArtwork(size: artworkSize)
+            trackArtwork
                 .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
 
             VStack(alignment: .leading, spacing: 1) {
@@ -265,6 +271,17 @@ struct IOSMiniPlayerBar: View {
         }
         .contentShape(Rectangle())
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var trackArtwork: some View {
+        #if os(iOS)
+        MiniPlayerArtwork(size: artworkSize)
+            .nowPlayingTransitionSource(in: transitionNamespace)
+        #else
+        MiniPlayerArtwork(size: artworkSize)
+            .modifier(NowPlayingZoomSourceReporter(cornerRadius: artworkSize / 2))
+        #endif
     }
 
     private var artworkSize: CGFloat {
@@ -388,9 +405,9 @@ struct LandscapeChromeBar: View {
                 if showsShortcuts {
                     shortcuts(LandscapeShortcut.leading, side: side, spacing: spacing)
                 }
-                IOSMiniPlayerBar(presentation: compactPlayer ? .compactOverlay : .legacyOverlay)
+                IOSMiniPlayerBar(presentation: compactPlayer ? .compactOverlay : .legacyOverlay,
+                                 transitionNamespace: transitionNamespace)
                     .frame(width: playerWidth)
-                    .modifier(TransitionSource(namespace: transitionNamespace))
                 if showsShortcuts {
                     shortcuts(LandscapeShortcut.trailing, side: side, spacing: spacing)
                 }
@@ -420,17 +437,6 @@ struct LandscapeChromeBar: View {
                 .accessibilityLabel(item.title)
                 .accessibilityAddTraits(isCurrent ? .isSelected : [])
             }
-        }
-    }
-
-    private struct TransitionSource: ViewModifier {
-        let namespace: Namespace.ID?
-        func body(content: Content) -> some View {
-            #if os(iOS)
-            if let namespace { content.nowPlayingTransitionSource(in: namespace) } else { content }
-            #else
-            content
-            #endif
         }
     }
 }

@@ -27,17 +27,48 @@ actor MiguSongLookup {
 
     private var entries: [UnblockQuery: (expiry: Date, song: MiguSongReference?)] = [:]
 
+    func searchSongs(keyword: String, page: Int, limit: Int) async throws -> [MiguSongReference] {
+        let keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return [] }
+        let data = try await Self.search(keyword, page: page, limit: limit)
+        return try Self.parseSongs(data)
+    }
+
     func song(for query: UnblockQuery) async throws -> MiguSongReference? {
+        if let songID = query.miguID, let copyrightID = query.miguCopyrightID {
+            return MiguSongReference(
+                songID: songID,
+                copyrightID: copyrightID,
+                title: query.title,
+                artists: query.artists.joined(separator: "、"),
+                album: query.album,
+                albumID: query.miguAlbumID ?? "",
+                durationMS: query.durationMS,
+                coverURL: query.imageURL ?? "",
+                formats: (query.miguFormats ?? []).map {
+                    LXSourceAudioFormat(token: $0.token, size: $0.size)
+                }
+            )
+        }
         let now = Date()
         entries = entries.filter { $0.value.expiry > now }
         if let entry = entries[query] { return entry.song }
-        let data = try await Self.search(query.keyword)
+        let data = try await Self.search(query.keyword, page: 1, limit: 10)
         let result = try Self.parse(data, query: query)
         entries[query] = (now.addingTimeInterval(Self.lifetime), result)
         return result
     }
 
     nonisolated static func parse(_ data: Data, query: UnblockQuery) throws -> MiguSongReference? {
+        let songs = try parseSongs(data)
+        let candidates = songs.map {
+            UnblockCandidate(title: $0.title, artist: $0.artists, album: $0.album,
+                             durationMS: $0.durationMS, payload: $0)
+        }
+        return AudioSourceTrackMatcher.best(query, in: candidates)
+    }
+
+    nonisolated static func parseSongs(_ data: Data) throws -> [MiguSongReference] {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw URLError(.cannotParseResponse)
         }
@@ -46,7 +77,7 @@ actor MiguSongLookup {
         }
         let rows = (root["songResultData"] as? [String: Any])?["resultList"] as? [[Any]] ?? []
         let songs = rows.flatMap { $0.compactMap { $0 as? [String: Any] } }
-        let candidates = songs.compactMap { item -> UnblockCandidate<MiguSongReference>? in
+        return songs.compactMap { item -> MiguSongReference? in
             guard let songID = string(item["songId"]),
                   let copyrightID = string(item["copyrightId"]),
                   let title = string(item["name"]) ?? string(item["songName"]) else { return nil }
@@ -75,10 +106,8 @@ actor MiguSongLookup {
                 coverURL: cover,
                 formats: formats
             )
-            return UnblockCandidate(title: song.title, artist: song.artists, album: song.album,
-                                    durationMS: song.durationMS, payload: song)
+            return song
         }
-        return AudioSourceTrackMatcher.best(query, in: candidates)
     }
 
     nonisolated static func signature(text: String, timestamp: String) -> String {
@@ -88,16 +117,17 @@ actor MiguSongLookup {
             .joined()
     }
 
-    private static func search(_ keyword: String) async throws -> Data {
+    private static func search(_ keyword: String, page: Int, limit: Int) async throws -> Data {
         let timestamp = String(Int(Date().timeIntervalSince1970 * 1000))
         var components = URLComponents(string: "https://jadeite.migu.cn/music_search/v3/search/searchAll")
+        let pageSize = min(max(limit, 1), 50)
         components?.queryItems = [
             URLQueryItem(name: "isCorrect", value: "0"),
             URLQueryItem(name: "isCopyright", value: "1"),
             URLQueryItem(name: "searchSwitch", value: #"{"song":1,"album":0,"singer":0,"tagSong":1,"mvSong":0,"bestShow":1,"songlist":0,"lyricSong":0}"#),
-            URLQueryItem(name: "pageSize", value: "10"),
+            URLQueryItem(name: "pageSize", value: String(pageSize)),
             URLQueryItem(name: "text", value: keyword),
-            URLQueryItem(name: "pageNo", value: "1"),
+            URLQueryItem(name: "pageNo", value: String(max(page, 1))),
             URLQueryItem(name: "sort", value: "0"),
             URLQueryItem(name: "sid", value: "USS"),
         ]

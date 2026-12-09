@@ -548,7 +548,7 @@ struct PlatformLoginPanel: View {
 
     private var switcher: some View {
         HStack(spacing: 4) {
-            ForEach(MusicProvider.allCases) { item in
+            ForEach(MusicProvider.allCases.filter { $0.supports(.login) }) { item in
                 let selected = selectedPlatform == .music(item)
                 Button {
                     guard !selected else { return }
@@ -602,6 +602,8 @@ struct PlatformLoginPanel: View {
         case .kugou: return "犬秀"
         case .qishui: return "蒸汽"
         case .bodian: return "冰点"
+        case .migu: return "迷谷"
+        case .kuwo: return "扣我"
         }
     }
 }

@@ -107,7 +107,8 @@ final class PlatformMusicAPI {
     func register(_ song: ProviderSong) throws -> Track {
         let provider = source(song.source)
         let handles = provider == .qq ? [song.qqMid] : [song.kugouHash?.lowercased(), song.kugouAlbumAudioId]
-        let value = song.bodian?.musicID ?? song.qishui?.trackID ?? handles.compactMap { $0 }.first(where: { !$0.isEmpty }) ?? String(song.id)
+        let value = song.migu?.copyrightID ?? song.kuwo?.songID ?? song.bodian?.musicID ?? song.qishui?.trackID
+            ?? handles.compactMap { $0 }.first(where: { !$0.isEmpty }) ?? String(song.id)
         let cloud = song.kugouCloud
         let id = Self.identifier(provider: provider, kind: cloud == nil ? "song" : "cloud", value: cloud.map { "\($0.ownerID):\($0.fileID):\(value)" } ?? value)
         registerKugouReferences(song)
@@ -237,6 +238,28 @@ final class PlatformMusicAPI {
         }
         return song
     }
+
+    private func customSourceQuery(for song: ProviderSong) -> UnblockQuery {
+        var query = UnblockQuery(
+            origin: source(song.source),
+            title: song.name,
+            artists: song.artists.components(separatedBy: CharacterSet(charactersIn: "/、,，"))
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty },
+            album: song.album,
+            durationMS: Int(song.duration * 1000)
+        )
+        query.miguID = song.migu?.songID
+        query.miguCopyrightID = song.migu?.copyrightID
+        query.miguAlbumID = song.migu?.albumID
+        query.miguFormats = song.migu?.formats
+        query.kuwoID = song.kuwo?.songID
+        query.kuwoAlbumID = song.kuwo?.albumID
+        query.kuwoFormats = song.kuwo?.formats
+        query.imageURL = song.coverURL?.absoluteString
+        return query
+    }
+
     func isBilibiliTrack(_ id: Int) -> Bool { catalog.songs[id]?.source == .bilibili }
     func bilibiliReference(_ id: Int) -> BilibiliTrackReference? { catalog.songs[id]?.bilibili }
     func tracks(_ songs: [ProviderSong]) throws -> [Track] { try songs.map(register) }
@@ -734,6 +757,59 @@ final class PlatformMusicAPI {
     }
     func search(_ keyword: String, type: NeteaseAPI.SearchType, limit: Int, offset: Int) async throws -> NeteaseAPI.SearchResult {
         let ticket = MusicProviderContext.shared.ticket
+        if provider == .migu || provider == .kuwo {
+            guard type == .songs else { throw MusicProviderError.unsupported }
+            let pageSize = max(limit, 1)
+            let page = max(offset, 0) / pageSize + 1
+            let songs: [ProviderSong]
+            if provider == .migu {
+                let references = try await MiguSongLookup.shared.searchSongs(
+                    keyword: keyword, page: page, limit: pageSize
+                )
+                songs = references.map {
+                    ProviderSong(
+                        id: Int($0.songID) ?? 0,
+                        name: $0.title,
+                        artists: $0.artists,
+                        album: $0.album,
+                        coverURL: URL(string: $0.coverURL),
+                        duration: TimeInterval($0.durationMS) / 1000,
+                        source: .migu,
+                        migu: MiguTrackReference(
+                            songID: $0.songID,
+                            copyrightID: $0.copyrightID,
+                            albumID: $0.albumID,
+                            formats: $0.formats.map { ProviderAudioFormat(token: $0.token, size: $0.size) },
+                            coverURL: $0.coverURL
+                        )
+                    )
+                }
+            } else {
+                let references = try await KuwoSongLookup.shared.searchSongs(
+                    keyword: keyword, page: page, limit: pageSize
+                )
+                songs = references.map {
+                    ProviderSong(
+                        id: Int($0.songID) ?? 0,
+                        name: $0.title,
+                        artists: $0.artists,
+                        album: $0.album,
+                        coverURL: URL(string: $0.coverURL),
+                        duration: TimeInterval($0.durationMS) / 1000,
+                        source: .kuwo,
+                        kuwo: KuwoTrackReference(
+                            songID: $0.songID,
+                            albumID: $0.albumID,
+                            formats: $0.formats.map { ProviderAudioFormat(token: $0.token, size: $0.size) },
+                            coverURL: $0.coverURL
+                        )
+                    )
+                }
+            }
+            try MusicProviderContext.shared.check(ticket)
+            return .init(songs: try tracks(songs), albums: nil, artists: nil, playlists: nil,
+                         songCount: nil, albumCount: nil, artistCount: nil, playlistCount: nil)
+        }
         if provider == .qishui {
             let page = try await QishuiMusicAPI.shared.search(keyword: keyword, type: type, limit: limit, offset: offset)
             try MusicProviderContext.shared.check(ticket)
@@ -871,6 +947,11 @@ final class PlatformMusicAPI {
         let item = try song(id)
         if item.kugouCloud != nil { return [] }
         let ticket = MusicProviderContext.shared.ticket
+        if provider == .migu || provider == .kuwo {
+            let options = try await CustomUnblockSource().qualityOptions(customSourceQuery(for: item))
+            try MusicProviderContext.shared.check(ticket)
+            return options
+        }
         if item.source == .qishui, let trackID = item.qishui?.trackID {
             let options = try await QishuiMusicAPI.shared.playbackQualityOptions(trackID: trackID)
             try MusicProviderContext.shared.check(ticket)
@@ -901,6 +982,12 @@ final class PlatformMusicAPI {
 
     func songAudioQualities(id: Int) async throws -> [AudioQuality] {
         let item = try song(id)
+        if provider == .migu || provider == .kuwo {
+            let ticket = MusicProviderContext.shared.ticket
+            let options = try await CustomUnblockSource().qualityOptions(customSourceQuery(for: item))
+            try MusicProviderContext.shared.check(ticket)
+            return options.map(\.quality)
+        }
         guard item.source == .kugou, item.kugouCloud == nil else { return [] }
         let ticket = MusicProviderContext.shared.ticket
         let metadata = await KugouMusicAPI.shared.playbackMetadata(for: item)
@@ -961,6 +1048,24 @@ final class PlatformMusicAPI {
                 object["url"] = resource?.url
                 object["type"] = resource?.format
                 object["level"] = resource?.quality.rawValue
+                result.append(try Self.decode(SongURLData.self, object))
+                continue
+            } else if provider == .migu || provider == .kuwo {
+                let stream = try await CustomUnblockSource().resolve(
+                    customSourceQuery(for: item),
+                    quality: AudioQuality(rawValue: level) ?? .exhigh
+                )
+                try MusicProviderContext.shared.check(ticket)
+                var object: [String: Any] = [
+                    "id": id,
+                    "time": Int(item.duration * 1000),
+                    "code": stream == nil ? 404 : 200,
+                    "br": stream?.bitrate ?? 0,
+                    "fee": 0,
+                ]
+                object["url"] = stream?.url.absoluteString
+                object["level"] = stream?.quality?.rawValue
+                object["type"] = stream?.url.pathExtension
                 result.append(try Self.decode(SongURLData.self, object))
                 continue
             } else if provider == .qq {
@@ -1065,6 +1170,7 @@ final class PlatformMusicAPI {
     func lyric(id: Int) async throws -> LyricResponse {
         let ticket = MusicProviderContext.shared.ticket
         let item = try song(id)
+        if provider == .migu || provider == .kuwo { throw MusicProviderError.unsupported }
         if provider == .qishui {
             guard let trackID = item.qishui?.trackID else { throw MusicProviderError.missingTrack }
             let response = try await QishuiMusicAPI.shared.lyric(trackID: trackID)
@@ -1501,7 +1607,7 @@ extension PlatformMusicAPI {
         case .qishui: return try await renameQishuiPlaylist(id: id, name: name)
         case .kugou: return try await renameKugouPlaylist(id: id, name: name)
         case .bodian: return try await renameBodianPlaylist(id: id, name: name)
-        case .netease: throw MusicProviderError.unsupported
+        case .netease, .migu, .kuwo: throw MusicProviderError.unsupported
         }
     }
 

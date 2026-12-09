@@ -85,7 +85,11 @@ final class AggregateMode: ObservableObject {
     /// Enabled platforms whose recommendations and charts are aggregated:
     /// the signed-in ones plus those switched on as a guest.
     var browsingProviders: [MusicProvider] {
-        order.filter { isEnabled($0) && (userID(of: $0) != nil || guestProviders.contains($0)) }
+        order.filter {
+            $0.supports(.recommendedPlaylists)
+                && isEnabled($0)
+                && (userID(of: $0) != nil || guestProviders.contains($0))
+        }
     }
 
     /// Search needs no account: every platform, in the user's order.
@@ -145,6 +149,7 @@ final class AggregateMode: ObservableObject {
 
     /// Switches a platform without an account on or off; its content is browsed as a guest.
     func toggleGuest(_ provider: MusicProvider) {
+        guard provider.supports(.recommendedPlaylists) else { return }
         let enable = !isUsingGuest(provider)
         if enable { guestProviders.insert(provider) } else { guestProviders.remove(provider) }
         defaults.set(guestProviders.map(\.rawValue).sorted(), forKey: Self.guestKey)

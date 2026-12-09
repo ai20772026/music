@@ -16,7 +16,7 @@ enum AudioSourceID: String, CaseIterable, Hashable, Sendable {
         case .qq: self = .qq
         case .kugou: self = .kugou
         case .qishui: self = .qishui
-        case .bodian: return nil
+        case .bodian, .migu, .kuwo: return nil
         }
     }
 
@@ -89,6 +89,13 @@ struct UnblockQuery: Sendable, Hashable {
     var kugouAlbumAudioID: String? = nil
     /// Bodian serves Kuwo's catalog under the same music IDs.
     var kuwoID: String? = nil
+    var kuwoAlbumID: String? = nil
+    var kuwoFormats: [ProviderAudioFormat]? = nil
+    var miguID: String? = nil
+    var miguCopyrightID: String? = nil
+    var miguAlbumID: String? = nil
+    var miguFormats: [ProviderAudioFormat]? = nil
+    var imageURL: String? = nil
 
     init(track: Track) {
         let platform: MusicProvider
@@ -114,7 +121,14 @@ struct UnblockQuery: Sendable, Hashable {
             qqMediaMid = song.qqMediaMid
             kugouHash = song.kugouHash
             kugouAlbumAudioID = song.kugouAlbumAudioId
-            kuwoID = song.bodian?.musicID
+            kuwoID = song.kuwo?.songID ?? song.bodian?.musicID
+            kuwoAlbumID = song.kuwo?.albumID
+            kuwoFormats = song.kuwo?.formats
+            miguID = song.migu?.songID
+            miguCopyrightID = song.migu?.copyrightID
+            miguAlbumID = song.migu?.albumID
+            miguFormats = song.migu?.formats
+            imageURL = song.coverURL?.absoluteString
         }
     }
 
@@ -139,6 +153,8 @@ struct UnblockQuery: Sendable, Hashable {
         case .kugou: "kg"
         case .bodian: "kw"
         case .qishui: nil
+        case .migu: "mg"
+        case .kuwo: "kw"
         }
     }
 }

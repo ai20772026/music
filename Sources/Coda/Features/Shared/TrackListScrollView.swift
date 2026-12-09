@@ -451,7 +451,6 @@ struct MusicLibraryHeaderLayout<Eyebrow: View, Metadata: View, Actions: View>: V
             eyebrow()
             Text(title).font(Theme.Typography.detailTitle)
                 .lineLimit(2).minimumScaleFactor(0.75).accessibilityAddTraits(.isHeader)
-                .appMainTitle()
             metadata()
             if !isNarrow || hasPlaylistActions { descriptionButton }
         }
@@ -745,11 +744,10 @@ enum MusicLibrarySort: String, CaseIterable {
 private struct MusicLibraryNavigationTitle: ViewModifier {
     let title: String
     let enabled: Bool
-    @Environment(\.appMainTitleHidden) private var headerTitleHidden
 
     func body(content: Content) -> some View {
         content
-            .navigationTitle(enabled && !headerTitleHidden ? "" : title)
+            .navigationTitle(enabled ? "" : title)
     }
 }
 

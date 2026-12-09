@@ -35,7 +35,13 @@ struct FlowingPaletteArtwork: View {
 
     var body: some View {
         ZStack {
-            if showsBaseGradient {
+            if isPageBackground {
+                LinearGradient(
+                    colors: [palette[0], palette[1], palette[3], palette[2]],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            } else if showsBaseGradient {
                 LinearGradient(colors: [palette[1], palette[3]], startPoint: .top, endPoint: .bottom)
             } else {
                 palette[1]
@@ -89,6 +95,21 @@ private struct MixCloud {
     /// path wander instead of retracing a line.
     let seconds: (x: Double, y: Double, swing: Double)
 
+    func scaledForPageBackground(_ enabled: Bool) -> MixCloud {
+        guard enabled else { return self }
+        return MixCloud(
+            color: color,
+            opacity: min(1, opacity * 1.08),
+            size: CGSize(width: size.width * 1.45, height: size.height * 1.4),
+            blur: blur * 1.35,
+            offset: offset,
+            degrees: degrees,
+            drift: CGSize(width: drift.width * 1.7, height: drift.height * 1.7),
+            swing: swing * 1.25,
+            seconds: seconds
+        )
+    }
+
     static let all: [MixCloud] = {
         let width = FeaturedCard.width, height = FeaturedCard.height
         return [
@@ -116,10 +137,11 @@ private struct MixCloud {
 
     /// A quarter pixel per point is plenty for edges this soft.
     @MainActor
-    static func images(for key: String, palette: [Color]) -> [CGImage?] {
-        if let images = images[key] { return images }
+    static func images(for key: String, palette: [Color], isPageBackground: Bool) -> [CGImage?] {
+        let cacheKey = "\(key)-page-\(isPageBackground)"
+        if let images = images[cacheKey] { return images }
         if images.count >= 32 { images.removeAll() }
-        let rendered = all.map { cloud in
+        let rendered = all.map { $0.scaledForPageBackground(isPageBackground) }.map { cloud in
             let renderer = ImageRenderer(
                 content: Ellipse().fill(palette[cloud.color].opacity(cloud.opacity))
                     .frame(width: cloud.size.width, height: cloud.size.height)
@@ -128,7 +150,7 @@ private struct MixCloud {
             renderer.scale = 0.25
             return renderer.cgImage
         }
-        images[key] = rendered
+        images[cacheKey] = rendered
         return rendered
     }
 }
@@ -185,15 +207,19 @@ private final class MixCloudsView: PlatformView {
         if artworkChanged {
             self.paletteKey = paletteKey
             self.variant = variant
-            let images = MixCloud.images(for: paletteKey, palette: palette)
+        }
+        if artworkChanged || layoutChanged {
+            let images = MixCloud.images(
+                for: paletteKey,
+                palette: palette,
+                isPageBackground: isPageBackground
+            )
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             for (layer, image) in zip(clouds, images) { layer.contents = image }
             CATransaction.commit()
             placeClouds()
             stopFlow()
-        } else if layoutChanged {
-            placeClouds()
         }
         updateFlow()
     }
@@ -225,7 +251,9 @@ private final class MixCloudsView: PlatformView {
         canvas.bounds = design
         canvas.position = CGPoint(x: bounds.midX, y: bounds.midY)
         canvas.transform = CATransform3DMakeScale(scale, scale, 1)
-        for (index, (cloud, layer)) in zip(MixCloud.all, clouds).enumerated() {
+        let configuration = MixCloud.all.map { $0.scaledForPageBackground(isPageBackground) }
+        for (index, (cloud, layer)) in zip(configuration, clouds).enumerated() {
+            layer.bounds = cloud.bounds
             let y = isPageBackground
                 ? design.minY + (CGFloat(index) + 0.5) / CGFloat(clouds.count) * design.height
                 : design.midY + cloud.offset.y
@@ -267,7 +295,8 @@ private final class MixCloudsView: PlatformView {
         let stableKey = paletteKey?.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 10_000 } ?? 0
         let seed = Double(stableKey + variant) * 3.7
         let now = CACurrentMediaTime() + seed
-        for (index, (cloud, layer)) in zip(MixCloud.all, clouds).enumerated() {
+        let configuration = MixCloud.all.map { $0.scaledForPageBackground(isPageBackground) }
+        for (index, (cloud, layer)) in zip(configuration, clouds).enumerated() {
             let shift = Double(index) * 2.3
             add("position.x", amount: cloud.drift.width, seconds: cloud.seconds.x, phase: now + shift, to: layer)
             add("position.y", amount: cloud.drift.height, seconds: cloud.seconds.y, phase: now + shift * 1.7, to: layer)

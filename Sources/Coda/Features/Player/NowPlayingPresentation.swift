@@ -15,6 +15,8 @@ enum NowPlayingPresentationMetrics {
     static let dismissPrediction: CGFloat = 190
     static let miniPlayerExpandDistance: CGFloat = 28
     static let miniPlayerExpandPrediction: CGFloat = 72
+    static let lyricsOpenDistance: CGFloat = 64
+    static let lyricsOpenPrediction: CGFloat = 128
     static let presentationAnimation = Animation.spring(response: 0.45, dampingFraction: 1, blendDuration: 0)
 
     static func shouldDismiss(
@@ -30,6 +32,14 @@ enum NowPlayingPresentationMetrics {
     ) -> Bool {
         translation < -miniPlayerExpandDistance
             || predictedTranslation < -miniPlayerExpandPrediction
+    }
+
+    static func shouldOpenLyrics(
+        translation: CGFloat,
+        predictedTranslation: CGFloat
+    ) -> Bool {
+        translation < -lyricsOpenDistance
+            || predictedTranslation < -lyricsOpenPrediction
     }
 
     /// The system can briefly report no accessory placement while it reparents

@@ -106,7 +106,7 @@ struct MainWindow: View {
                             (scenePhase == .active ? horizontalSizeClass : (activeSizeClass ?? horizontalSizeClass)))
                     .frame(width: size.width, height: size.height)
                     .background {
-                        if showsPageArtworkBackground {
+                        if showsPageArtworkBackground(in: size) {
                             GeometryReader { geometry in
                                 appPageBackground(
                                     baseColor: Theme.LikedMusic.background(colorScheme),
@@ -277,7 +277,7 @@ struct MainWindow: View {
     private func appPageBackground(baseColor: Color, size: CGSize) -> some View {
         ZStack {
             baseColor
-            if showsPageArtworkBackground {
+            if showsPageArtworkBackground(in: size) {
                 FlowingPaletteArtwork(
                     palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
                     paletteKey: "profile-\(pageBackgroundColorHex)",
@@ -292,9 +292,10 @@ struct MainWindow: View {
         .ignoresSafeArea(.container)
     }
 
-    private var showsPageArtworkBackground: Bool {
+    private func showsPageArtworkBackground(in size: CGSize) -> Bool {
         guard pageBackgroundEnabled else { return false }
         if path.last?.isSettingsPage == true { return true }
+        if selection == .library && size.width > size.height { return true }
         guard path.isEmpty else { return false }
         if compactWindowLayout && compactLibraryVisible { return true }
         switch selection {
@@ -405,14 +406,9 @@ struct MainWindow: View {
 
     private var compactBottomChrome: some View {
         VStack(spacing: Theme.Layout.FloatingChrome.barSpacing) {
-            IOSMiniPlayerBar(presentation: .legacyOverlay)
+            compactMiniPlayerBar
                 .frame(height: Theme.Layout.FloatingChrome.miniPlayerHeight)
                 .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
-                #if os(iOS)
-                .nowPlayingTransitionSource(in: compactPlayerNamespace)
-                #else
-                .modifier(NowPlayingZoomSourceReporter())
-                #endif
             GlassTabBar(items: IOSTab.barItems, selection: compactTab, onReselect: { _ in path = [] })
             .frame(height: Theme.Layout.FloatingChrome.tabBarHeight)
             .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
@@ -427,6 +423,14 @@ struct MainWindow: View {
                 .contentShape(Rectangle())
                 .accessibilityHidden(true)
         }
+    }
+
+    private var compactMiniPlayerBar: some View {
+        #if os(iOS)
+        IOSMiniPlayerBar(presentation: .legacyOverlay, transitionNamespace: compactPlayerNamespace)
+        #else
+        IOSMiniPlayerBar(presentation: .legacyOverlay)
+        #endif
     }
 
     #if os(macOS)
@@ -458,7 +462,8 @@ struct MainWindow: View {
                     .padding(.top, DesktopChromeLayout.topInset)
                     .padding(.bottom, SidebarLayout.outerInset)
             }
-            .background(showsPageArtworkBackground ? Color.clear : Theme.LikedMusic.background(colorScheme))
+            .background(showsPageArtworkBackground(in: viewport.size)
+                ? Color.clear : Theme.LikedMusic.background(colorScheme))
             .onAppear { mainColumnGeometry.update(layout) }
             .onChange(of: layout) { mainColumnGeometry.update($0) }
         }
@@ -499,7 +504,7 @@ struct MainWindow: View {
                     .padding(.bottom, legacySystemInsets.bottom + legacyKeyboardOverlap)
             }
             .background(
-                (showsPageArtworkBackground ? Color.clear : Color(uiColor: .systemBackground))
+                (showsPageArtworkBackground(in: viewport.size) ? Color.clear : Color(uiColor: .systemBackground))
                     .ignoresSafeArea()
             )
             .onAppear { mainColumnGeometry.update(layout) }

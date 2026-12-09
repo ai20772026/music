@@ -299,17 +299,47 @@ struct AlbumDetailView: View {
             filter: $filter, searchFocused: $searchFocused,
             searchPlaceholder: String(localized: "在专辑中搜索")
         ) {
-            PlaylistPrimaryActions(
-                isSaved: isSubscribed, canSave: provider.supports(.collectionAlbums) && account.isLoggedIn(on: provider) && !isLoading,
-                canPlay: !displayedTracks.isEmpty, isSaving: isSubscribing,
-                onToggleSaved: toggleSubscribe,
-                onPlayAll: {
+            HStack(spacing: Theme.Spacing.small) {
+                Button {
+                    if !player.shuffleEnabled { player.toggleShuffle() }
                     player.play(tracks: displayedTracks, source: .album(albumID),
                                 context: .album(id: albumID, name: album.name))
-                },
-                saveAccessibilityLabel: isSubscribed ? String(localized: "取消收藏专辑") : String(localized: "收藏专辑"),
-                saveAccessibilityIdentifier: "albumSubscribe"
-            ) {
+                } label: {
+                    albumActionIcon("shuffle")
+                }
+                .disabled(displayedTracks.isEmpty)
+                .accessibilityLabel("随机播放专辑")
+                .accessibilityIdentifier("albumShuffle")
+
+                Button {
+                    player.play(tracks: displayedTracks, source: .album(albumID),
+                                context: .album(id: albumID, name: album.name))
+                } label: {
+                    Label("播放", systemImage: "play.fill")
+                        .font(Theme.Typography.cardTitle)
+                        .frame(minWidth: 100, maxWidth: .infinity)
+                        .frame(height: 52)
+                        .foregroundStyle(colorScheme == .dark ? .black : .white)
+                        .background(colorScheme == .dark ? Color.white : Color.black, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(displayedTracks.isEmpty)
+                .accessibilityIdentifier("albumPlay")
+
+                Button(action: toggleSubscribe) {
+                    CollectionStarIcon(isSelected: isSubscribed)
+                        .font(.title2.weight(.semibold))
+                        .frame(width: 52, height: 52)
+                        .compatGlass(interactive: true, in: Circle())
+                        .overlay(Circle().stroke(.primary.opacity(0.12), lineWidth: 1))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!provider.supports(.collectionAlbums) || !account.isLoggedIn(on: provider)
+                          || isLoading || isSubscribing)
+                .accessibilityLabel(isSubscribed ? String(localized: "取消收藏专辑") : String(localized: "收藏专辑"))
+                .accessibilityIdentifier("albumSubscribe")
+
                 Menu {
                     #if os(iOS)
                     Button {
@@ -349,11 +379,16 @@ struct AlbumDetailView: View {
                     PlatformPageMenu(page: page(album), replace: replaceDestination)
                     DownloadCollectionButton(tracks: tracks, owner: "album:\(albumID)",
                                              name: album.name, menuPresentation: true)
-                } label: { PlaylistMoreLabel() }
+                } label: {
+                    PlaylistMoreLabel()
+                }
                 .preparesPlatforms(of: page(album))
                 .accessibilityLabel("更多操作")
                 .accessibilityIdentifier("albumMoreActions")
             }
+            .buttonStyle(.plain)
+            .frame(maxWidth: 380)
+            .padding(.horizontal, phoneLayout.contentInset)
         }
         .sheet(isPresented: $showFullDescription) {
             NavigationStack {
@@ -371,6 +406,15 @@ struct AlbumDetailView: View {
                 }
             }
         }
+    }
+
+    private func albumActionIcon(_ systemName: String) -> some View {
+        Image(systemName: systemName)
+            .font(.title2.weight(.semibold))
+            .frame(width: 52, height: 52)
+            .compatGlass(interactive: true, in: Circle())
+            .overlay(Circle().stroke(.primary.opacity(0.12), lineWidth: 1))
+            .contentShape(Circle())
     }
 
     private var totalDuration: String {

@@ -7,6 +7,7 @@ struct NowPlayingArtworkGesture<Content: View>: View {
     let allowsTrackSwipes: Bool
     let canGoPrevious: Bool
     let onOpen: () -> Void
+    let onSwipeUp: () -> Void
     let onDismiss: () -> Void
     let onPrevious: () -> Void
     let onNext: () -> Void
@@ -23,6 +24,7 @@ struct NowPlayingArtworkGesture<Content: View>: View {
                     isEnabled: !isSettling,
                     allowsTrackSwipes: allowsTrackSwipes,
                     onTap: onOpen,
+                    onSwipeUp: onSwipeUp,
                     onChanged: dragChanged,
                     onEnded: dragEnded
                 )
@@ -34,6 +36,7 @@ struct NowPlayingArtworkGesture<Content: View>: View {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onOpen() }
+            .accessibilityAction(named: Text("显示歌词")) { onSwipeUp() }
             .accessibilityAction(named: Text("下一首")) {
                 if allowsTrackSwipes { onNext() }
             }
@@ -49,7 +52,7 @@ struct NowPlayingArtworkGesture<Content: View>: View {
         if abs(dx) > abs(dy), allowsTrackSwipes {
             offset = CGSize(width: dx > 0 && !canGoPrevious ? dx * 0.3 : dx, height: 0)
         } else {
-            offset = CGSize(width: 0, height: max(0, dy) * 0.55)
+            offset = CGSize(width: 0, height: dy < 0 ? dy * 0.35 : dy * 0.55)
         }
     }
 
@@ -57,6 +60,26 @@ struct NowPlayingArtworkGesture<Content: View>: View {
         guard !isSettling else { return }
         if abs(dx) > abs(dy), allowsTrackSwipes {
             finishTrackSwipe(dx: dx, velocity: velocityX)
+            return
+        }
+
+        if dy < 0 {
+            let predictedTranslation = dy + velocityY * 0.25
+            guard NowPlayingPresentationMetrics.shouldOpenLyrics(
+                translation: dy,
+                predictedTranslation: predictedTranslation
+            ) else {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)) {
+                    offset = .zero
+                }
+                return
+            }
+
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            onSwipeUp()
+            withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)) {
+                offset = .zero
+            }
             return
         }
 
@@ -119,6 +142,7 @@ private struct ArtworkGestureSurface: UIViewRepresentable {
     var isEnabled: Bool
     var allowsTrackSwipes: Bool
     var onTap: () -> Void
+    var onSwipeUp: () -> Void
     var onChanged: (CGFloat, CGFloat) -> Void
     var onEnded: (CGFloat, CGFloat, CGFloat, CGFloat) -> Void
 
@@ -174,7 +198,9 @@ private struct ArtworkGestureSurface: UIViewRepresentable {
             let isHorizontalSwipe = parent.allowsTrackSwipes
                 && abs(velocity.x) > abs(velocity.y) * 1.2
             let isDownwardSwipe = velocity.y > 0 && velocity.y > abs(velocity.x) * 1.2
-            return isHorizontalSwipe || isDownwardSwipe
+            let isUpwardSwipe = parent.allowsTrackSwipes
+                && velocity.y < 0 && abs(velocity.y) > abs(velocity.x) * 1.2
+            return isHorizontalSwipe || isDownwardSwipe || isUpwardSwipe
         }
     }
 }

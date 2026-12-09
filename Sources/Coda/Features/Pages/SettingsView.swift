@@ -26,6 +26,13 @@ struct SettingsView: View {
                 .accessibilityIdentifier("settingsForm")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            if pageBackgroundEnabled {
+                Color.clear
+            }
+        }
+        .preference(key: AppPageBackgroundKey.self,
+                    value: pageBackgroundEnabled ? Theme.color(fromHex: pageBackgroundColorHex) : nil)
         .modifier(CustomSourcesPresenter(presentation: customSourcesPresentation))
     }
 
@@ -178,7 +185,7 @@ struct SettingsView: View {
                     #endif
                 }
             }
-            .pageFormRows()
+            .pageFormRows(background: pageBackgroundEnabled ? Color.clear : nil)
             #if os(iOS)
             Section {
                 PlayerClearanceSpacer()

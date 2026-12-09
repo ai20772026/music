@@ -35,6 +35,7 @@ final class AccountStore: ObservableObject {
         case .qishui: return QishuiMusicAPI.shared.isLoggedIn
         case .bodian: return BodianMusicAPI.shared.isLoggedIn
         case .kugou: return KugouMusicAuth.shared.isLoggedIn
+        case .migu, .kuwo: return false
         }
     }
     var authenticatedAccountID: Int? {
@@ -49,6 +50,7 @@ final class AccountStore: ObservableObject {
         case .qishui: return QishuiMusicAPI.shared.userID
         case .bodian: return BodianMusicAPI.shared.userID
         case .kugou: return KugouMusicAuth.shared.userId
+        case .migu, .kuwo: return ""
         }
     }
     var offlineScope: String? {
@@ -538,6 +540,7 @@ final class AccountStore: ObservableObject {
         case .bodian: (userID, nickname, avatar) = (BodianMusicAPI.shared.userID, BodianMusicAPI.shared.nickname, BodianMusicAPI.shared.avatarURL)
         case .qq: (userID, nickname, avatar) = (QQMusicAuth.shared.uin, QQMusicAuth.shared.nickname, QQMusicAuth.shared.exportedCredentials["logo"])
         case .kugou, .netease: (userID, nickname, avatar) = (KugouMusicAuth.shared.userId, KugouMusicAuth.shared.nickname, KugouMusicAuth.shared.avatarURL?.absoluteString)
+        case .migu, .kuwo: (userID, nickname, avatar) = ("", "", nil)
         }
         let vip = provider == .kugou ? KugouMusicAuth.shared.vipType : 0
         let id = PlatformMusicAPI.identifier(provider: provider, kind: "account", value: userID)

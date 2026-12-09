@@ -22,8 +22,8 @@ extension EnvironmentValues {
 
 /// Keep SwiftUI and native surfaces at their final layout throughout presentation.
 /// Only an AppKit-owned ancestor layer moves; native frames never need to catch up.
-/// macOS has no SwiftUI zoom transition, so the player grows out of the player
-/// bar and shrinks back into it here, matching iOS (see CoverZoomMotion).
+/// macOS has no SwiftUI zoom transition, so the player grows out of the mini
+/// player's artwork and shrinks back into it here, matching iOS (see CoverZoomMotion).
 struct DesktopNowPlayingPresentation<Content: View>: NSViewRepresentable {
     @Binding var isPresented: Bool
     var onDismissed: () -> Void
@@ -94,8 +94,8 @@ struct DesktopNowPlayingPresentation<Content: View>: NSViewRepresentable {
             if let hosting, hosting.frame != surface.bounds { hosting.frame = surface.bounds }
             if awaitingFirstLayout, bounds.height > 0, bounds.width > 0 {
                 awaitingFirstLayout = false
-                // Start as the player bar, hidden, so the first frame never
-                // shows the player at full size.
+                // Start as the mini-player artwork, hidden, so the first frame
+                // never shows the player at full size.
                 var start = collapsedGeometry().geometry
                 start.opacity = 0
                 setModel(start)
@@ -149,8 +149,8 @@ struct DesktopNowPlayingPresentation<Content: View>: NSViewRepresentable {
             Geometry(transform: CATransform3DIdentity, maskSize: bounds.size, cornerRadius: 0, opacity: 1)
         }
 
-        /// The surface scaled to the player bar's width, centered on it and
-        /// masked to a strip of the bar's height. Without a visible bar it
+        /// The surface scaled to the artwork's width, centered on it and
+        /// masked to a strip of its height. Without visible artwork it
         /// sits below the window, as the earlier slide did.
         private func collapsedGeometry() -> (geometry: Geometry, fades: Bool) {
             if reduceMotion {
@@ -180,7 +180,7 @@ struct DesktopNowPlayingPresentation<Content: View>: NSViewRepresentable {
             return CGPoint(x: point.x * bounds.width, y: point.y * bounds.height)
         }
 
-        /// The player bar's frame in this view's coordinates. SwiftUI's global
+        /// The mini-player artwork's frame in this view's coordinates. SwiftUI's global
         /// space is the window's root hosting view, top-left origin.
         private func zoomSourceFrame() -> (frame: CGRect, cornerRadius: CGFloat)? {
             guard let root = window?.contentView else { return nil }
@@ -277,7 +277,7 @@ struct DesktopNowPlayingPresentation<Content: View>: NSViewRepresentable {
                 duration = min(motion.duration, toPresented ? 0.55 : 0.45)
                 animations.forEach { $0.1.duration = duration }
 
-                // Cross-fade with the player bar: in quickly on open, out over
+                // Cross-fade with the mini-player artwork: in quickly on open, out over
                 // the last part of the shrink on close.
                 let fadesIn = toPresented && start.opacity < 1
                 if fadesIn || fadesOut || start.opacity != end.opacity {

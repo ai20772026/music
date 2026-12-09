@@ -31,6 +31,7 @@ private enum PortraitPageMotion {
         return .spring(response: duration, dampingFraction: 1)
     }
 }
+
 #endif
 
 /// Immersive full-window now-playing page with animated artwork by default and
@@ -63,7 +64,6 @@ struct NowPlayingView: View {
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitArtworkVideoFrame: CGRect = .zero
-    @State private var portraitArtworkBottomPalette: ArtworkBottomPalette?
     @State private var portraitArtworkBlend = NowPlayingArtworkBlend.neutral
     @State private var portraitArtworkTransitionReady = false
     @State private var portraitControlsCollapsed = false
@@ -88,6 +88,7 @@ struct NowPlayingView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
+                Color.black.ignoresSafeArea()
                 #if os(iOS)
                 NowPlayingTouchShield()
                     .ignoresSafeArea()
@@ -165,7 +166,6 @@ struct NowPlayingView: View {
         }
         #endif
         .onChange(of: player.currentTrack?.id) { _ in
-            portraitArtworkBottomPalette = nil
             if playlistTrack != nil { playlistTrack = player.currentTrack }
             iPadComments = iPadPanel == .comments
                 ? player.currentTrack.map { SongCommentsStore(trackID: $0.id) } : nil
@@ -226,16 +226,6 @@ struct NowPlayingView: View {
         #endif
     }
 
-    private var backdropBottomColor: Color {
-        #if os(iOS)
-        portraitShowsArtwork
-            ? (portraitArtworkBottomPalette?.main ?? colors.secondary)
-            : colors.secondary
-        #else
-        colors.secondary
-        #endif
-    }
-
     private var backdrop: some View {
         Group {
             if settings.nowPlayingArtworkBackdropEnabled {
@@ -246,9 +236,7 @@ struct NowPlayingView: View {
                             artwork: artworkImage,
                             artworkKey: player.currentTrack?.album.picUrl,
                             colors: colors,
-                            bottomPalette: portraitArtworkBottomPalette,
-                            blend: portraitArtworkBlend,
-                            isPlaying: player.isPlaying
+                            blend: portraitArtworkBlend
                         )
                         .transition(.opacity)
                     } else {
@@ -271,13 +259,12 @@ struct NowPlayingView: View {
                 #endif
             } else {
                 LinearGradient(
-                    colors: [colors.primary.opacity(0.58), colors.secondary.opacity(0.72), backdropBottomColor],
+                    colors: [colors.primary.opacity(0.58), colors.secondary.opacity(0.72), colors.secondary],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 .ignoresSafeArea()
                 .animation(.easeInOut(duration: 0.85), value: colors)
-                .animation(.easeInOut(duration: 0.85), value: backdropBottomColor)
             }
         }
         .environment(\.colorScheme, backgroundColorScheme)
@@ -765,8 +752,7 @@ struct NowPlayingView: View {
                 isPlaying: player.isPlaying,
                 isFullBleed: isFullBleed,
                 showsStillImage: !usesAnimatedArtwork,
-                blend: blend,
-                onBottomColorChange: { palette in portraitArtworkBottomPalette = palette }
+                blend: blend
             )
                 .frame(width: displayedFrame.width, height: displayedFrame.height)
                 .position(x: displayedFrame.midX, y: displayedFrame.midY)
@@ -804,6 +790,7 @@ struct NowPlayingView: View {
                 allowsTrackSwipes: expanded,
                 canGoPrevious: canGoToPreviousTrack,
                 onOpen: toggleSingleColumnLyrics,
+                onSwipeUp: showSingleColumnLyrics,
                 onDismiss: close,
                 onPrevious: { player.previous() },
                 onNext: { player.next() }
@@ -814,7 +801,7 @@ struct NowPlayingView: View {
             }
             .accessibilityLabel("切换封面与歌词")
             .accessibilityHint(expanded
-                ? "点击显示歌词；左滑下一首，右滑上一首；下滑关闭播放页"
+                ? "上滑或点按显示歌词；左滑下一首，右滑上一首；下滑关闭播放页"
                 : "点击显示封面；下滑关闭播放页")
             .accessibilityIdentifier(expanded ? "portraitLargeArtwork" : "portraitSmallArtwork")
         } else {
@@ -932,6 +919,20 @@ struct NowPlayingView: View {
         }
         let isLyricsPage = iPadPanel == .lyrics && playlistTrack == nil
         showsSingleColumnLyrics = isLyricsPage ? !showsSingleColumnLyrics : true
+        playlistTrack = nil
+        iPadPanel = .lyrics
+    }
+
+    private func showSingleColumnLyrics() {
+        guard showsSingleColumnLyrics == false
+                || iPadPanel != .lyrics
+                || playlistTrack != nil else { return }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            portraitControlsCollapsed = false
+        }
+        showsSingleColumnLyrics = true
         playlistTrack = nil
         iPadPanel = .lyrics
     }
@@ -1478,6 +1479,7 @@ struct NowPlayingView: View {
             allowsTrackSwipes: true,
             canGoPrevious: canGoToPreviousTrack,
             onOpen: toggleSingleColumnLyrics,
+            onSwipeUp: showSingleColumnLyrics,
             onDismiss: close,
             onPrevious: { player.previous() },
             onNext: { player.next() }
@@ -1485,7 +1487,7 @@ struct NowPlayingView: View {
             artworkSurface(size: size, cornerRadius: cornerRadius)
         }
         .accessibilityLabel("切换封面与歌词")
-        .accessibilityHint("点击显示歌词；左滑下一首，右滑上一首；下滑关闭播放页")
+        .accessibilityHint("上滑或点按显示歌词；左滑下一首，右滑上一首；下滑关闭播放页")
     }
 
     private var canGoToPreviousTrack: Bool {

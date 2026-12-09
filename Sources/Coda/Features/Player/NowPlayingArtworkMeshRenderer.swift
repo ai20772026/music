@@ -7,7 +7,6 @@ import UIKit
 struct NowPlayingArtworkMesh {
     let edge: PlatformImage
     let texture: PlatformImage
-    let bottomPalette: ArtworkBottomPalette
 }
 
 enum NowPlayingArtworkMeshRenderer {
@@ -61,32 +60,7 @@ enum NowPlayingArtworkMeshRenderer {
                 width: textureSize,
                 height: 1
               ) else { return nil }
-        return NowPlayingArtworkMesh(
-            edge: edgeImage,
-            texture: textureImage,
-            bottomPalette: ArtworkBottomPalette(
-                main: averageColor(in: texture, rows: (textureSize * 3 / 4)..<textureSize),
-                edge: averageColor(in: texture, rows: (textureSize - 2)..<textureSize)
-            )
-        )
-    }
-
-    private static func averageColor(in pixels: [UInt8], rows: Range<Int>) -> Color {
-        var red = 0.0
-        var green = 0.0
-        var blue = 0.0
-        var count = 0.0
-        for y in rows {
-            for x in 0..<textureSize {
-                let offset = (y * textureSize + x) * 4
-                red += Double(pixels[offset]) / 255
-                green += Double(pixels[offset + 1]) / 255
-                blue += Double(pixels[offset + 2]) / 255
-                count += 1
-            }
-        }
-        guard count > 0 else { return .black }
-        return Color(red: red / count, green: green / count, blue: blue / count)
+        return NowPlayingArtworkMesh(edge: edgeImage, texture: textureImage)
     }
 
     private static func rotateRowsBelowEdge(_ pixels: inout [UInt8], seed: Int) {

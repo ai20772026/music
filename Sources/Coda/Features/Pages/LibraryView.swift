@@ -4,6 +4,7 @@ import SwiftUI
 
 struct LibraryView: View {
     @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
+    @AppStorage(Theme.pageBackgroundColorHexKey) private var pageBackgroundColorHex = "EC4949"
     @Binding var showLogin: Bool
     @Environment(\.openDestination) private var openDestination
     @EnvironmentObject private var account: AccountStore
@@ -39,7 +40,9 @@ struct LibraryView: View {
     }
 
     private var phonePage: some View {
-        ProfileDetailPage() {
+        ProfileDetailPage(pageBackgroundColor: pageBackgroundEnabled
+            ? Theme.color(fromHex: pageBackgroundColorHex) ?? Theme.accent
+            : nil) {
             // Its own stack, so the title can lift it; same spacing as the page's.
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 // The section spacing, then the account header's top padding.

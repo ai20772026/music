@@ -18,8 +18,6 @@ struct AnimatedArtworkVideo: View {
     var fitsFrame = false
     var preferredPeakBitRate: Double = 100_000_000
     var restartOnForeground = false
-    var samplesBottomColors = true
-    var onBottomColorChange: ((ArtworkBottomPalette) -> Void)?
 
     private var shouldPlay: Bool {
         isPlaying && !reduceMotion && applicationIsActive
@@ -37,7 +35,6 @@ struct AnimatedArtworkVideo: View {
         .onAppear {
             let isActive = UIApplication.shared.applicationState == .active
             applicationIsActive = isActive
-            playback.setBottomColorSamplingEnabled(samplesBottomColors)
             playback.configure(url: url, fallbackURL: fallbackURL, shouldPlay: isPlaying && !reduceMotion && isActive,
                                preferredPeakBitRate: preferredPeakBitRate)
         }
@@ -51,12 +48,6 @@ struct AnimatedArtworkVideo: View {
         .onChange(of: reloadID) { _ in
             playback.restart(url: url, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
                              preferredPeakBitRate: preferredPeakBitRate)
-        }
-        .onChange(of: samplesBottomColors) { enabled in
-            playback.setBottomColorSamplingEnabled(enabled)
-        }
-        .onChange(of: playback.sampledBottomPalette) { palette in
-            if let palette { onBottomColorChange?(palette) }
         }
         .onChange(of: isPlaying) { _ in
             if isPlaying && shouldPlay {
@@ -116,20 +107,18 @@ struct AnimatedArtworkVideo: View {
 private final class AnimatedArtworkPlayback: ObservableObject {
     @Published private(set) var player: AVPlayer?
     @Published private(set) var isReady = false
-    @Published private(set) var sampledBottomPalette: ArtworkBottomPalette?
 
     private var currentURL: URL?
     private var endObserver: NSObjectProtocol?
     private var itemObservation: NSKeyValueObservation?
     private var fallbackURL: URL?
     private var videoOutput: AVPlayerItemVideoOutput?
-    private var colorSamplingTask: Task<Void, Never>?
+    private var frameMonitoringTask: Task<Void, Never>?
     private var resumeVerificationTask: Task<Void, Never>?
     private var retriedStalledResume = false
     private var seekGeneration = 0
     private var sampledVideoFrameCount = 0
     private var shouldPlay = false
-    private var shouldSampleBottomColors = true
     private var preferredPeakBitRate: Double = 100_000_000
 
     func configure(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
@@ -172,7 +161,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                     guard isReady, self.shouldPlay,
                           let player = self.player else { return }
                     player.playImmediately(atRate: 1)
-                    if let videoOutput = self.videoOutput { self.startColorSampling(videoOutput) }
+                    if let videoOutput = self.videoOutput { self.startFrameMonitoring(videoOutput) }
                 }
             }
             endObserver = NotificationCenter.default.addObserver(
@@ -200,27 +189,20 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                 seekToStartAndPlay(player)
             } else {
                 player.play()
-                if let videoOutput { startColorSampling(videoOutput) }
+                if let videoOutput { startFrameMonitoring(videoOutput) }
             }
         } else {
             seekGeneration += 1
             resumeVerificationTask?.cancel()
             resumeVerificationTask = nil
-            colorSamplingTask?.cancel()
-            colorSamplingTask = nil
+            frameMonitoringTask?.cancel()
+            frameMonitoringTask = nil
             player.pause()
         }
     }
 
     func updateFallbackURL(_ url: URL?) {
         fallbackURL = url
-    }
-
-    func setBottomColorSamplingEnabled(_ enabled: Bool) {
-        shouldSampleBottomColors = enabled
-        if enabled, shouldPlay, colorSamplingTask == nil, let videoOutput {
-            startColorSampling(videoOutput)
-        }
     }
 
     func resume(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
@@ -245,7 +227,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         self.shouldPlay = true
         guard item.status == .readyToPlay else {
             player.play()
-            if let videoOutput { startColorSampling(videoOutput) }
+            if let videoOutput { startFrameMonitoring(videoOutput) }
             return
         }
 
@@ -253,7 +235,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             seekToStartAndPlay(player)
         } else {
             player.playImmediately(atRate: 1)
-            if let videoOutput { startColorSampling(videoOutput) }
+            if let videoOutput { startFrameMonitoring(videoOutput) }
             verifyResumeAdvances(
                 url: activeURL,
                 fallbackURL: activeFallbackURL,
@@ -307,127 +289,20 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         }
     }
 
-    private func startColorSampling(_ output: AVPlayerItemVideoOutput) {
-        colorSamplingTask?.cancel()
-        colorSamplingTask = Task { @MainActor [weak self, weak output] in
+    private func startFrameMonitoring(_ output: AVPlayerItemVideoOutput) {
+        frameMonitoringTask?.cancel()
+        frameMonitoringTask = Task { @MainActor [weak self, weak output] in
             while !Task.isCancelled {
                 guard let self, let output else { return }
                 let itemTime = output.itemTime(forHostTime: CACurrentMediaTime())
                 if output.hasNewPixelBuffer(forItemTime: itemTime),
-                   let buffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) {
+                   output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) != nil {
                     self.sampledVideoFrameCount += 1
-                    if self.shouldSampleBottomColors,
-                       let palette = Self.bottomPalette(in: buffer) {
-                        self.sampledBottomPalette = palette
-                    }
                 }
                 do { try await Task.sleep(nanoseconds: 250_000_000) }
                 catch { return }
             }
         }
-    }
-
-    private struct ColorSample {
-        let color: Color
-        let luminance: Double
-    }
-
-    private static func bottomPalette(in pixelBuffer: CVPixelBuffer) -> ArtworkBottomPalette? {
-        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
-        guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else { return nil }
-        let width = CVPixelBufferGetWidth(pixelBuffer)
-        let height = CVPixelBufferGetHeight(pixelBuffer)
-        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
-        guard width > 0, height > 0 else { return nil }
-
-        let pixels = baseAddress.assumingMemoryBound(to: UInt8.self)
-        let xStep = max(1, width / 28)
-        let yStep = max(1, height / 64)
-        let columns = (width / 5)..<(width * 4 / 5)
-        let middleColumn = (columns.lowerBound + columns.upperBound) / 2
-        let edgeStart = max(0, height - yStep * 8)
-        let mainStart = max(0, height - yStep * 24)
-        let main = averageColor(
-            pixels,
-            bytesPerRow: bytesPerRow,
-            columns: columns,
-            xStep: xStep,
-            yStep: yStep,
-            rows: mainStart..<edgeStart
-        )
-        let edge = averageColor(
-            pixels,
-            bytesPerRow: bytesPerRow,
-            columns: columns,
-            xStep: xStep,
-            yStep: yStep,
-            rows: edgeStart..<height
-        )
-        let left = averageColor(
-            pixels,
-            bytesPerRow: bytesPerRow,
-            columns: columns.lowerBound..<middleColumn,
-            xStep: xStep,
-            yStep: yStep,
-            rows: edgeStart..<height
-        )
-        let right = averageColor(
-            pixels,
-            bytesPerRow: bytesPerRow,
-            columns: middleColumn..<columns.upperBound,
-            xStep: xStep,
-            yStep: yStep,
-            rows: edgeStart..<height
-        )
-        guard let main, let edge, let left, let right else { return nil }
-
-        let horizontalDifference = right.luminance - left.luminance
-        let gradientDirection = min(1, max(-1, horizontalDifference * 2.5))
-        let edgeContrast = min(
-            1,
-            abs(edge.luminance - main.luminance) * 1.5 + abs(horizontalDifference) * 1.5
-        )
-        let highlightStrength = min(1, max(0, (edge.luminance - 0.58) / 0.42))
-        return ArtworkBottomPalette(
-            main: main.color,
-            edge: edge.color,
-            gradientDirection: gradientDirection,
-            edgeContrast: edgeContrast,
-            highlightStrength: highlightStrength
-        )
-    }
-
-    private static func averageColor(
-        _ pixels: UnsafePointer<UInt8>,
-        bytesPerRow: Int,
-        columns: Range<Int>,
-        xStep: Int,
-        yStep: Int,
-        rows: Range<Int>
-    ) -> ColorSample? {
-        var red = 0.0
-        var green = 0.0
-        var blue = 0.0
-        var count = 0.0
-
-        for y in stride(from: rows.lowerBound, to: rows.upperBound, by: yStep) {
-            for x in stride(from: columns.lowerBound, to: columns.upperBound, by: xStep) {
-                let offset = y * bytesPerRow + x * 4
-                blue += Double(pixels[offset]) / 255
-                green += Double(pixels[offset + 1]) / 255
-                red += Double(pixels[offset + 2]) / 255
-                count += 1
-            }
-        }
-        guard count > 0 else { return nil }
-        let averageRed = red / count
-        let averageGreen = green / count
-        let averageBlue = blue / count
-        return ColorSample(
-            color: Color(red: averageRed, green: averageGreen, blue: averageBlue),
-            luminance: 0.2126 * averageRed + 0.7152 * averageGreen + 0.0722 * averageBlue
-        )
     }
 
     private func seekToStartAndPlay(_ player: AVPlayer) {
@@ -450,7 +325,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                 }
                 player.playImmediately(atRate: 1)
                 if let videoOutput = self.videoOutput {
-                    self.startColorSampling(videoOutput)
+                    self.startFrameMonitoring(videoOutput)
                 }
                 if let url = self.currentURL {
                     self.verifyResumeAdvances(
@@ -466,8 +341,8 @@ private final class AnimatedArtworkPlayback: ObservableObject {
 
     func stop() {
         seekGeneration += 1
-        colorSamplingTask?.cancel()
-        colorSamplingTask = nil
+        frameMonitoringTask?.cancel()
+        frameMonitoringTask = nil
         resumeVerificationTask?.cancel()
         resumeVerificationTask = nil
         if let videoOutput, let item = player?.currentItem {
@@ -486,7 +361,6 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         currentURL = nil
         fallbackURL = nil
         shouldPlay = false
-        sampledBottomPalette = nil
     }
 }
 

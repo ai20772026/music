@@ -243,8 +243,7 @@ struct IPadSplitStyle: ViewModifier {
 /// page in place underneath for the whole time the player is shown.
 ///
 /// UIKit only mounts the player here (no system animation). `CoverZoomMotion`
-/// fades the player in and handles drag-to-dismiss without showing the mini
-/// player's small cover as the first full-screen frame.
+/// expands from the mini player's artwork and handles drag-to-dismiss.
 private struct OverFullScreenCover<CoverContent: View>: UIViewControllerRepresentable {
     @Binding var isPresented: Bool
     var onDismiss: () -> Void
@@ -410,15 +409,20 @@ private final class CoverZoomMotion: NSObject, UIGestureRecognizerDelegate {
             completion()
             return
         }
-        surface.mask = nil
-        surface.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
+        let collapsed = collapsedGeometry(of: surface)
+        if collapsed.fades {
+            apply(collapsed, to: surface)
+        } else {
+            surface.mask = nil
+            surface.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
+        }
         surface.alpha = 0
         let animator = UIViewPropertyAnimator(
             duration: 0,
             timingParameters: Self.spring(response: 0.42, dampingFraction: 0.9)
         )
         animator.addAnimations {
-            surface.transform = .identity
+            self.apply(.expanded(surface.bounds), to: surface)
             surface.alpha = 1
         }
         run(animator) { position in
@@ -958,7 +962,7 @@ public struct IOSMainWindow: View {
 
     /// iOS 16–17 present the player over the full screen through UIKit, so the
     /// system owns sizing, safe areas and rotation while the page stays in
-    /// place underneath. The player fades in instead of expanding a tiny cover.
+    /// place underneath. The player expands from the mini-player artwork.
     private var coverNowPlayingRoot: some View {
         appContent
             .background(
@@ -1020,6 +1024,18 @@ public struct IOSMainWindow: View {
             }
         } else {
             tabInterface
+                .background {
+                    if pageBackgroundEnabled {
+                        GeometryReader { geometry in
+                            appPageBackground(
+                                baseColor: Theme.LikedMusic.background(resolvedColorScheme),
+                                size: geometry.size,
+                                showsFluid: showsPhonePageArtworkBackground
+                            )
+                        }
+                        .ignoresSafeArea()
+                    }
+                }
                 .overlay {
                     let path = binding(for: selectedTab)
                     Group {
@@ -1059,10 +1075,10 @@ public struct IOSMainWindow: View {
         }
     }
 
-    private func appPageBackground(baseColor: Color, size: CGSize) -> some View {
+    private func appPageBackground(baseColor: Color, size: CGSize, showsFluid: Bool) -> some View {
         ZStack {
             baseColor
-            if pageBackgroundEnabled {
+            if showsFluid {
                 FlowingPaletteArtwork(
                     palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
                     paletteKey: "profile-\(pageBackgroundColorHex)",
@@ -1090,6 +1106,7 @@ public struct IOSMainWindow: View {
                 .environmentObject(account)
                 .environmentObject(settings)
         }
+        .modifier(NowPlayingZoomDestinationModifier(namespace: nowPlayingTransition))
         .modifier(NowPlayingLoginPresenter())
         // The cover sits above the root overlay, so it shows toasts itself.
         .modifier(ToastOverlay())
@@ -1117,7 +1134,10 @@ public struct IOSMainWindow: View {
             // `LandscapeChromeBar`; reserve its space with content margins.
             .contentMargins(.bottom, isPhoneLandscape ? LandscapeChromeBar.height : 0)
             .background(NativeTabBarVisibility(hidesBar: isPhoneLandscape))
-            .modifier(MiniPlayerAccessoryModifier(isEnabled: !isPhoneLandscape))
+            .modifier(MiniPlayerAccessoryModifier(
+                isEnabled: !isPhoneLandscape,
+                transitionNamespace: nowPlayingTransition
+            ))
     }
 
     @available(iOS 26.0, *)
@@ -1182,9 +1202,8 @@ public struct IOSMainWindow: View {
     /// The mini player sits above a tab bar that always stays expanded.
     private var legacyBottomBar: some View {
         VStack(spacing: Theme.Layout.FloatingChrome.barSpacing) {
-            IOSMiniPlayerBar(presentation: .legacyOverlay)
+            IOSMiniPlayerBar(presentation: .legacyOverlay, transitionNamespace: nowPlayingTransition)
                 .frame(height: Theme.Layout.FloatingChrome.miniPlayerHeight)
-                .nowPlayingTransitionSource(in: nowPlayingTransition)
 
             GlassTabBar(items: IOSTab.barItems, selection: tabSelection, onReselect: popToRoot)
                 .frame(height: Theme.Layout.FloatingChrome.tabBarHeight)
@@ -1365,30 +1384,17 @@ public struct IOSMainWindow: View {
         _ tab: IOSTab,
         @ViewBuilder _ content: () -> Content
     ) -> some View {
-        let showsPageBackground = shouldShowPageArtworkBackground(for: tab)
         NavigationStack(path: binding(for: tab)) {
-            ZStack {
-                if showsPageBackground {
-                    GeometryReader { geometry in
-                        appPageBackground(
-                            baseColor: Theme.LikedMusic.background(resolvedColorScheme),
-                            size: geometry.size
-                        )
-                    }
-                    .ignoresSafeArea(.container)
-                }
-                content()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .appDestinations()
+            content()
+                .appDestinations()
         }
         // The title bar goes too; `landscapeBackButton` stands in for its back button.
         .environment(\.phoneLandscapeChrome, isPhoneLandscape)
     }
 
-    private func shouldShowPageArtworkBackground(for tab: IOSTab) -> Bool {
-        guard pageBackgroundEnabled, tab == selectedTab else { return false }
-        let path = binding(for: tab).wrappedValue
+    private var showsPhonePageArtworkBackground: Bool {
+        guard pageBackgroundEnabled else { return false }
+        let path = binding(for: selectedTab).wrappedValue
         if path.isEmpty { return true }
         return path.last?.isSettingsPage == true
     }
@@ -1635,7 +1641,20 @@ private struct ScreenAwake: ViewModifier {
 }
 
 private enum NowPlayingTransitionID {
-    static let surface = "now-playing-surface"
+    static let artwork = "now-playing-artwork"
+}
+
+private struct NowPlayingZoomDestinationModifier: ViewModifier {
+    let namespace: Namespace.ID
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.navigationTransition(.zoom(sourceID: NowPlayingTransitionID.artwork, in: namespace))
+        } else {
+            content
+        }
+    }
 }
 
 /// Login requested from the player must be presented by the player itself:
@@ -1699,6 +1718,7 @@ private struct NativeTabBarVisibility: UIViewRepresentable {
 private struct MiniPlayerAccessoryModifier: ViewModifier {
     /// Off while the phone is turned: `LandscapeChromeBar` carries the mini player.
     let isEnabled: Bool
+    let transitionNamespace: Namespace.ID
 
     /// Always attached so the TabView keeps its identity: adding the
     /// accessory later would rebuild every tab on first playback.
@@ -1716,16 +1736,17 @@ private struct MiniPlayerAccessoryModifier: ViewModifier {
     /// setting still reaches the accessory through the window's
     /// `overrideUserInterfaceStyle`.
     private var accessory: some View {
-        IOSMiniPlayerAccessory()
+        IOSMiniPlayerAccessory(transitionNamespace: transitionNamespace)
     }
 }
 
 @available(iOS 26.0, *)
 private struct IOSMiniPlayerAccessory: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    let transitionNamespace: Namespace.ID
 
     var body: some View {
-        IOSMiniPlayerBar(presentation: presentation)
+        IOSMiniPlayerBar(presentation: presentation, transitionNamespace: transitionNamespace)
     }
 
     private var presentation: IOSMiniPlayerBar.Presentation {
@@ -1742,12 +1763,12 @@ extension View {
     func nowPlayingTransitionSource(in namespace: Namespace.ID?) -> some View {
         if #available(iOS 18.0, *), let namespace {
             matchedTransitionSource(
-                id: NowPlayingTransitionID.surface,
+                id: NowPlayingTransitionID.artwork,
                 in: namespace
             )
         } else {
-            // Pre-18 the cover zooms out of the mini player by hand (see
-            // CoverZoomMotion), so it needs the mini player's frame.
+            // Pre-18 the cover zooms out of the mini artwork by hand (see
+            // CoverZoomMotion), so it needs the artwork frame.
             modifier(NowPlayingZoomSourceReporter(cornerRadius: Theme.Layout.iPadChromeCornerRadius))
         }
     }

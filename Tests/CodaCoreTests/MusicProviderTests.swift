@@ -5,12 +5,12 @@ import Testing
 @Suite("Music provider isolation")
 struct MusicProviderTests {
     @Test func platformDisplayNamesAreSeparateFromStableIdentifiers() {
-        let aliases = ["云村", "鹅语", "犬秀", "蒸汽", "颠簸"]
-        #expect(MusicProvider.allCases.map(\.rawValue) == ["netease", "qq", "kugou", "qishui", "bodian"])
+        let aliases = ["云村", "鹅语", "犬秀", "蒸汽", "冰点", "迷谷", "扣我"]
+        #expect(MusicProvider.allCases.map(\.rawValue) == ["netease", "qq", "kugou", "qishui", "bodian", "migu", "kuwo"])
         #expect(MusicProvider.allCases.map(\.name) == aliases)
         #expect(MusicProvider.allCases.map(\.shortName) == aliases)
-        let songSources: [ProviderSongSource] = [.netease, .qq, .kugou, .qishui, .bodian, .bilibili]
-        #expect(songSources.map(\.displayName) == aliases + ["碧丽"])
+        let songSources: [ProviderSongSource] = [.netease, .qq, .kugou, .qishui, .bodian, .migu, .kuwo, .bilibili]
+        #expect(songSources.map(\.displayName) == aliases + ["比站"])
     }
 
     @Test func accountSwitchInvalidatesInFlightResponsesEvenWhenReturningToSameProvider() throws {
@@ -53,6 +53,38 @@ struct MusicProviderTests {
         #expect(restored.playability(privilege: nil, isLoggedIn: true, vipType: 0) == .playable)
     }
 
+    @Test func miguAndKuwoReferencesRoundTripWithTracks() throws {
+        let migu = ProviderSong(
+            id: 21, name: "Migu fixture", artists: "Singer", album: "Album",
+            coverURL: URL(string: "https://example.com/migu.jpg"), duration: 180,
+            source: .migu, migu: MiguTrackReference(songID: "migu-21", copyrightID: "copyright-21")
+        )
+        let kuwo = ProviderSong(
+            id: 22, name: "Kuwo fixture", artists: "Singer", album: "Album",
+            coverURL: URL(string: "https://example.com/kuwo.jpg"), duration: 181,
+            source: .kuwo, kuwo: KuwoTrackReference(songID: "kuwo-22")
+        )
+        for song in [migu, kuwo] {
+            let restored = try JSONDecoder().decode(ProviderSong.self, from: JSONEncoder().encode(song))
+            #expect(restored == song)
+        }
+        #expect(migu.identityKey == "migu-copyright-21")
+        #expect(kuwo.identityKey == "kuwo-kuwo-22")
+    }
+
+    @Test func miguAndKuwoReferencesDecodeLegacyMetadata() throws {
+        let miguJSON = #"{"id":21,"name":"Migu","artists":"Singer","album":"Album","duration":180,"source":"migu","migu":{"songID":"migu-21","copyrightID":"copyright-21"}}"#
+        let kuwoJSON = #"{"id":22,"name":"Kuwo","artists":"Singer","album":"Album","duration":181,"source":"kuwo","kuwo":{"songID":"kuwo-22"}}"#
+
+        let migu = try JSONDecoder().decode(ProviderSong.self, from: Data(miguJSON.utf8))
+        let kuwo = try JSONDecoder().decode(ProviderSong.self, from: Data(kuwoJSON.utf8))
+
+        #expect(migu.migu?.albumID == "")
+        #expect(migu.migu?.formats.isEmpty == true)
+        #expect(kuwo.kuwo?.coverURL == "")
+        #expect(kuwo.kuwo?.formats.isEmpty == true)
+    }
+
     @MainActor @Test func legacyNetEaseTrackRemainsCompatible() throws {
         let track = try PlatformMusicAPI.decode(Track.self, ["id": 123, "name": "Legacy", "fee": 1])
         #expect(track.platformSong == nil)
@@ -63,6 +95,14 @@ struct MusicProviderTests {
     @Test func capabilitiesPreventUnsupportedMutations() {
         #expect(MusicProvider.qq.supportsFavoriteChanges)
         #expect(MusicProvider.kugou.supportsFavoriteChanges)
+        for provider: MusicProvider in [.migu, .kuwo] {
+            #expect(provider.supports(.searchSongs))
+            #expect(provider.supports(.playback))
+            #expect(provider.supports(.audioQualities))
+            #expect(!provider.supports(.login))
+            #expect(!provider.supports(.lyrics))
+            #expect(provider.homeDiscoverySlots.isEmpty)
+        }
     }
 
     @Test func qqCredentialValidationRequiresIdentityAndMusicSession() {
@@ -100,6 +140,34 @@ private final class PlatformSearchFixture: URLProtocol, @unchecked Sendable {
 }
 
 extension MusicProviderTests {
+    @Test func miguAndKuwoSearchParsersRetainStreamIdentifiers() throws {
+        let miguJSON = #"{"code":"000000","songResultData":{"resultList":[[{"songId":"migu-1","copyrightId":"copyright-1","songName":"Migu fixture","singerList":[{"name":"Singer"}],"album":"Album","duration":180,"audioFormats":[{"formatType":"HQ"}]}]]}}"#
+        let migu = try #require(MiguSongLookup.parseSongs(Data(miguJSON.utf8)).first)
+        #expect(migu.songID == "migu-1")
+        #expect(migu.copyrightID == "copyright-1")
+        #expect(migu.formats.map(\.token) == ["320k"])
+
+        let kuwoJSON = #"{"abslist":[{"MUSICRID":"MUSIC_kuwo-1","SONGNAME":"Kuwo%20fixture","ARTIST":"Singer","ALBUM":"Album","DURATION":"181","ALBUMID":"album-1","N_MINFO":"bitrate:320,size:5MB"}]}"#
+        let kuwo = try #require(KuwoSongLookup.parseSongs(Data(kuwoJSON.utf8)).first)
+        #expect(kuwo.songID == "kuwo-1")
+        #expect(kuwo.title == "Kuwo fixture")
+        #expect(kuwo.formats.map(\.token) == ["320k"])
+    }
+
+    @Test func customSourcePlaybackReceivesNativeMiguAndKuwoIDs() async throws {
+        var miguQuery = UnblockQuery(origin: .migu, title: "Migu", artists: ["Singer"], album: "Album", durationMS: 180_000)
+        miguQuery.miguID = "migu-1"
+        miguQuery.miguCopyrightID = "copyright-1"
+        let miguInfo = try #require(await CustomUnblockSource.musicInfo(platform: "mg", query: miguQuery))
+        #expect(miguInfo["songmid"] as? String == "migu-1")
+        #expect(miguInfo["copyrightId"] as? String == "copyright-1")
+
+        var kuwoQuery = UnblockQuery(origin: .kuwo, title: "Kuwo", artists: ["Singer"], album: "Album", durationMS: 181_000)
+        kuwoQuery.kuwoID = "kuwo-1"
+        let kuwoInfo = try #require(await CustomUnblockSource.musicInfo(platform: "kw", query: kuwoQuery))
+        #expect(kuwoInfo["songmid"] as? String == "kuwo-1")
+    }
+
     @Test func qqSearchMapsJSONPAndMediaHandle() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [PlatformSearchFixture.self]

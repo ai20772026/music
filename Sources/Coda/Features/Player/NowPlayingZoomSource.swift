@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Player bars currently on screen, in SwiftUI global coordinates (top-left
-/// origin of the window's root hosting view). Desktop and legacy iOS dismissal
-/// transitions use the most recently placed visible bar as their destination.
+/// Mini-player artwork currently on screen, in SwiftUI global coordinates
+/// (top-left origin of the window's root hosting view). Desktop and legacy iOS
+/// transitions use the most recently placed visible artwork as their source.
 @MainActor
 enum NowPlayingZoomSource {
     struct Source {
@@ -24,7 +24,7 @@ enum NowPlayingZoomSource {
 
     static func remove(_ id: UUID) { sources[id] = nil }
 
-    /// The most recently placed bar that is still inside `bounds`.
+    /// The most recently placed artwork that is still inside `bounds`.
     static func source(within bounds: CGRect) -> Source? {
         sources.values
             .filter { bounds.intersects($0.source.frame) }

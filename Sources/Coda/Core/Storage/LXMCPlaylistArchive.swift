@@ -134,6 +134,22 @@ struct LXMCTrackReference: Equatable, Sendable {
             guard let hash else { return nil }
             return ProviderSong(id: numericID, name: title, artists: artistNames, album: albumName,
                                 coverURL: url, duration: duration, source: .kugou, kugouHash: hash)
+        case "mg", "migu":
+            let songID = [meta.songID, id, meta.id]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty && !$0.lowercased().hasPrefix("local:") }
+            guard let songID, let copyrightID = meta.copyrightID, !copyrightID.isEmpty else { return nil }
+            return ProviderSong(id: numericID, name: title, artists: artistNames, album: albumName,
+                                coverURL: url, duration: duration, source: .migu,
+                                migu: MiguTrackReference(songID: songID, copyrightID: copyrightID))
+        case "kw", "kuwo":
+            let songID = [meta.songID, id, meta.id]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty && !$0.lowercased().hasPrefix("local:") }
+            guard let songID else { return nil }
+            return ProviderSong(id: numericID, name: title, artists: artistNames, album: albumName,
+                                coverURL: url, duration: duration, source: .kuwo,
+                                kuwo: KuwoTrackReference(songID: songID))
         default:
             return nil
         }
@@ -145,6 +161,7 @@ struct LXMCTrackMetadata: Equatable, Sendable {
     let songID: String?
     let hash: String?
     let strMediaMid: String?
+    let copyrightID: String?
     let picURL: String?
     let albumName: String?
 
@@ -153,6 +170,7 @@ struct LXMCTrackMetadata: Equatable, Sendable {
         songID: String? = nil,
         hash: String? = nil,
         strMediaMid: String? = nil,
+        copyrightID: String? = nil,
         picURL: String? = nil,
         albumName: String? = nil
     ) {
@@ -160,6 +178,7 @@ struct LXMCTrackMetadata: Equatable, Sendable {
         self.songID = songID
         self.hash = hash
         self.strMediaMid = strMediaMid
+        self.copyrightID = copyrightID
         self.picURL = picURL
         self.albumName = albumName
     }
@@ -275,6 +294,7 @@ enum LXMCPlaylistArchive {
                         songID: stringValue(metadata["songId"]),
                         hash: stringValue(metadata["hash"]),
                         strMediaMid: stringValue(metadata["strMediaMid"]),
+                        copyrightID: stringValue(metadata["copyrightId"]) ?? stringValue(metadata["copyrightID"]),
                         picURL: stringValue(metadata["picUrl"]) ?? stringValue(entry["picUrl"])
                             ?? stringValue(album?["picUrl"]),
                         albumName: stringValue(metadata["albumName"]) ?? stringValue(album?["name"])
@@ -457,6 +477,17 @@ enum LXMCPlaylistArchive {
                     songID = hash
                     metadata["hash"] = hash
                     if let albumAudioID = song.kugouAlbumAudioId { metadata["albumAudioId"] = albumAudioID }
+                }
+            case .migu:
+                if let reference = song.migu {
+                    source = "mg"
+                    songID = reference.songID
+                    metadata["copyrightId"] = reference.copyrightID
+                }
+            case .kuwo:
+                if let reference = song.kuwo {
+                    source = "kw"
+                    songID = reference.songID
                 }
             case .qishui, .bodian, .bilibili:
                 source = song.source.rawValue

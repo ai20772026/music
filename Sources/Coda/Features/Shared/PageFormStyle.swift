@@ -8,11 +8,11 @@ extension View {
         modifier(PageFormStyleModifier())
     }
 
-    /// Rows need their own fill once the grouped backdrop is gone: iPad pages
-    /// use the plain system background, which matches the default row fill.
+    /// Rows need their own fill once the grouped backdrop is gone. Callers may
+    /// supply a different fill when the page canvas should remain visible.
     /// Apply to the Form's content (rows inherit it through sections).
-    func pageFormRows() -> some View {
-        modifier(PageFormRows())
+    func pageFormRows(background: Color? = nil) -> some View {
+        modifier(PageFormRows(background: background))
     }
 
     /// Navigation rows inside a page form: native list rows on iOS, a
@@ -27,10 +27,12 @@ extension View {
 }
 
 private struct PageFormRows: ViewModifier {
+    var background: Color?
+
     func body(content: Content) -> some View {
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .pad {
-            content.listRowBackground(Color(uiColor: .secondarySystemBackground))
+            content.listRowBackground(background ?? Color(uiColor: .secondarySystemBackground))
         } else {
             content
         }
@@ -83,6 +85,7 @@ private struct PageGroupedFormStyle: FormStyle {
 private struct PageFormSection: View {
     let section: SectionConfiguration
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -104,7 +107,8 @@ private struct PageFormSection: View {
                         }
                     }
                 }
-                .background(Theme.LikedMusic.surface(colorScheme),
+                .background(Theme.LikedMusic.surface(colorScheme)
+                                .opacity(pageBackgroundEnabled ? 0.72 : 1),
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)

@@ -8,6 +8,8 @@ extension MusicProvider {
         case .kugou: return "犬秀"
         case .qishui: return "蒸汽"
         case .bodian: return "冰点"
+        case .migu: return "迷谷"
+        case .kuwo: return "扣我"
         }
     }
 
@@ -22,6 +24,8 @@ extension MusicProvider {
         case .kugou: return [0x0062FF, 0x5FB2FF, 0x0040C2, 0x8FB4FF].map(rgb)
         case .qishui: return [0x18A83A, 0x9AD03A, 0x0B2A1C, 0x22B3A0].map(rgb)
         case .bodian: return [0x05C995, 0x3FD9B4, 0x067A63, 0x7FE3C6].map(rgb)
+        case .migu: return [0xE60044, 0xFF779B, 0xA90030, 0xFDB5C3].map(rgb)
+        case .kuwo: return [0xFF5000, 0xFF9A32, 0xCE3900, 0xFFD065].map(rgb)
         }
     }
 }

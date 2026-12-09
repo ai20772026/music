@@ -162,6 +162,8 @@ struct CustomUnblockSource: UnblockSource {
         case .kugou: "kg"
         case .bodian: "kw"
         case .qishui: nil
+        case .migu: "mg"
+        case .kuwo: "kw"
         }
         let order = (own.map { [$0] } ?? []) + searchablePlatforms.filter { $0 != own }
         return order.filter { declared[$0] != nil }
@@ -234,7 +236,7 @@ struct CustomUnblockSource: UnblockSource {
             "albumName": query.album,
             "interval": interval(query.durationMS),
             "source": platform,
-            "img": "",
+            "img": query.imageURL ?? "",
             "albumId": "",
             "types": [] as [Any],
             "_types": [:] as [String: Any],
@@ -278,17 +280,6 @@ struct CustomUnblockSource: UnblockSource {
             info["albumAudioId"] = albumAudioID ?? ""
         case "kw":
             guard let song = try await KuwoSongLookup.shared.song(for: query) else { return nil }
-            let types = song.formats.map { format -> [String: Any] in
-                var item: [String: Any] = ["type": format.token]
-                if let size = format.size { item["size"] = size }
-                return item
-            }
-            var formatMap: [String: [String: Any]] = [:]
-            for format in song.formats {
-                var item: [String: Any] = [:]
-                if let size = format.size { item["size"] = size }
-                formatMap[format.token] = item
-            }
             info["songmid"] = song.songID
             info["name"] = song.title
             info["singer"] = song.artists
@@ -296,21 +287,9 @@ struct CustomUnblockSource: UnblockSource {
             info["albumId"] = song.albumID
             info["interval"] = interval(song.durationMS)
             info["img"] = song.coverURL
-            info["types"] = types
-            info["_types"] = formatMap
+            applyFormats(song.formats, to: &info)
         case "mg":
             guard let song = try await MiguSongLookup.shared.song(for: query) else { return nil }
-            let types = song.formats.map { format -> [String: Any] in
-                var item: [String: Any] = ["type": format.token]
-                if let size = format.size { item["size"] = size }
-                return item
-            }
-            var formatMap: [String: [String: Any]] = [:]
-            for format in song.formats {
-                var item: [String: Any] = [:]
-                if let size = format.size { item["size"] = size }
-                formatMap[format.token] = item
-            }
             info["songmid"] = song.songID
             info["copyrightId"] = song.copyrightID
             info["name"] = song.title
@@ -319,12 +298,24 @@ struct CustomUnblockSource: UnblockSource {
             info["albumId"] = song.albumID
             info["interval"] = interval(song.durationMS)
             info["img"] = song.coverURL
-            info["types"] = types
-            info["_types"] = formatMap
+            applyFormats(song.formats, to: &info)
         default:
             return nil
         }
         return info
+    }
+
+    private static func applyFormats(_ formats: [LXSourceAudioFormat], to info: inout [String: Any]) {
+        info["types"] = formats.map { format -> [String: Any] in
+            var item: [String: Any] = ["type": format.token]
+            if let size = format.size { item["size"] = size }
+            return item
+        }
+        info["_types"] = formats.reduce(into: [String: [String: Any]]()) { result, format in
+            var item: [String: Any] = [:]
+            if let size = format.size { item["size"] = size }
+            result[format.token] = item
+        }
     }
 
     private static func interval(_ durationMS: Int) -> String {

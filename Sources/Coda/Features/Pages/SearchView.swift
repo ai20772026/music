@@ -711,6 +711,52 @@ struct SearchView: View {
     private func scopeChip(_ title: String, selected: Bool, color: Color,
                            systemImage: String? = nil,
                            action: @escaping () -> Void) -> some View {
+        SearchOptionChip(title: title, selected: selected, color: color,
+                         systemImage: systemImage, action: action)
+    }
+
+    private var searchablePlatforms: [AppPlatform] {
+        var seenNames = Set<String>()
+        return AppPlatformRegistry.all().filter { platform in
+            if let provider = platform.provider, !provider.supports(.searchSongs) { return false }
+            let key = platform.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            return !key.isEmpty && seenNames.insert(key).inserted
+        }
+    }
+}
+
+private struct SearchTabPicker: View {
+    @ObservedObject var model: SearchViewModel
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Spacing.small) {
+                ForEach(SearchViewModel.Tab.allCases) { tab in
+                    SearchOptionChip(
+                        title: tab.rawValue,
+                        selected: model.tab == tab,
+                        color: Theme.accent
+                    ) {
+                        model.tab = tab
+                    }
+                }
+            }
+            .padding(.horizontal, Theme.Layout.contentInset)
+        }
+        .accessibilityIdentifier("searchResultCategoryPicker")
+        .aboveHorizontalScroller()
+    }
+}
+
+private struct SearchOptionChip: View {
+    let title: String
+    let selected: Bool
+    let color: Color
+    var systemImage: String? = nil
+    let action: () -> Void
+
+    var body: some View {
         Button(action: action) {
             HStack(spacing: Theme.Spacing.tight) {
                 if let systemImage {
@@ -731,33 +777,6 @@ struct SearchView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-    }
-
-    private var searchablePlatforms: [AppPlatform] {
-        var seenNames = Set<String>()
-        return AppPlatformRegistry.all().filter { platform in
-            if let provider = platform.provider, !provider.supports(.searchSongs) { return false }
-            let key = platform.name.trimmingCharacters(in: .whitespacesAndNewlines)
-                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-            return !key.isEmpty && seenNames.insert(key).inserted
-        }
-    }
-}
-
-private struct SearchTabPicker: View {
-    @ObservedObject var model: SearchViewModel
-
-    var body: some View {
-        Picker("", selection: $model.tab) {
-            ForEach(SearchViewModel.Tab.allCases) { tab in
-                Text(LocalizedStringKey(tab.rawValue)).tag(tab)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .padding(.horizontal, Theme.Layout.contentInset)
-        .accessibilityIdentifier("searchResultCategoryPicker")
-        .aboveHorizontalScroller()
     }
 }
 

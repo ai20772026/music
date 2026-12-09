@@ -6,7 +6,6 @@ struct PlayerBar: View {
     var body: some View {
         DockedPlayerBar()
             .modifier(DesktopFloatingSurface())
-            .modifier(NowPlayingZoomSourceReporter(cornerRadius: 26))
             .padding(.horizontal, Theme.Layout.playerBarHorizontalMargin)
             .padding(.bottom, Theme.Layout.playerBarBottomMargin)
     }
@@ -19,6 +18,7 @@ private struct DockedPlayerBar: View {
     @EnvironmentObject private var player: PlayerService
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var settings: SettingsManager
+    var transitionNamespace: Namespace.ID? = nil
 
     var body: some View {
         GeometryReader { proxy in
@@ -56,7 +56,7 @@ private struct DockedPlayerBar: View {
             #endif
         } label: {
             HStack(spacing: Theme.Spacing.control) {
-                MiniPlayerArtwork(size: 40)
+                nowPlayingArtwork
                 VStack(alignment: .leading, spacing: 3) {
                     Text(player.currentTrack?.name ?? String(localized: "未在播放"))
                         .font(Theme.Typography.trackTitle)
@@ -76,6 +76,17 @@ private struct DockedPlayerBar: View {
         .buttonStyle(.plain)
         .accessibilityHint("打开完整播放器")
         .accessibilityIdentifier("iPadOpenNowPlaying")
+    }
+
+    @ViewBuilder
+    private var nowPlayingArtwork: some View {
+        #if os(iOS)
+        MiniPlayerArtwork(size: 40)
+            .nowPlayingTransitionSource(in: transitionNamespace)
+        #else
+        MiniPlayerArtwork(size: 40)
+            .modifier(NowPlayingZoomSourceReporter(cornerRadius: 20))
+        #endif
     }
 
     private func controls(showsPanelControls: Bool) -> some View {
@@ -446,9 +457,8 @@ struct IPadDockedPlayerBar: View {
     @Environment(\.nowPlayingTransitionNamespace) private var transitionNamespace
 
     var body: some View {
-        DockedPlayerBar()
+        DockedPlayerBar(transitionNamespace: transitionNamespace)
             .modifier(IPadFloatingSurface())
-            .nowPlayingTransitionSource(in: transitionNamespace)
             .accessibilityIdentifier("iPadPlayerDock")
     }
 }

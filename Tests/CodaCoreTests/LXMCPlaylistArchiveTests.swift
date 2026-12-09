@@ -151,6 +151,31 @@ struct LXMCPlaylistArchiveTests {
         #expect(track.platformSong?.source == .qq)
         #expect(track.platformSong?.qqMid == "song-mid")
     }
+
+    @Test func preservesMiguAndKuwoReferencesForDirectPlayback() throws {
+        let migu = LXMCTrackReference(
+            name: "Migu Song",
+            singer: "Artist",
+            id: "migu-song",
+            source: "mg",
+            meta: LXMCTrackMetadata(songID: "migu-song", copyrightID: "copyright-1")
+        )
+        let kuwo = LXMCTrackReference(
+            name: "Kuwo Song",
+            singer: "Artist",
+            id: "kuwo-song",
+            source: "kw",
+            meta: LXMCTrackMetadata(songID: "kuwo-song")
+        )
+
+        let miguTrack = try #require(migu.localFavoriteTrack)
+        let kuwoTrack = try #require(kuwo.localFavoriteTrack)
+
+        #expect(miguTrack.platformSong?.source == .migu)
+        #expect(miguTrack.platformSong?.migu?.copyrightID == "copyright-1")
+        #expect(kuwoTrack.platformSong?.source == .kuwo)
+        #expect(kuwoTrack.platformSong?.kuwo?.songID == "kuwo-song")
+    }
 }
 
 @Suite("LXMC local favorites import")

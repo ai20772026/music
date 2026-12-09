@@ -53,4 +53,15 @@ struct MusicServiceCatalogTests {
         #expect(MusicProvider.kugou.supports(.favoriteChanges))
         #expect(MusicProvider.kugou.homeDiscoverySlots == [.playlists, .trending, .forYou, .newSongs, .hiddenGems])
     }
+
+    @Test func miguAndKuwoExposeSearchAndConfiguredPlaybackOnly() {
+        for provider: MusicProvider in [.migu, .kuwo] {
+            #expect(provider.supports(.searchSongs))
+            #expect(provider.supports(.playback))
+            #expect(provider.supports(.audioQualities))
+            #expect(!provider.supports(.login))
+            #expect(!provider.supports(.searchArtists))
+            #expect(!provider.supports(.lyrics))
+        }
+    }
 }
