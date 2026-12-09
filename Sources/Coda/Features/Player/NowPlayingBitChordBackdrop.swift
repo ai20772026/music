@@ -158,43 +158,123 @@ private struct ArtworkBottomBlendLayer: View {
             : .easeOut(duration: 0.45)
     }
 
-    var body: some View {
+    private var gradientStartPoint: UnitPoint {
+        let shift = CGFloat(palette.gradientDirection) * 0.24
+        return UnitPoint(x: 0.5 - shift, y: 0)
+    }
+
+    private var gradientEndPoint: UnitPoint {
+        let shift = CGFloat(palette.gradientDirection) * 0.24
+        return UnitPoint(x: 0.5 + shift, y: 1)
+    }
+
+    private var edgeBandWidth: CGFloat {
+        0.22 + CGFloat(palette.edgeContrast) * 0.18
+    }
+
+    private var transitionSoftness: CGFloat {
+        0.28 + CGFloat(palette.edgeContrast) * 0.12 + CGFloat(palette.highlightStrength) * 0.05
+    }
+
+    private var blurRadius: CGFloat {
+        blend.blurRadius + CGFloat(palette.edgeContrast) * 2
+    }
+
+    private var dispersionOffset: CGFloat {
+        0.35 + CGFloat(palette.edgeContrast) * 0.85 + CGFloat(palette.highlightStrength) * 0.4
+    }
+
+    private var dispersionOpacity: Double {
+        0.018 + palette.edgeContrast * 0.022 + palette.highlightStrength * 0.016
+    }
+
+    private var gradient: LinearGradient {
         LinearGradient(
             stops: [
                 .init(color: palette.main, location: 0),
-                .init(color: palette.main, location: 0.46),
+                .init(color: palette.main, location: 1 - edgeBandWidth),
                 .init(color: palette.edge, location: 1)
             ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
+            startPoint: gradientStartPoint,
+            endPoint: gradientEndPoint
         )
-        .overlay {
-            LinearGradient(
-                colors: [.black.opacity(0.12), .black.opacity(0.28)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+    }
+
+    private var gradientMask: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: .clear, location: 0),
+                .init(color: .black.opacity(0.72), location: blend.gradientStart),
+                .init(color: .black, location: min(1, blend.gradientStart + transitionSoftness)),
+                .init(color: .black, location: 1)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    var body: some View {
+        ZStack {
+            gradient
+                .overlay {
+                    LinearGradient(
+                        colors: [.black.opacity(0.025), .black.opacity(0.08)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                .mask { gradientMask }
+                .blur(radius: blurRadius)
+
+            chromaticChannel(.red, offset: -dispersionOffset)
+            chromaticChannel(.green, offset: 0)
+            chromaticChannel(.blue, offset: dispersionOffset)
+
+            ArtworkFrostedGrain()
+                .mask { gradientMask }
+                .opacity(0.14)
         }
-        .mask {
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: .black.opacity(0.72), location: blend.gradientStart),
-                    .init(color: .black, location: min(1, blend.gradientStart + 0.32)),
-                    .init(color: .black, location: 1)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        .blur(radius: blend.blurRadius)
-        .opacity(blend.bottomOpacity * (breathing ? 1.035 : 0.965))
-        .animation(.easeInOut(duration: 0.85), value: palette)
+        .compositingGroup()
+        .opacity(blend.bottomOpacity * (0.94 + palette.highlightStrength * 0.08)
+                 * (breathing ? 1.035 : 0.965))
+        .animation(.easeInOut(duration: 0.32), value: palette)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: blend)
         .animation(breathingAnimation, value: breathing)
         .onAppear { breathing = shouldBreathe }
         .onChange(of: isPlaying) { _ in breathing = shouldBreathe }
         .onChange(of: reduceMotion) { _ in breathing = shouldBreathe }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func chromaticChannel(_ tint: Color, offset: CGFloat) -> some View {
+        gradient
+            .colorMultiply(tint)
+            .mask { gradientMask }
+            .blur(radius: min(2, blurRadius * 0.08))
+            .offset(x: offset, y: offset * 0.18)
+            .blendMode(.screen)
+            .opacity(dispersionOpacity)
+    }
+}
+
+private struct ArtworkFrostedGrain: View {
+    var body: some View {
+        Canvas { context, size in
+            for index in 0..<96 {
+                let x = CGFloat((index * 73 + 19) % 997) / 997 * size.width
+                let y = CGFloat((index * 199 + 31) % 991) / 991 * size.height
+                let diameter: CGFloat = index.isMultiple(of: 3) ? 0.8 : 0.55
+                let rect = CGRect(x: x, y: y, width: diameter, height: diameter)
+                let color = index.isMultiple(of: 2)
+                    ? Color.white.opacity(0.24)
+                    : Color.black.opacity(0.16)
+                context.fill(Path(ellipseIn: rect), with: .color(color))
+            }
+        }
+        .blendMode(.softLight)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 #endif

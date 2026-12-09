@@ -44,7 +44,7 @@ struct NowPlayingPortraitArtwork: View {
                     reloadID: animatedArtworkRevision,
                     fitsFrame: !isFullBleed,
                     restartOnForeground: true,
-                    samplesBottomColors: isPlaying,
+                    samplesBottomColors: true,
                     onBottomColorChange: onBottomColorChange
                 )
             }

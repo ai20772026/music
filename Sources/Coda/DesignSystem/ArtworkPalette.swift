@@ -19,6 +19,23 @@ struct ArtworkColors: Equatable {
 struct ArtworkBottomPalette: Equatable {
     let main: Color
     let edge: Color
+    let gradientDirection: Double
+    let edgeContrast: Double
+    let highlightStrength: Double
+
+    init(
+        main: Color,
+        edge: Color,
+        gradientDirection: Double = 0,
+        edgeContrast: Double = 0,
+        highlightStrength: Double = 0
+    ) {
+        self.main = main
+        self.edge = edge
+        self.gradientDirection = min(1, max(-1, gradientDirection))
+        self.edgeContrast = min(1, max(0, edgeContrast))
+        self.highlightStrength = min(1, max(0, highlightStrength))
+    }
 }
 
 enum ArtworkPalette {

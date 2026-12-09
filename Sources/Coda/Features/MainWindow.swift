@@ -106,7 +106,7 @@ struct MainWindow: View {
                             (scenePhase == .active ? horizontalSizeClass : (activeSizeClass ?? horizontalSizeClass)))
                     .frame(width: size.width, height: size.height)
                     .background {
-                        if pageBackgroundEnabled {
+                        if showsPageArtworkBackground {
                             GeometryReader { geometry in
                                 appPageBackground(
                                     baseColor: Theme.LikedMusic.background(colorScheme),
@@ -277,7 +277,7 @@ struct MainWindow: View {
     private func appPageBackground(baseColor: Color, size: CGSize) -> some View {
         ZStack {
             baseColor
-            if pageBackgroundEnabled {
+            if showsPageArtworkBackground {
                 FlowingPaletteArtwork(
                     palette: ArtworkPalette.flowingColors(fromHex: pageBackgroundColorHex),
                     paletteKey: "profile-\(pageBackgroundColorHex)",
@@ -290,6 +290,19 @@ struct MainWindow: View {
         }
         .frame(width: size.width, height: size.height)
         .ignoresSafeArea(.container)
+    }
+
+    private var showsPageArtworkBackground: Bool {
+        guard pageBackgroundEnabled else { return false }
+        if path.last?.isSettingsPage == true { return true }
+        guard path.isEmpty else { return false }
+        if compactWindowLayout && compactLibraryVisible { return true }
+        switch selection {
+        case .home, .explore, .search, .my, .settings:
+            return true
+        default:
+            return false
+        }
     }
 
     @ViewBuilder
@@ -445,7 +458,7 @@ struct MainWindow: View {
                     .padding(.top, DesktopChromeLayout.topInset)
                     .padding(.bottom, SidebarLayout.outerInset)
             }
-            .background(pageBackgroundEnabled ? Color.clear : Theme.LikedMusic.background(colorScheme))
+            .background(showsPageArtworkBackground ? Color.clear : Theme.LikedMusic.background(colorScheme))
             .onAppear { mainColumnGeometry.update(layout) }
             .onChange(of: layout) { mainColumnGeometry.update($0) }
         }
@@ -486,7 +499,7 @@ struct MainWindow: View {
                     .padding(.bottom, legacySystemInsets.bottom + legacyKeyboardOverlap)
             }
             .background(
-                (pageBackgroundEnabled ? Color.clear : Color(uiColor: .systemBackground))
+                (showsPageArtworkBackground ? Color.clear : Color(uiColor: .systemBackground))
                     .ignoresSafeArea()
             )
             .onAppear { mainColumnGeometry.update(layout) }

@@ -321,10 +321,15 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                         self.sampledBottomPalette = palette
                     }
                 }
-                do { try await Task.sleep(nanoseconds: 1_000_000_000) }
+                do { try await Task.sleep(nanoseconds: 250_000_000) }
                 catch { return }
             }
         }
+    }
+
+    private struct ColorSample {
+        let color: Color
+        let luminance: Double
     }
 
     private static func bottomPalette(in pixelBuffer: CVPixelBuffer) -> ArtworkBottomPalette? {
@@ -339,12 +344,14 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         let pixels = baseAddress.assumingMemoryBound(to: UInt8.self)
         let xStep = max(1, width / 28)
         let yStep = max(1, height / 64)
+        let columns = (width / 5)..<(width * 4 / 5)
+        let middleColumn = (columns.lowerBound + columns.upperBound) / 2
         let edgeStart = max(0, height - yStep * 8)
         let mainStart = max(0, height - yStep * 24)
         let main = averageColor(
             pixels,
             bytesPerRow: bytesPerRow,
-            width: width,
+            columns: columns,
             xStep: xStep,
             yStep: yStep,
             rows: mainStart..<edgeStart
@@ -352,30 +359,60 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         let edge = averageColor(
             pixels,
             bytesPerRow: bytesPerRow,
-            width: width,
+            columns: columns,
             xStep: xStep,
             yStep: yStep,
             rows: edgeStart..<height
         )
-        guard let main, let edge else { return nil }
-        return ArtworkBottomPalette(main: main, edge: edge)
+        let left = averageColor(
+            pixels,
+            bytesPerRow: bytesPerRow,
+            columns: columns.lowerBound..<middleColumn,
+            xStep: xStep,
+            yStep: yStep,
+            rows: edgeStart..<height
+        )
+        let right = averageColor(
+            pixels,
+            bytesPerRow: bytesPerRow,
+            columns: middleColumn..<columns.upperBound,
+            xStep: xStep,
+            yStep: yStep,
+            rows: edgeStart..<height
+        )
+        guard let main, let edge, let left, let right else { return nil }
+
+        let horizontalDifference = right.luminance - left.luminance
+        let gradientDirection = min(1, max(-1, horizontalDifference * 2.5))
+        let edgeContrast = min(
+            1,
+            abs(edge.luminance - main.luminance) * 1.5 + abs(horizontalDifference) * 1.5
+        )
+        let highlightStrength = min(1, max(0, (edge.luminance - 0.58) / 0.42))
+        return ArtworkBottomPalette(
+            main: main.color,
+            edge: edge.color,
+            gradientDirection: gradientDirection,
+            edgeContrast: edgeContrast,
+            highlightStrength: highlightStrength
+        )
     }
 
     private static func averageColor(
         _ pixels: UnsafePointer<UInt8>,
         bytesPerRow: Int,
-        width: Int,
+        columns: Range<Int>,
         xStep: Int,
         yStep: Int,
         rows: Range<Int>
-    ) -> Color? {
+    ) -> ColorSample? {
         var red = 0.0
         var green = 0.0
         var blue = 0.0
         var count = 0.0
 
         for y in stride(from: rows.lowerBound, to: rows.upperBound, by: yStep) {
-            for x in stride(from: width / 5, to: width * 4 / 5, by: xStep) {
+            for x in stride(from: columns.lowerBound, to: columns.upperBound, by: xStep) {
                 let offset = y * bytesPerRow + x * 4
                 blue += Double(pixels[offset]) / 255
                 green += Double(pixels[offset + 1]) / 255
@@ -384,7 +421,13 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             }
         }
         guard count > 0 else { return nil }
-        return Color(red: red / count, green: green / count, blue: blue / count)
+        let averageRed = red / count
+        let averageGreen = green / count
+        let averageBlue = blue / count
+        return ColorSample(
+            color: Color(red: averageRed, green: averageGreen, blue: averageBlue),
+            luminance: 0.2126 * averageRed + 0.7152 * averageGreen + 0.0722 * averageBlue
+        )
     }
 
     private func seekToStartAndPlay(_ player: AVPlayer) {

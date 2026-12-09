@@ -154,6 +154,23 @@ extension Destination {
         guard case .sidebar(let item) = self else { return nil }
         return item
     }
+
+    var isSettingsPage: Bool {
+        switch self {
+        case .sidebar(.settings), .settingsStorage, .settingsAbout:
+            return true
+        #if os(iOS)
+        case .settingsMiscellaneous:
+            return true
+        #endif
+        #if os(macOS)
+        case .shortcuts:
+            return true
+        #endif
+        default:
+            return false
+        }
+    }
 }
 
 extension Array where Element == Destination {

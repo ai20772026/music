@@ -1020,17 +1020,6 @@ public struct IOSMainWindow: View {
             }
         } else {
             tabInterface
-                .background {
-                    if pageBackgroundEnabled {
-                        GeometryReader { geometry in
-                            appPageBackground(
-                                baseColor: Theme.LikedMusic.background(resolvedColorScheme),
-                                size: geometry.size
-                            )
-                        }
-                        .ignoresSafeArea()
-                    }
-                }
                 .overlay {
                     let path = binding(for: selectedTab)
                     Group {
@@ -1376,12 +1365,32 @@ public struct IOSMainWindow: View {
         _ tab: IOSTab,
         @ViewBuilder _ content: () -> Content
     ) -> some View {
+        let showsPageBackground = shouldShowPageArtworkBackground(for: tab)
         NavigationStack(path: binding(for: tab)) {
-            content()
-                .appDestinations()
+            ZStack {
+                if showsPageBackground {
+                    GeometryReader { geometry in
+                        appPageBackground(
+                            baseColor: Theme.LikedMusic.background(resolvedColorScheme),
+                            size: geometry.size
+                        )
+                    }
+                    .ignoresSafeArea(.container)
+                }
+                content()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .appDestinations()
         }
         // The title bar goes too; `landscapeBackButton` stands in for its back button.
         .environment(\.phoneLandscapeChrome, isPhoneLandscape)
+    }
+
+    private func shouldShowPageArtworkBackground(for tab: IOSTab) -> Bool {
+        guard pageBackgroundEnabled, tab == selectedTab else { return false }
+        let path = binding(for: tab).wrappedValue
+        if path.isEmpty { return true }
+        return path.last?.isSettingsPage == true
     }
 
     /// Every tab stays mounted. The shown one sits in place and the others wait off to
