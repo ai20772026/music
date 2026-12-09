@@ -7,7 +7,10 @@ import WidgetKit
 struct NowPlayingLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: NowPlayingActivityAttributes.self) { context in
-            LockScreenNowPlayingActivity(state: context.state)
+            Link(destination: NowPlayingActivityLink.url) {
+                LockScreenNowPlayingActivity(state: context.state)
+            }
+                .buttonStyle(.plain)
                 .widgetURL(NowPlayingActivityLink.url)
                 .activityBackgroundTint(Color(red: 0.12, green: 0.12, blue: 0.15))
                 .activitySystemActionForegroundColor(.white)
@@ -89,13 +92,10 @@ private struct ActivityPlaybackProgress: View {
     let state: NowPlayingActivityAttributes.ContentState
 
     var body: some View {
-        Group {
-            if state.isPlaying {
-                ProgressView(timerInterval: state.playbackInterval, countsDown: false)
-            } else {
-                ProgressView(value: min(state.elapsed, state.duration), total: max(state.duration, 1))
-            }
-        }
+        ProgressView(
+            value: min(max(state.elapsed, 0), max(state.duration, 1)),
+            total: max(state.duration, 1)
+        )
         .tint(.white)
     }
 }

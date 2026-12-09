@@ -16,20 +16,11 @@ struct NowPlayingPortraitArtwork: View {
     let isPlaying: Bool
     var isFullBleed = false
     var showsStillImage = true
-    var onBottomColorChange: ((Color) -> Void)?
 
     @State private var bounceScale: CGFloat = 1
 
     var body: some View {
         ZStack {
-            Rectangle().fill(.white.opacity(0.06))
-                .overlay {
-                    if image == nil, animatedArtworkURL == nil, showsStillImage {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 48, weight: .light))
-                            .foregroundStyle(.white.opacity(0.3))
-                    }
-                }
             if showsStillImage, let image {
                 Image(platformImage: image)
                     .resizable()
@@ -42,8 +33,7 @@ struct NowPlayingPortraitArtwork: View {
                     isPlaying: true,
                     reloadID: animatedArtworkRevision,
                     fitsFrame: !isFullBleed,
-                    restartOnForeground: true,
-                    onBottomColorChange: onBottomColorChange
+                    restartOnForeground: true
                 )
             }
         }
@@ -52,31 +42,6 @@ struct NowPlayingPortraitArtwork: View {
             cornerRadius: isFullBleed ? 0 : 12,
             style: .continuous
         ))
-        .mask {
-            if isFullBleed {
-                LinearGradient(stops: [
-                    .init(color: .black, location: 0),
-                    .init(color: .black, location: 0.9),
-                    .init(color: .clear, location: 1)
-                ], startPoint: .top, endPoint: .bottom)
-            } else {
-                Rectangle().fill(.black)
-            }
-        }
-        .mask {
-            if isFullBleed {
-                LinearGradient(stops: (0...16).map { index in
-                    let progress = Double(index) / 16
-                    let smooth = progress * progress * progress * (progress * (progress * 6 - 15) + 10)
-                    return Gradient.Stop(
-                        color: .black.opacity(1 - smooth),
-                        location: CGFloat(0.58 + progress * 0.42)
-                    )
-                }, startPoint: .top, endPoint: .bottom)
-            } else {
-                Rectangle().fill(.black)
-            }
-        }
         .scaleEffect(bounceScale)
         .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius, y: shadowOffset)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isPlaying)

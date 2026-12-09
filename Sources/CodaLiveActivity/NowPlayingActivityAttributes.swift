@@ -44,13 +44,6 @@ public struct NowPlayingActivityAttributes: ActivityAttributes {
             self.isPlaying = isPlaying
             self.updatedAt = updatedAt
         }
-
-        public var playbackInterval: ClosedRange<Date> {
-            let safeDuration = max(duration, 1)
-            let safeElapsed = min(max(elapsed, 0), safeDuration)
-            let start = updatedAt.addingTimeInterval(-safeElapsed)
-            return start...start.addingTimeInterval(safeDuration)
-        }
     }
 
     public let sessionID: UUID
