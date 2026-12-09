@@ -137,13 +137,20 @@ final class NowPlayingLiveActivityManager {
         _ activity: Activity<NowPlayingActivityAttributes>,
         reason: String
     ) async {
-        guard activity.activityState == .active || activity.activityState == .stale else {
+        guard activity.activityState == .active || isStale(activity) else {
             log(activity, action: "Skipping end: \(reason)")
             return
         }
         log(activity, action: "Ending: \(reason)")
         await activity.end(using: nil, dismissalPolicy: .immediate)
         log(activity, action: "Ended: \(reason)")
+    }
+
+    private func isStale(_ activity: Activity<NowPlayingActivityAttributes>) -> Bool {
+        if #available(iOS 16.2, *) {
+            return activity.activityState == .stale
+        }
+        return false
     }
 
     private func log(_ activity: Activity<NowPlayingActivityAttributes>, action: String) {
