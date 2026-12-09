@@ -2,6 +2,12 @@
 import ActivityKit
 import Foundation
 
+public enum NowPlayingActivityLink {
+    public static let scheme = "com.hhlz.hhy.now-playing"
+    public static let host = "now-playing"
+    public static let url = URL(string: "\(scheme)://\(host)")!
+}
+
 @available(iOS 16.1, *)
 public struct NowPlayingActivityAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {

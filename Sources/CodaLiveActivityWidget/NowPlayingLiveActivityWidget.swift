@@ -48,10 +48,6 @@ struct NowPlayingLiveActivityWidget: Widget {
     }
 }
 
-private enum NowPlayingActivityLink {
-    static let url = URL(string: "coda://now-playing")!
-}
-
 private struct LockScreenNowPlayingActivity: View {
     let state: NowPlayingActivityAttributes.ContentState
 

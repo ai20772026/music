@@ -33,7 +33,7 @@ struct NowPlayingPortraitArtwork: View {
             if showsStillImage, let image {
                 Image(platformImage: image)
                     .resizable()
-                    .aspectRatio(contentMode: isFullBleed ? .fill : .fit)
+                    .aspectRatio(contentMode: .fill)
             }
             if let animatedArtworkURL {
                 AnimatedArtworkVideo(
@@ -49,7 +49,7 @@ struct NowPlayingPortraitArtwork: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(RoundedRectangle(
-            cornerRadius: isArtworkPage && !isFullBleed ? 12 : 0,
+            cornerRadius: isFullBleed ? 0 : 12,
             style: .continuous
         ))
         .mask {
