@@ -23,7 +23,8 @@ final class NowPlayingLiveActivityManager {
         album: String,
         duration: TimeInterval,
         elapsed: TimeInterval,
-        isPlaying: Bool
+        isPlaying: Bool,
+        artworkData: Data? = nil
     ) {
         guard #available(iOS 16.1, *) else { return }
 
@@ -35,7 +36,8 @@ final class NowPlayingLiveActivityManager {
             duration: max(0, duration),
             elapsed: max(0, elapsed),
             isPlaying: isPlaying,
-            updatedAt: Date()
+            updatedAt: Date(),
+            artworkData: artworkData
         )
         guard shouldPublish(state) else { return }
         lastEnqueuedState = state
@@ -61,6 +63,7 @@ final class NowPlayingLiveActivityManager {
             || previous.title != state.title
             || previous.artist != state.artist
             || previous.album != state.album
+            || previous.artworkData != state.artworkData
             || abs(previous.duration - state.duration) >= 1
         guard !metadataChanged, previous.isPlaying == state.isPlaying else { return true }
         let expectedElapsed = previous.elapsed

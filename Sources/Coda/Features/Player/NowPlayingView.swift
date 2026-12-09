@@ -63,6 +63,7 @@ struct NowPlayingView: View {
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitArtworkVideoFrame: CGRect = .zero
+    @State private var portraitArtworkBottomColor: Color?
     @State private var portraitArtworkTransitionReady = false
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
@@ -163,6 +164,7 @@ struct NowPlayingView: View {
         }
         #endif
         .onChange(of: player.currentTrack?.id) { _ in
+            portraitArtworkBottomColor = nil
             if playlistTrack != nil { playlistTrack = player.currentTrack }
             iPadComments = iPadPanel == .comments
                 ? player.currentTrack.map { SongCommentsStore(trackID: $0.id) } : nil
@@ -223,24 +225,40 @@ struct NowPlayingView: View {
         #endif
     }
 
+    private var backdropBottomColor: Color {
+        #if os(iOS)
+        portraitArtworkBottomColor ?? colors.secondary
+        #else
+        colors.secondary
+        #endif
+    }
+
     private var backdrop: some View {
         Group {
-            #if os(iOS)
-            Color.black
-                .ignoresSafeArea()
-            #else
             if settings.nowPlayingArtworkBackdropEnabled {
+                #if os(iOS)
+                NowPlayingBitChordBackdrop(
+                    artwork: artworkImage,
+                    colors: colors,
+                    playing: player.isPlaying,
+                    animatedArtworkColor: portraitArtworkBottomColor
+                )
+                #else
                 NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
                                           colors: colors, playing: player.isPlaying)
+                #endif
             } else {
                 LinearGradient(
-                    colors: [colors.primary.opacity(0.58), colors.secondary.opacity(0.72), .black],
+                    colors: [
+                        colors.primary.opacity(0.58),
+                        colors.secondary.opacity(0.72),
+                        backdropBottomColor
+                    ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 .ignoresSafeArea()
             }
-            #endif
         }
         .environment(\.colorScheme, backgroundColorScheme)
     }
@@ -509,10 +527,6 @@ struct NowPlayingView: View {
                 .animation(reducePlayerMotion ? nil : PortraitPageMotion.smooth(
                     duration: showsArtwork ? 0.22 : 0.24).delay(showsArtwork ? 0.07 : 0), value: showsArtwork)
 
-            if showsArtwork && portraitUsesAnimatedArtwork {
-                portraitAnimatedControlsDeck(height: size.height)
-            }
-
             // One controls tree remains in place for both content presentations.
             Group {
                 if showsFullControls {
@@ -714,7 +728,8 @@ struct NowPlayingView: View {
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying,
                 isFullBleed: isFullBleed,
-                showsStillImage: !usesAnimatedArtwork
+                showsStillImage: !usesAnimatedArtwork,
+                onBottomColorChange: { color in portraitArtworkBottomColor = color }
             )
                 .frame(width: displayedFrame.width, height: displayedFrame.height)
                 .position(x: displayedFrame.midX, y: displayedFrame.midY)
@@ -735,24 +750,6 @@ struct NowPlayingView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
-    }
-
-    private func portraitAnimatedControlsDeck(height: CGFloat) -> some View {
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-            Rectangle().fill(.black.opacity(0.5))
-        }
-        .mask {
-            LinearGradient(stops: [
-                .init(color: .clear, location: 0),
-                .init(color: .black, location: 0.28),
-                .init(color: .black, location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-        }
-        .frame(height: height * 0.56)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     @ViewBuilder

@@ -1,25 +1,23 @@
 import ActivityKit
 import CodaLiveActivity
 import SwiftUI
+import UIKit
 import WidgetKit
 
 @main
 struct NowPlayingLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: NowPlayingActivityAttributes.self) { context in
-            Link(destination: NowPlayingActivityLink.url) {
-                LockScreenNowPlayingActivity(state: context.state)
-            }
-                .buttonStyle(.plain)
+            LockScreenNowPlayingActivity(state: context.state)
                 .widgetURL(NowPlayingActivityLink.url)
                 .activityBackgroundTint(Color(red: 0.12, green: 0.12, blue: 0.15))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: "music.note")
-                        .font(.title2)
-                        .foregroundStyle(.white)
+                    ActivityArtwork(data: context.state.artworkData)
+                        .frame(width: 34, height: 34)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -40,11 +38,15 @@ struct NowPlayingLiveActivityWidget: Widget {
                     ActivityPlaybackProgress(state: context.state)
                 }
             } compactLeading: {
-                Image(systemName: "music.note")
+                ActivityArtwork(data: context.state.artworkData)
+                    .frame(width: 18, height: 18)
+                    .clipShape(Circle())
             } compactTrailing: {
                 Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill")
             } minimal: {
-                Image(systemName: "music.note")
+                ActivityArtwork(data: context.state.artworkData)
+                    .frame(width: 18, height: 18)
+                    .clipShape(Circle())
             }
             .widgetURL(NowPlayingActivityLink.url)
         }
@@ -57,10 +59,9 @@ private struct LockScreenNowPlayingActivity: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                Image(systemName: "music.note")
-                    .font(.title2)
-                    .foregroundStyle(.white)
+                ActivityArtwork(data: state.artworkData)
                     .frame(width: 42, height: 42)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(state.title)
@@ -85,6 +86,28 @@ private struct LockScreenNowPlayingActivity: View {
         }
         .padding(.vertical, 6)
         .foregroundStyle(.white)
+    }
+}
+
+private struct ActivityArtwork: View {
+    let data: Data?
+
+    var body: some View {
+        Group {
+            if let data, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "music.note")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(.white)
+                    .padding(4)
+                    .background(.white.opacity(0.14))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

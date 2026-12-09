@@ -14,7 +14,7 @@ struct NowPlayingBitChordBackdrop: View {
     private var meshColors: [Color] {
         let palette = ArtworkPalette.flowingColors(fromHex: colors.accentHex)
         return [
-            animatedArtworkColor ?? colors.primary,
+            animatedArtworkColor ?? colors.secondary,
             colors.secondary,
             palette[0],
             palette[2],
@@ -30,7 +30,15 @@ struct NowPlayingBitChordBackdrop: View {
                 let palette = meshColors
 
                 ZStack {
-                    Color.black
+                    LinearGradient(
+                        stops: [
+                            .init(color: colors.primary.opacity(0.72), location: 0),
+                            .init(color: colors.secondary.opacity(0.78), location: 0.56),
+                            .init(color: palette[0], location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                     if let artwork {
                         Image(platformImage: artwork)
                             .resizable()
@@ -66,12 +74,6 @@ struct NowPlayingBitChordBackdrop: View {
                             )
                             .blendMode(.screen)
                     }
-
-                    LinearGradient(
-                        colors: [.black.opacity(0.18), .clear, .black.opacity(0.42)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
                 }
                 .frame(width: size.width, height: size.height)
                 .animation(.easeInOut(duration: 0.8), value: colors)

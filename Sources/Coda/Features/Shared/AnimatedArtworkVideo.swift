@@ -18,6 +18,7 @@ struct AnimatedArtworkVideo: View {
     var fitsFrame = false
     var preferredPeakBitRate: Double = 100_000_000
     var restartOnForeground = false
+    var onBottomColorChange: ((Color) -> Void)?
 
     private var shouldPlay: Bool {
         isPlaying && !reduceMotion && applicationIsActive
@@ -48,6 +49,9 @@ struct AnimatedArtworkVideo: View {
         .onChange(of: reloadID) { _ in
             playback.restart(url: url, fallbackURL: fallbackURL, shouldPlay: shouldPlay,
                              preferredPeakBitRate: preferredPeakBitRate)
+        }
+        .onChange(of: playback.sampledBottomColor) { color in
+            if let color { onBottomColorChange?(color) }
         }
         .onChange(of: isPlaying) { _ in
             if isPlaying && shouldPlay {
@@ -107,13 +111,14 @@ struct AnimatedArtworkVideo: View {
 private final class AnimatedArtworkPlayback: ObservableObject {
     @Published private(set) var player: AVPlayer?
     @Published private(set) var isReady = false
+    @Published private(set) var sampledBottomColor: Color?
 
     private var currentURL: URL?
     private var endObserver: NSObjectProtocol?
     private var itemObservation: NSKeyValueObservation?
     private var fallbackURL: URL?
     private var videoOutput: AVPlayerItemVideoOutput?
-    private var frameMonitoringTask: Task<Void, Never>?
+    private var colorSamplingTask: Task<Void, Never>?
     private var resumeVerificationTask: Task<Void, Never>?
     private var retriedStalledResume = false
     private var seekGeneration = 0
@@ -161,7 +166,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                     guard isReady, self.shouldPlay,
                           let player = self.player else { return }
                     player.playImmediately(atRate: 1)
-                    if let videoOutput = self.videoOutput { self.startFrameMonitoring(videoOutput) }
+                    if let videoOutput = self.videoOutput { self.startColorSampling(videoOutput) }
                 }
             }
             endObserver = NotificationCenter.default.addObserver(
@@ -189,14 +194,14 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                 seekToStartAndPlay(player)
             } else {
                 player.play()
-                if let videoOutput { startFrameMonitoring(videoOutput) }
+                if let videoOutput { startColorSampling(videoOutput) }
             }
         } else {
             seekGeneration += 1
             resumeVerificationTask?.cancel()
             resumeVerificationTask = nil
-            frameMonitoringTask?.cancel()
-            frameMonitoringTask = nil
+            colorSamplingTask?.cancel()
+            colorSamplingTask = nil
             player.pause()
         }
     }
@@ -227,7 +232,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         self.shouldPlay = true
         guard item.status == .readyToPlay else {
             player.play()
-            if let videoOutput { startFrameMonitoring(videoOutput) }
+            if let videoOutput { startColorSampling(videoOutput) }
             return
         }
 
@@ -235,7 +240,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             seekToStartAndPlay(player)
         } else {
             player.playImmediately(atRate: 1)
-            if let videoOutput { startFrameMonitoring(videoOutput) }
+            if let videoOutput { startColorSampling(videoOutput) }
             verifyResumeAdvances(
                 url: activeURL,
                 fallbackURL: activeFallbackURL,
@@ -289,20 +294,61 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         }
     }
 
-    private func startFrameMonitoring(_ output: AVPlayerItemVideoOutput) {
-        frameMonitoringTask?.cancel()
-        frameMonitoringTask = Task { @MainActor [weak self, weak output] in
+    private func startColorSampling(_ output: AVPlayerItemVideoOutput) {
+        colorSamplingTask?.cancel()
+        colorSamplingTask = Task { @MainActor [weak self, weak output] in
             while !Task.isCancelled {
                 guard let self, let output else { return }
                 let itemTime = output.itemTime(forHostTime: CACurrentMediaTime())
                 if output.hasNewPixelBuffer(forItemTime: itemTime),
-                   output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) != nil {
+                   let buffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil),
+                   let color = Self.bottomColor(in: buffer) {
                     self.sampledVideoFrameCount += 1
+                    self.sampledBottomColor = color
                 }
                 do { try await Task.sleep(nanoseconds: 600_000_000) }
                 catch { return }
             }
         }
+    }
+
+    private static func bottomColor(in pixelBuffer: CVPixelBuffer) -> Color? {
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else { return nil }
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        guard width > 0, height > 0 else { return nil }
+
+        let pixels = baseAddress.assumingMemoryBound(to: UInt8.self)
+        let xStep = max(1, width / 28)
+        let yStep = max(1, height / 80)
+        let firstRow = max(0, height - yStep * 5)
+        var red = 0.0
+        var green = 0.0
+        var blue = 0.0
+        var count = 0.0
+
+        for y in stride(from: firstRow, to: height, by: yStep) {
+            for x in stride(from: width / 5, to: width * 4 / 5, by: xStep) {
+                let offset = y * bytesPerRow + x * 4
+                blue += Double(pixels[offset]) / 255
+                green += Double(pixels[offset + 1]) / 255
+                red += Double(pixels[offset + 2]) / 255
+                count += 1
+            }
+        }
+        guard count > 0 else { return nil }
+        red /= count
+        green /= count
+        blue /= count
+        let lift = max(0, 0.2 - max(red, max(green, blue)))
+        return Color(
+            red: min(1, red + lift),
+            green: min(1, green + lift),
+            blue: min(1, blue + lift)
+        )
     }
 
     private func seekToStartAndPlay(_ player: AVPlayer) {
@@ -324,7 +370,9 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                     return
                 }
                 player.playImmediately(atRate: 1)
-                if let videoOutput = self.videoOutput { self.startFrameMonitoring(videoOutput) }
+                if let videoOutput = self.videoOutput {
+                    self.startColorSampling(videoOutput)
+                }
                 if let url = self.currentURL {
                     self.verifyResumeAdvances(
                         url: url,
@@ -339,8 +387,8 @@ private final class AnimatedArtworkPlayback: ObservableObject {
 
     func stop() {
         seekGeneration += 1
-        frameMonitoringTask?.cancel()
-        frameMonitoringTask = nil
+        colorSamplingTask?.cancel()
+        colorSamplingTask = nil
         resumeVerificationTask?.cancel()
         resumeVerificationTask = nil
         if let videoOutput, let item = player?.currentItem {

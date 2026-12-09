@@ -24,6 +24,7 @@ public struct NowPlayingActivityAttributes: ActivityAttributes {
         public let elapsed: TimeInterval
         public let isPlaying: Bool
         public let updatedAt: Date
+        public let artworkData: Data?
 
         public init(
             trackID: String,
@@ -33,7 +34,8 @@ public struct NowPlayingActivityAttributes: ActivityAttributes {
             duration: TimeInterval,
             elapsed: TimeInterval,
             isPlaying: Bool,
-            updatedAt: Date
+            updatedAt: Date,
+            artworkData: Data? = nil
         ) {
             self.trackID = trackID
             self.title = title
@@ -43,6 +45,7 @@ public struct NowPlayingActivityAttributes: ActivityAttributes {
             self.elapsed = elapsed
             self.isPlaying = isPlaying
             self.updatedAt = updatedAt
+            self.artworkData = artworkData
         }
     }
 
