@@ -3,17 +3,17 @@ import SwiftUI
 #if os(iOS)
 import UIKit
 
-private struct TransparentNavigationContainerBackgroundProbe: UIViewControllerRepresentable {
-    private func makeUIViewController(context: Context) -> ProbeController {
+struct TransparentNavigationContainerBackgroundProbe: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> ProbeController {
         ProbeController()
     }
 
-    private func updateUIViewController(_ controller: ProbeController, context: Context) {
+    func updateUIViewController(_ controller: ProbeController, context: Context) {
         controller.clearContainerBackgrounds()
     }
 
     @MainActor
-    private final class ProbeController: UIViewController {
+    final class ProbeController: UIViewController {
         override func loadView() {
             let view = UIView()
             view.backgroundColor = .clear
