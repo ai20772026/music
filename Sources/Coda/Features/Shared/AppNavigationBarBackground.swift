@@ -18,24 +18,10 @@ struct TransparentPageNavigationBackground: ViewModifier {
     }
 }
 
-struct TransparentPageTabBackground: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.containerBackground(.clear, for: .tabView)
-        } else {
-            content
-        }
-    }
-}
 #else
 struct TransparentPageNavigationBackground: ViewModifier {
     let enabled: Bool
 
-    func body(content: Content) -> some View { content }
-}
-
-struct TransparentPageTabBackground: ViewModifier {
     func body(content: Content) -> some View { content }
 }
 #endif
