@@ -1392,6 +1392,7 @@ public struct IOSMainWindow: View {
             }
             .ignoresSafeArea()
         }
+        .modifier(TransparentPageTabBackground())
         // The title bar goes too; `landscapeBackButton` stands in for its back button.
         .environment(\.phoneLandscapeChrome, isPhoneLandscape)
     }

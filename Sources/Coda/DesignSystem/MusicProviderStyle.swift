@@ -34,6 +34,11 @@ extension MusicProvider {
 enum BilibiliPlatformStyle {
     static let brandColorHex = "FB7299"
     static let accentColor = Theme.color(fromHex: brandColorHex) ?? .pink
-    static let palette = ArtworkPalette.flowingColors(fromHex: brandColorHex)
+    static let palette: [Color] = [
+        Color(hue: 0.953, saturation: 0.42, brightness: 1.0),
+        Color(hue: 0.953, saturation: 0.55, brightness: 0.98),
+        Color(hue: 0.953, saturation: 0.82, brightness: 0.72),
+        Color(hue: 0.953, saturation: 0.25, brightness: 1.0),
+    ]
     static let paletteKey = "bilibili-\(brandColorHex)"
 }
