@@ -72,7 +72,8 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
     }
 
     func load(_ source: URL, identifier: Int? = nil,
-              startAt: TimeInterval = 0, autoplay: Bool = false, bufferDuration: TimeInterval = 8) async -> Bool {
+              startAt: TimeInterval = 0, autoplay: Bool = false, bufferDuration: TimeInterval = 8,
+              headers: [String: String] = [:]) async -> Bool {
         clear()
         let id = UUID()
         itemID = id
@@ -82,7 +83,7 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
         initialSeek = max(startAt, 0)
         isSeeking = true
         transition(to: .loading)
-        let format = await AudioPlaybackFormat.load(from: source)
+        let format = await AudioPlaybackFormat.load(from: source, headers: headers)
         guard itemID == id, !Task.isCancelled else { return false }
         let player = AudioPlayer(
             configuration: AudioPlayerConfiguration(
@@ -98,7 +99,7 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
         }
         return await withCheckedContinuation { continuation in
             loadContinuation = continuation
-            player.play(url: source)
+            player.play(url: source, headers: headers)
         }
     }
 

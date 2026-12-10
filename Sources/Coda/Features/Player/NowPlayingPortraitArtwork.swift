@@ -15,13 +15,11 @@ struct NowPlayingPortraitArtwork<BottomContent: View>: View {
     let animatedArtworkRevision: Int
     let isArtworkPage: Bool
     let isPlaying: Bool
-    var bottomGradientColor: Color = .black
     var bottomGradientHeight: CGFloat = 140
     var isFullBleed = false
     var showsStillImage = true
 
     @State private var bounceScale: CGFloat = 1
-    @State private var animatedArtworkBottomColor: Color?
 
     var body: some View {
         Group {
@@ -61,40 +59,41 @@ struct NowPlayingPortraitArtwork<BottomContent: View>: View {
                 if let animatedArtworkURL {
                     AnimatedArtworkVideo(
                         url: animatedArtworkURL,
-                        onBottomColorChange: { animatedArtworkBottomColor = $0 },
                         fallbackURL: animatedArtworkFallbackURL,
                         isPlaying: true,
                         reloadID: animatedArtworkRevision,
-                        fitsFrame: !isFullBleed,
+                        fitsFrame: true,
                         restartOnForeground: true
                     )
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
+            .mask(alignment: .top) {
+                if isFullBleed, animatedArtworkURL != nil {
+                    VStack(spacing: 0) {
+                        Color.white
+                        LinearGradient(
+                            stops: [
+                                .init(color: .white, location: 0),
+                                .init(color: .white.opacity(0.88), location: 0.35),
+                                .init(color: .white.opacity(0.55), location: 0.72),
+                                .init(color: .clear, location: 1)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: min(max(0, bottomGradientHeight), geometry.size.height))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    Color.white
+                }
+            }
             .overlay(alignment: .bottom) {
                 if isFullBleed {
-                    ZStack(alignment: .bottom) {
-                        if animatedArtworkURL != nil {
-                            let tint = animatedArtworkBottomColor ?? bottomGradientColor
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .clear, location: 0),
-                                    .init(color: tint.opacity(0.30), location: 0.35),
-                                    .init(color: bottomGradientColor.opacity(0.72), location: 0.65),
-                                    .init(color: bottomGradientColor.opacity(0.95), location: 0.88),
-                                    .init(color: bottomGradientColor, location: 1)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .frame(height: min(max(0, bottomGradientHeight), geometry.size.height))
-                            .frame(maxWidth: .infinity)
-                            .animation(.easeInOut(duration: 0.3), value: animatedArtworkBottomColor)
-                        }
-                        bottomContent()
-                    }
-                    .frame(maxWidth: .infinity)
-                    .allowsHitTesting(false)
+                    bottomContent()
+                        .frame(maxWidth: .infinity)
+                        .allowsHitTesting(false)
                 }
             }
         }
@@ -145,7 +144,15 @@ struct PortraitArtworkVideoFrameKey: PreferenceKey {
     }
 }
 
-struct PortraitArtworkMetadataFrameKey: PreferenceKey {
+struct PortraitArtworkArtistFrameKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next.width > 0, next.height > 0, next.maxY > value.maxY { value = next }
+    }
+}
+
+struct PortraitArtworkInfoFrameKey: PreferenceKey {
     static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         let next = nextValue()

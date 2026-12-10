@@ -30,12 +30,29 @@ struct BilibiliVideoStreamTests {
         #expect(try BilibiliIOSAPI.videoStreamURL(from: response) == expected)
     }
 
-    @Test func playerStreamRequestsUseThePlatformOriginHeaders() {
+    @Test func playerStreamRequestsUseBiliMusicMediaHeaders() {
         let headers = BilibiliIOSAPI.shared.playerHeaders()
 
-        #expect(headers["User-Agent"]?.contains("iPhone") == true)
+        #expect(headers["User-Agent"]?.contains("Chrome/140.0.0.0") == true)
         #expect(headers["Referer"] == "https://www.bilibili.com/")
-        #expect(headers["Origin"] == "https://www.bilibili.com")
+        #expect(headers["Accept-Encoding"] == "identity")
+        #expect(headers["Origin"] == nil)
+    }
+
+    @Test func audioPlaybackUsesBiliMusicPlayURLParameters() {
+        let query = Dictionary(
+            uniqueKeysWithValues: BilibiliIOSAPI.audioPlayURLQuery(bvid: "BV1234567890", cid: 123)
+        )
+
+        #expect(query == [
+            "bvid": "BV1234567890",
+            "cid": "123",
+            "qn": "80",
+            "voice_balance": "1",
+            "fnver": "0",
+            "fnval": "1040",
+            "fourk": "0",
+        ])
     }
 
     @Test func rejectsMultipleUnsegmentedProgressiveStreams() {

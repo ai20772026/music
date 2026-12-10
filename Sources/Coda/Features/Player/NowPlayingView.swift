@@ -65,7 +65,8 @@ struct NowPlayingView: View {
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitArtworkVideoFrame: CGRect = .zero
-    @State private var portraitArtworkMetadataFrame: CGRect = .zero
+    @State private var portraitArtworkArtistFrame: CGRect = .zero
+    @State private var portraitArtworkInfoFrame: CGRect = .zero
     @State private var portraitArtworkTransitionReady = false
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
@@ -576,15 +577,26 @@ struct NowPlayingView: View {
                 portraitArtworkVideoFrame = frame
             }
         }
-        .onPreferenceChange(PortraitArtworkMetadataFrameKey.self) { frame in
+        .onPreferenceChange(PortraitArtworkArtistFrameKey.self) { frame in
             guard frame.width > 0, frame.height > 0,
                   frame.minX.isFinite, frame.minY.isFinite,
                   frame.width.isFinite, frame.height.isFinite else { return }
-            if abs(frame.minX - portraitArtworkMetadataFrame.minX) > 0.5
-                || abs(frame.minY - portraitArtworkMetadataFrame.minY) > 0.5
-                || abs(frame.width - portraitArtworkMetadataFrame.width) > 0.5
-                || abs(frame.height - portraitArtworkMetadataFrame.height) > 0.5 {
-                portraitArtworkMetadataFrame = frame
+            if abs(frame.minX - portraitArtworkArtistFrame.minX) > 0.5
+                || abs(frame.minY - portraitArtworkArtistFrame.minY) > 0.5
+                || abs(frame.width - portraitArtworkArtistFrame.width) > 0.5
+                || abs(frame.height - portraitArtworkArtistFrame.height) > 0.5 {
+                portraitArtworkArtistFrame = frame
+            }
+        }
+        .onPreferenceChange(PortraitArtworkInfoFrameKey.self) { frame in
+            guard frame.width > 0, frame.height > 0,
+                  frame.minX.isFinite, frame.minY.isFinite,
+                  frame.width.isFinite, frame.height.isFinite else { return }
+            if abs(frame.minX - portraitArtworkInfoFrame.minX) > 0.5
+                || abs(frame.minY - portraitArtworkInfoFrame.minY) > 0.5
+                || abs(frame.width - portraitArtworkInfoFrame.width) > 0.5
+                || abs(frame.height - portraitArtworkInfoFrame.height) > 0.5 {
+                portraitArtworkInfoFrame = frame
             }
         }
         .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34)
@@ -671,14 +683,14 @@ struct NowPlayingView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                portraitTrackInfoRow(width: controlsWidth)
+                portraitTrackInfoRow(width: controlsWidth, reportsArtistFrame: measuresArtwork)
                     .opacity(measuresArtwork || !portraitUsesAnimatedArtwork ? 1 : 0)
                     .background {
                         if measuresArtwork {
-                            GeometryReader { metadata in
+                            GeometryReader { info in
                                 Color.clear.preference(
-                                    key: PortraitArtworkMetadataFrameKey.self,
-                                    value: metadata.frame(in: .named("NowPlayingPortraitArtwork"))
+                                    key: PortraitArtworkInfoFrameKey.self,
+                                    value: info.frame(in: .named("NowPlayingPortraitArtwork"))
                                 )
                             }
                         }
@@ -690,11 +702,12 @@ struct NowPlayingView: View {
         }
     }
 
-    private func portraitTrackInfoRow(width: CGFloat) -> some View {
+    private func portraitTrackInfoRow(width: CGFloat, reportsArtistFrame: Bool = false) -> some View {
         NowPlayingTrackInfoRow(
             onOpenDestination: openTrackDestination,
             largeMetadata: true,
             usesPortraitHeaderSizing: true,
+            reportsPortraitArtistFrame: reportsArtistFrame,
             showsCompactLyrics: true,
             movesMoreToDeviceRow: true,
             showsMoreBesideFavorite: true,
@@ -732,17 +745,19 @@ struct NowPlayingView: View {
             let displayedFrame = presentation.frame
             let sharedAnimatedArtworkURL = usesAnimatedArtwork ? portraitAnimatedArtworkURL : nil
             let artwork = NowPlayingPortraitArtwork(
-                bottomContent: { portraitTrackInfoRow(width: metadataWidth) },
+                bottomContent: {
+                    portraitTrackInfoRow(width: metadataWidth)
+                        .offset(y: max(0, portraitArtworkInfoFrame.maxY - portraitArtworkArtistFrame.maxY))
+                },
                 image: artworkImage,
                 animatedArtworkURL: sharedAnimatedArtworkURL,
                 animatedArtworkFallbackURL: portraitAnimatedArtworkFallbackURL,
                 animatedArtworkRevision: artworkStore.animatedArtworkRevision,
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying,
-                bottomGradientColor: colors.secondary,
                 bottomGradientHeight: presentation.bottomGradientHeight,
                 isFullBleed: presentation.isFullBleed,
-                showsStillImage: true
+                showsStillImage: !presentation.isFullBleed
             )
             Group {
                 if showsVideo, let track = player.currentTrack {
@@ -792,13 +807,13 @@ struct NowPlayingView: View {
             x: artworkFrame.midX - viewportWidth / 2,
             y: artworkFrame.minY - topBleed,
             width: viewportWidth,
-            height: max(0, max(artworkFrame.maxY, portraitArtworkMetadataFrame.maxY)
+            height: max(0, max(artworkFrame.maxY, portraitArtworkArtistFrame.maxY)
                         - (artworkFrame.minY - topBleed))
         )
         let isFullBleed = expanded && usesAnimatedArtwork
         let bottomGradientHeight = min(
             fullBleedFrame.height,
-            max(64, max(0, portraitArtworkMetadataFrame.maxY - artworkFrame.maxY) + 48)
+            max(64, max(0, portraitArtworkArtistFrame.maxY - artworkFrame.maxY) + 48)
         )
         let displayedFrame = isFullBleed
             ? fullBleedFrame
@@ -1748,6 +1763,7 @@ private struct NowPlayingTrackInfoRow: View {
     var actionsOnly = false
     var largeMetadata = false
     var usesPortraitHeaderSizing = false
+    var reportsPortraitArtistFrame = false
     var showsCompactLyrics = false
     var movesMoreToDeviceRow = false
     var showsMoreBesideFavorite = false
@@ -1829,6 +1845,18 @@ private struct NowPlayingTrackInfoRow: View {
                     color: .white.opacity(0.62),
                     onOpenDestination: onOpenDestination
                 )
+                #if os(iOS)
+                .background {
+                    if reportsPortraitArtistFrame {
+                        GeometryReader { artist in
+                            Color.clear.preference(
+                                key: PortraitArtworkArtistFrameKey.self,
+                                value: artist.frame(in: .named("NowPlayingPortraitArtwork"))
+                            )
+                        }
+                    }
+                }
+                #endif
                 if showsCompactLyrics { NowPlayingSingleLineLyric(onOpen: onOpenLyrics) }
             }
         }

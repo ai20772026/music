@@ -587,10 +587,7 @@ final class BilibiliIOSAPI {
         } else {
             requestedAudioID = nil
         }
-        let result = try await request("/x/player/playurl", query: [
-            ("bvid", bvid), ("cid", "\(cid)"), ("qn", "80"), ("fnver", "0"),
-            ("fnval", "4048"), ("fourk", "0"),
-        ])
+        let result = try await request("/x/player/playurl", query: Self.audioPlayURLQuery(bvid: bvid, cid: cid))
         guard let data = result["data"] as? [String: Any] else { throw BilibiliAPIError.invalidResponse }
         if Self.int64(data["is_preview"]) == 1 { throw BilibiliAPIError.previewOnly }
 
@@ -872,8 +869,18 @@ final class BilibiliIOSAPI {
 
     func playerHeaders() -> [String: String] {
         var headers = Self.baseRequestHeaders
+        headers["User-Agent"] = Self.mediaUserAgent
+        headers["Accept-Encoding"] = "identity"
+        headers.removeValue(forKey: "Origin")
         if let cookieHeader = requestCookieHeader() { headers["Cookie"] = cookieHeader }
         return headers
+    }
+
+    static func audioPlayURLQuery(bvid: String, cid: Int64) -> [(String, String)] {
+        [
+            ("bvid", bvid), ("cid", "\(cid)"), ("qn", "80"), ("voice_balance", "1"),
+            ("fnver", "0"), ("fnval", "1040"), ("fourk", "0"),
+        ]
     }
 
     static func videoReference(in input: String) -> (bvid: String, page: Int)? {
@@ -1099,6 +1106,7 @@ final class BilibiliIOSAPI {
     }
 
     private static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
+    private static let mediaUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
     private static let baseRequestHeaders = [
         "User-Agent": userAgent,
         "Referer": "https://www.bilibili.com/",
