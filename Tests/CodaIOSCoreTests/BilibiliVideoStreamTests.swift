@@ -30,6 +30,14 @@ struct BilibiliVideoStreamTests {
         #expect(try BilibiliIOSAPI.videoStreamURL(from: response) == expected)
     }
 
+    @Test func playerStreamRequestsUseThePlatformOriginHeaders() {
+        let headers = BilibiliIOSAPI.shared.playerHeaders()
+
+        #expect(headers["User-Agent"]?.contains("iPhone") == true)
+        #expect(headers["Referer"] == "https://www.bilibili.com/")
+        #expect(headers["Origin"] == "https://www.bilibili.com")
+    }
+
     @Test func rejectsMultipleUnsegmentedProgressiveStreams() {
         let response: [String: Any] = [
             "durl": [

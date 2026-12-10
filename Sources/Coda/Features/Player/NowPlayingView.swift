@@ -65,6 +65,7 @@ struct NowPlayingView: View {
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitArtworkVideoFrame: CGRect = .zero
+    @State private var portraitArtworkMetadataFrame: CGRect = .zero
     @State private var portraitArtworkTransitionReady = false
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
@@ -548,7 +549,8 @@ struct NowPlayingView: View {
                 expanded: showsArtwork,
                 headerLeading: (width - contentWidth) / 2,
                 viewportWidth: size.width,
-                topSafeAreaInset: topSafeAreaInset
+                topSafeAreaInset: topSafeAreaInset,
+                metadataWidth: contentWidth
             )
         }
         .coordinateSpace(name: "NowPlayingPortraitArtwork")
@@ -572,6 +574,17 @@ struct NowPlayingView: View {
                 || abs(frame.width - portraitArtworkVideoFrame.width) > 0.5
                 || abs(frame.height - portraitArtworkVideoFrame.height) > 0.5 {
                 portraitArtworkVideoFrame = frame
+            }
+        }
+        .onPreferenceChange(PortraitArtworkMetadataFrameKey.self) { frame in
+            guard frame.width > 0, frame.height > 0,
+                  frame.minX.isFinite, frame.minY.isFinite,
+                  frame.width.isFinite, frame.height.isFinite else { return }
+            if abs(frame.minX - portraitArtworkMetadataFrame.minX) > 0.5
+                || abs(frame.minY - portraitArtworkMetadataFrame.minY) > 0.5
+                || abs(frame.width - portraitArtworkMetadataFrame.width) > 0.5
+                || abs(frame.height - portraitArtworkMetadataFrame.height) > 0.5 {
+                portraitArtworkMetadataFrame = frame
             }
         }
         .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34)
@@ -622,7 +635,7 @@ struct NowPlayingView: View {
         .accessibilityIdentifier("portraitNowPlaying")
     }
 
-    /// Artwork occupies the space above metadata and the same playback controls.
+    /// Artwork and metadata share the space above the playback controls.
     /// Its size follows the available height so small phones keep every control reachable.
     private func portraitArtworkContent(
         width: CGFloat,
@@ -658,28 +671,43 @@ struct NowPlayingView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                NowPlayingTrackInfoRow(
-                    onOpenDestination: openTrackDestination,
-                    largeMetadata: true,
-                    usesPortraitHeaderSizing: true,
-                    showsCompactLyrics: true,
-                    movesMoreToDeviceRow: true,
-                    showsMoreBesideFavorite: true,
-                    metadataWidth: max(0, controlsWidth - portraitMetadataActionsWidth),
-                    onAddToPlaylist: togglePlaylistPanel,
-                    onOpenLyrics: openLyricsFromPreview,
-                    onOpenComments: openCommentsPanel
-                )
-                .frame(width: controlsWidth, alignment: .leading)
-                .frame(minHeight: iPadMetadataHeight)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 20)
-                .padding(.bottom, 12)
+                portraitTrackInfoRow(width: controlsWidth)
+                    .opacity(measuresArtwork || !portraitUsesAnimatedArtwork ? 1 : 0)
+                    .background {
+                        if measuresArtwork {
+                            GeometryReader { metadata in
+                                Color.clear.preference(
+                                    key: PortraitArtworkMetadataFrameKey.self,
+                                    value: metadata.frame(in: .named("NowPlayingPortraitArtwork"))
+                                )
+                            }
+                        }
+                    }
                 Color.clear.frame(height: controlsHeight)
                     .accessibilityHidden(true)
             }
             .frame(width: width, height: available.size.height)
         }
+    }
+
+    private func portraitTrackInfoRow(width: CGFloat) -> some View {
+        NowPlayingTrackInfoRow(
+            onOpenDestination: openTrackDestination,
+            largeMetadata: true,
+            usesPortraitHeaderSizing: true,
+            showsCompactLyrics: true,
+            movesMoreToDeviceRow: true,
+            showsMoreBesideFavorite: true,
+            metadataWidth: max(0, width - portraitMetadataActionsWidth),
+            onAddToPlaylist: togglePlaylistPanel,
+            onOpenLyrics: openLyricsFromPreview,
+            onOpenComments: openCommentsPanel
+        )
+        .frame(width: width, alignment: .leading)
+        .frame(minHeight: iPadMetadataHeight)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.top, 20)
+        .padding(.bottom, 12)
     }
 
     /// Keep one Tall-artwork player mounted while its frame travels between the
@@ -689,7 +717,8 @@ struct NowPlayingView: View {
         expanded: Bool,
         headerLeading: CGFloat,
         viewportWidth: CGFloat,
-        topSafeAreaInset: CGFloat
+        topSafeAreaInset: CGFloat,
+        metadataWidth: CGFloat
     ) -> some View {
         if portraitArtworkPageFrame.width > 0 {
             let usesAnimatedArtwork = expanded && portraitUsesAnimatedArtwork
@@ -703,12 +732,15 @@ struct NowPlayingView: View {
             let displayedFrame = presentation.frame
             let sharedAnimatedArtworkURL = usesAnimatedArtwork ? portraitAnimatedArtworkURL : nil
             let artwork = NowPlayingPortraitArtwork(
+                bottomContent: { portraitTrackInfoRow(width: metadataWidth) },
                 image: artworkImage,
                 animatedArtworkURL: sharedAnimatedArtworkURL,
                 animatedArtworkFallbackURL: portraitAnimatedArtworkFallbackURL,
                 animatedArtworkRevision: artworkStore.animatedArtworkRevision,
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying,
+                bottomGradientColor: colors.secondary,
+                bottomGradientHeight: presentation.bottomGradientHeight,
                 isFullBleed: presentation.isFullBleed,
                 showsStillImage: true
             )
@@ -749,7 +781,7 @@ struct NowPlayingView: View {
         headerLeading: CGFloat,
         viewportWidth: CGFloat,
         topSafeAreaInset: CGFloat
-    ) -> (frame: CGRect, isFullBleed: Bool) {
+    ) -> (frame: CGRect, isFullBleed: Bool, bottomGradientHeight: CGFloat) {
         let usesAnimatedArtwork = expanded && portraitUsesAnimatedArtwork
         let artworkFrame = usesAnimatedArtwork && portraitArtworkVideoFrame.width > 0
             ? portraitArtworkVideoFrame
@@ -760,15 +792,20 @@ struct NowPlayingView: View {
             x: artworkFrame.midX - viewportWidth / 2,
             y: artworkFrame.minY - topBleed,
             width: viewportWidth,
-            height: artworkFrame.height + topBleed
+            height: max(0, max(artworkFrame.maxY, portraitArtworkMetadataFrame.maxY)
+                        - (artworkFrame.minY - topBleed))
         )
         let isFullBleed = expanded && usesAnimatedArtwork
+        let bottomGradientHeight = min(
+            fullBleedFrame.height,
+            max(64, max(0, portraitArtworkMetadataFrame.maxY - artworkFrame.maxY) + 48)
+        )
         let displayedFrame = isFullBleed
             ? fullBleedFrame
             : expanded
                 ? portraitArtworkPageFrame
                 : CGRect(x: headerLeading, y: 0, width: 72, height: 72)
-        return (displayedFrame, isFullBleed)
+        return (displayedFrame, isFullBleed, isFullBleed ? bottomGradientHeight : 0)
     }
 
     @ViewBuilder

@@ -5,15 +5,18 @@ import SwiftUI
 
 #if os(iOS)
 /// Portrait artwork backed by the already-loaded cover image.
-struct NowPlayingPortraitArtwork: View {
+struct NowPlayingPortraitArtwork<BottomContent: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @ViewBuilder var bottomContent: () -> BottomContent
     let image: PlatformImage?
     let animatedArtworkURL: URL?
     let animatedArtworkFallbackURL: URL?
     let animatedArtworkRevision: Int
     let isArtworkPage: Bool
     let isPlaying: Bool
+    var bottomGradientColor: Color = .black
+    var bottomGradientHeight: CGFloat = 140
     var isFullBleed = false
     var showsStillImage = true
 
@@ -69,20 +72,29 @@ struct NowPlayingPortraitArtwork: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .overlay(alignment: .bottom) {
-                if isFullBleed, animatedArtworkURL != nil {
-                    let tint = animatedArtworkBottomColor ?? .black
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: tint.opacity(0.10), location: 0.56),
-                            .init(color: tint.opacity(0.30), location: 0.84),
-                            .init(color: .black.opacity(0.24), location: 1)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+                if isFullBleed {
+                    ZStack(alignment: .bottom) {
+                        if animatedArtworkURL != nil {
+                            let tint = animatedArtworkBottomColor ?? bottomGradientColor
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0),
+                                    .init(color: tint.opacity(0.30), location: 0.35),
+                                    .init(color: bottomGradientColor.opacity(0.72), location: 0.65),
+                                    .init(color: bottomGradientColor.opacity(0.95), location: 0.88),
+                                    .init(color: bottomGradientColor, location: 1)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: min(max(0, bottomGradientHeight), geometry.size.height))
+                            .frame(maxWidth: .infinity)
+                            .animation(.easeInOut(duration: 0.3), value: animatedArtworkBottomColor)
+                        }
+                        bottomContent()
+                    }
+                    .frame(maxWidth: .infinity)
                     .allowsHitTesting(false)
-                    .animation(.easeInOut(duration: 0.3), value: animatedArtworkBottomColor)
                 }
             }
         }
@@ -130,6 +142,14 @@ struct PortraitArtworkVideoFrameKey: PreferenceKey {
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         let next = nextValue()
         if next.width > 0, next.height > 0 { value = next }
+    }
+}
+
+struct PortraitArtworkMetadataFrameKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next.width > 0, next.height > 0, next.maxY > value.maxY { value = next }
     }
 }
 

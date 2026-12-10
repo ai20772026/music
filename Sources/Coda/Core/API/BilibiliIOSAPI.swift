@@ -871,7 +871,7 @@ final class BilibiliIOSAPI {
     }
 
     func playerHeaders() -> [String: String] {
-        var headers = ["User-Agent": Self.userAgent, "Referer": "https://www.bilibili.com/"]
+        var headers = Self.baseRequestHeaders
         if let cookieHeader = requestCookieHeader() { headers["Cookie"] = cookieHeader }
         return headers
     }
@@ -1099,11 +1099,16 @@ final class BilibiliIOSAPI {
     }
 
     private static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
+    private static let baseRequestHeaders = [
+        "User-Agent": userAgent,
+        "Referer": "https://www.bilibili.com/",
+        "Origin": "https://www.bilibili.com",
+    ]
 
     private static func setHeaders(_ request: inout URLRequest) {
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("https://www.bilibili.com/", forHTTPHeaderField: "Referer")
-        request.setValue("https://www.bilibili.com", forHTTPHeaderField: "Origin")
+        for (name, value) in baseRequestHeaders {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
         request.setValue("zh-CN,zh;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
         request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
     }

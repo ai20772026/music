@@ -21,9 +21,10 @@ struct ExternalPluginCatalogSearchView: View {
                     .padding(.vertical, Theme.Spacing.section)
             } else {
                 VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                    if pages.isEmpty || pages.allSatisfy({
-                        $0.items.isEmpty && $0.error == nil && !$0.hasMore
-                    }) {
+                    if !(compact && mediaKind == .playlist),
+                       pages.isEmpty || pages.allSatisfy({
+                           $0.items.isEmpty && $0.error == nil && !$0.hasMore
+                       }) {
                         Text("没有找到相关\(mediaKind.title)")
                             .font(Theme.Typography.secondary)
                             .foregroundStyle(.secondary)

@@ -528,7 +528,11 @@ struct SearchView: View {
                 }
                 #endif
                 if !searchablePlatforms.isEmpty { scopePicker }
-                SearchTabPicker(model: searchModel, selectedColor: searchAccentColor)
+                SearchTabPicker(
+                    model: searchModel,
+                    selectedColor: searchAccentColor,
+                    tabs: session.scope == .bilibili ? [.all] : SearchViewModel.Tab.allCases
+                )
                 if session.scope != .bilibili,
                    MusicProviderContext.shared.current.supports(.searchSuggestions) {
                     keywordChips
@@ -718,6 +722,7 @@ struct SearchView: View {
                         scopeChip(platform.name, selected: session.scope == .bilibili,
                                   color: BilibiliPlatformStyle.accentColor) {
                             session.scope = .bilibili
+                            session.model(aggregating: true).tab = .all
                         }
                     }
                 }
@@ -748,11 +753,12 @@ struct SearchView: View {
 private struct SearchTabPicker: View {
     @ObservedObject var model: SearchViewModel
     let selectedColor: Color
+    let tabs: [SearchViewModel.Tab]
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Theme.Spacing.small) {
-                ForEach(SearchViewModel.Tab.allCases) { tab in
+                ForEach(tabs) { tab in
                     SearchOptionChip(
                         title: tab.rawValue,
                         selected: model.tab == tab,
