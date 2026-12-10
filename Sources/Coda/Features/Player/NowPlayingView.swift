@@ -1567,7 +1567,7 @@ struct NowPlayingView: View {
             }
             #endif
         }
-        Group {
+        return Group {
             #if os(iOS)
             if showsVideo, let track = player.currentTrack {
                 BilibiliNowPlayingVideo(track: track, progress: player.progress, isPlaying: player.isPlaying) {
