@@ -1,19 +1,69 @@
 import SwiftUI
 
 #if os(iOS)
+import UIKit
+
+private struct TransparentNavigationContainerBackgroundProbe: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> ProbeController {
+        ProbeController()
+    }
+
+    func updateUIViewController(_ controller: ProbeController, context: Context) {
+        controller.clearContainerBackgrounds()
+    }
+
+    @MainActor
+    private final class ProbeController: UIViewController {
+        override func loadView() {
+            let view = UIView()
+            view.backgroundColor = .clear
+            view.isOpaque = false
+            view.isUserInteractionEnabled = false
+            view.accessibilityElementsHidden = true
+            self.view = view
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            clearContainerBackgrounds()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            clearContainerBackgrounds()
+        }
+
+        func clearContainerBackgrounds() {
+            var ancestor: UIViewController? = self
+            while let controller = ancestor {
+                if let view = controller.viewIfLoaded {
+                    if view.backgroundColor != .clear { view.backgroundColor = .clear }
+                    if view.isOpaque { view.isOpaque = false }
+                }
+                ancestor = controller.parent
+            }
+        }
+    }
+}
+
 struct TransparentPageNavigationBackground: ViewModifier {
     let enabled: Bool
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        let instrumentedContent = content.background {
+            TransparentNavigationContainerBackgroundProbe()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         if #available(iOS 18.0, *) {
-            content
+            instrumentedContent
                 .containerBackground(.clear, for: .navigation)
                 .scrollContentBackground(enabled ? .hidden : .automatic)
         } else if enabled {
-            content.scrollContentBackground(.hidden)
+            instrumentedContent.scrollContentBackground(.hidden)
         } else {
-            content
+            instrumentedContent
         }
     }
 }

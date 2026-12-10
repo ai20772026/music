@@ -1024,6 +1024,16 @@ public struct IOSMainWindow: View {
             }
         } else {
             tabInterface
+                .background {
+                    GeometryReader { geometry in
+                        appPageBackground(
+                            baseColor: Theme.LikedMusic.background(resolvedColorScheme),
+                            size: geometry.size,
+                            showsFluid: pageBackgroundEnabled
+                        )
+                    }
+                    .ignoresSafeArea()
+                }
                 .overlay {
                     let path = binding(for: selectedTab)
                     Group {
@@ -1381,16 +1391,6 @@ public struct IOSMainWindow: View {
             content()
                 .modifier(TransparentPageNavigationBackground(enabled: pageBackgroundEnabled))
                 .appDestinations()
-        }
-        .background {
-            GeometryReader { geometry in
-                appPageBackground(
-                    baseColor: Theme.LikedMusic.background(resolvedColorScheme),
-                    size: geometry.size,
-                    showsFluid: pageBackgroundEnabled
-                )
-            }
-            .ignoresSafeArea()
         }
         // The title bar goes too; `landscapeBackButton` stands in for its back button.
         .environment(\.phoneLandscapeChrome, isPhoneLandscape)
