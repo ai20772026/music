@@ -132,6 +132,8 @@ final class PlayerService: ObservableObject {
     }
     @Published private var trackResolution: (generation: Int, task: Task<Void, Never>)?
     private var qishuiPrefetch: (trackID: String, quality: AudioQuality, task: Task<Void, Never>)?
+    private var transientSequence: [Track] = []
+    private var transientSequenceIndex = -1
     @Published private(set) var isPlaying = false {
         didSet { updateLyricsCursor(at: livePlaybackTime); samplePlaybackReporting() }
     }
@@ -472,6 +474,7 @@ final class PlayerService: ObservableObject {
     func play(tracks: [Track], source: PlaySource, startAt track: Track? = nil,
               context: PlayContext? = nil, honorsSourcePolicy: Bool = true) {
         guard !tracks.isEmpty else { return }
+        clearTransientSequence()
         tracks.forEach { PlatformMusicAPI.shared.restore($0) }
         if let context { recordRecent(context) }
         isFMMode = false
@@ -488,6 +491,31 @@ final class PlayerService: ObservableObject {
         startPlaying(activeQueue[currentIndex], followsPlatformOrder: honorsSourcePolicy,
                      appliesSourcePolicy: honorsSourcePolicy)
         qishuiContinuation.reset()
+    }
+
+    @discardableResult
+    func playTransientSequence(_ tracks: [Track], startingAt track: Track) -> Bool {
+        guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return false }
+        play(tracks: [track], source: .none, startAt: track, honorsSourcePolicy: false)
+        setTransientSequenceCurrent(track)
+        transientSequence = tracks
+        transientSequenceIndex = index
+        return true
+    }
+
+    private var hasTransientSequence: Bool {
+        transientSequence.indices.contains(transientSequenceIndex)
+    }
+
+    private func clearTransientSequence() {
+        transientSequence = []
+        transientSequenceIndex = -1
+    }
+
+    private func setTransientSequenceCurrent(_ track: Track) {
+        queue = [track]
+        shuffledQueue = [track]
+        currentIndex = 0
     }
 
     func playQishuiScene(_ scene: QishuiListeningScene) {
@@ -563,6 +591,7 @@ final class PlayerService: ObservableObject {
     }
 
     func playTrack(_ track: Track) {
+        clearTransientSequence()
         if let idx = activeQueue.firstIndex(where: { $0.id == track.id }) {
             currentIndex = idx
             startPlaying(track)
@@ -630,6 +659,14 @@ final class PlayerService: ObservableObject {
     }
 
     func previous() {
+        if hasTransientSequence {
+            if let index = PlaybackAdvancePlan.previousIndex(
+                queueCount: transientSequence.count, currentIndex: transientSequenceIndex,
+                isFM: false, repeatMode: repeatMode) {
+                startTransientSequenceTrack(at: index, userInitiated: true)
+            }
+            return
+        }
         guard let idx = PlaybackAdvancePlan.previousIndex(
             queueCount: activeQueue.count, currentIndex: currentIndex,
             isFM: isFMMode, repeatMode: repeatMode) else { return }
@@ -983,6 +1020,7 @@ final class PlayerService: ObservableObject {
     func jumpTo(_ track: Track) {
         if let nextIdx = playNextList.firstIndex(where: { $0.id == track.id }) {
             playNextList.removeSubrange(0...nextIdx)
+            if hasTransientSequence { setTransientSequenceCurrent(track) }
             startPlaying(track)
             return
         }
@@ -1012,6 +1050,7 @@ final class PlayerService: ObservableObject {
         switch selected.origin {
         case .inserted(let offset):
             playNextList.removeSubrange(0...offset)
+            if hasTransientSequence { setTransientSequenceCurrent(selected.track) }
         case .queue(let offset):
             if !playNextList.isEmpty { playNextList.removeAll() }
             currentIndex = offset
@@ -1093,6 +1132,7 @@ final class PlayerService: ObservableObject {
             if switchesScene { fmUpcoming = [] }
             qqFMSceneID = qqScene?.id
         }
+        clearTransientSequence()
         qishuiContinuation.reset()
         qishuiFeedDrained = false
         recordRecent(.fm)
@@ -1158,6 +1198,14 @@ final class PlayerService: ObservableObject {
             offlineHasCandidates: usesOfflineQueue && !nextCandidates().isEmpty,
             repeatMode: repeatMode, qishuiFeed: source.qishuiFeed,
             isLoadingQishuiFeed: isLoadingQishuiFeed)
+        if playNextList.isEmpty, hasTransientSequence {
+            switch step {
+            case .queue, .endOfQueue:
+                if advanceTransientSequence(userInitiated: userInitiated) { return }
+            default:
+                break
+            }
+        }
         switch step {
         case .offline:
             pendingAutoAdvance = !userInitiated
@@ -1166,6 +1214,7 @@ final class PlayerService: ObservableObject {
             Task { await fmAdvance() }
         case .playNext:
             let track = playNextList.removeFirst()
+            if hasTransientSequence { setTransientSequenceCurrent(track) }
             pendingAutoAdvance = !userInitiated
             startPlaying(track)
         case .queue(let idx):
@@ -1184,6 +1233,41 @@ final class PlayerService: ObservableObject {
         case .waitForQishui, .idle:
             break
         }
+    }
+
+    private func advanceTransientSequence(userInitiated: Bool) -> Bool {
+        let step = PlaybackAdvancePlan.next(
+            queueCount: transientSequence.count,
+            currentIndex: transientSequenceIndex,
+            hasPlayNext: false,
+            isFM: false,
+            offlineHasCandidates: false,
+            repeatMode: repeatMode,
+            qishuiFeed: nil,
+            isLoadingQishuiFeed: false
+        )
+        switch step {
+        case .queue(let index):
+            startTransientSequenceTrack(at: index, userInitiated: userInitiated)
+            return true
+        case .endOfQueue:
+            clearTransientSequence()
+            return false
+        default:
+            return false
+        }
+    }
+
+    private func startTransientSequenceTrack(at index: Int, userInitiated: Bool) {
+        guard transientSequence.indices.contains(index) else {
+            clearTransientSequence()
+            return
+        }
+        let track = transientSequence[index]
+        transientSequenceIndex = index
+        setTransientSequenceCurrent(track)
+        pendingAutoAdvance = !userInitiated
+        startPlaying(track, followsPlatformOrder: false, appliesSourcePolicy: false)
     }
 
     private func loadMoreQishui(_ state: QishuiFeedState, userInitiated: Bool) {
@@ -2278,6 +2362,7 @@ final class PlayerService: ObservableObject {
 
     private func applyPlaybackSession(_ session: PlaybackSession) {
         // Materialize a Mac AutoMix order on iOS, which has no AutoMix engine.
+        clearTransientSequence()
         queue = session.automaticOrder ? session.orderedQueue : session.queue
         shuffledQueue = session.shuffled ? session.orderedQueue : []
         shuffleEnabled = session.shuffled
@@ -2319,6 +2404,7 @@ final class PlayerService: ObservableObject {
 
     func resetForMusicAccountChange() {
         suspendForAccountChange()
+        clearTransientSequence()
         qishuiContinuation.reset()
         qishuiFeedDrained = false
         queue = []; shuffledQueue = []; playNextList = []

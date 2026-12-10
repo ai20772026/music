@@ -95,7 +95,7 @@ struct NowPlayingView: View {
                 NowPlayingTouchShield()
                     .ignoresSafeArea()
                 #endif
-                backdrop
+                backdrop(suppressingBlur: usesFullBleedAnimatedArtwork(size: geo.size))
 
                 #if os(iOS)
                 if usesPortraitLayout(size: geo.size) {
@@ -234,9 +234,9 @@ struct NowPlayingView: View {
         #endif
     }
 
-    private var backdrop: some View {
+    private func backdrop(suppressingBlur: Bool) -> some View {
         Group {
-            if settings.nowPlayingArtworkBackdropEnabled {
+            if settings.nowPlayingArtworkBackdropEnabled && !suppressingBlur {
                 NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
                                           colors: colors, playing: player.isPlaying)
             } else {
@@ -250,6 +250,14 @@ struct NowPlayingView: View {
             }
         }
         .environment(\.colorScheme, backgroundColorScheme)
+    }
+
+    private func usesFullBleedAnimatedArtwork(size: CGSize) -> Bool {
+        #if os(iOS)
+        usesPortraitLayout(size: size) && portraitShowsArtwork && portraitUsesAnimatedArtwork
+        #else
+        false
+        #endif
     }
 
     #if os(iOS)
