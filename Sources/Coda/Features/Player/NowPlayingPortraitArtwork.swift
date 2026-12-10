@@ -43,7 +43,9 @@ struct NowPlayingPortraitArtwork<BottomContent: View>: View {
     private var artworkContent: some View {
         GeometryReader { geometry in
             ZStack {
-                Rectangle().fill(.white.opacity(0.06))
+                Rectangle().fill(
+                    isFullBleed && animatedArtworkURL != nil ? Color.clear : Color.white.opacity(0.06)
+                )
                     .overlay {
                         if image == nil, animatedArtworkURL == nil, showsStillImage {
                             Image(systemName: "music.note")
@@ -72,16 +74,7 @@ struct NowPlayingPortraitArtwork<BottomContent: View>: View {
                 if isFullBleed, animatedArtworkURL != nil {
                     VStack(spacing: 0) {
                         Color.white
-                        LinearGradient(
-                            stops: [
-                                .init(color: .white, location: 0),
-                                .init(color: .white.opacity(0.88), location: 0.35),
-                                .init(color: .white.opacity(0.55), location: 0.72),
-                                .init(color: .clear, location: 1)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
+                        bottomFadeGradient
                         .frame(height: min(max(0, bottomGradientHeight), geometry.size.height))
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -97,6 +90,15 @@ struct NowPlayingPortraitArtwork<BottomContent: View>: View {
                 }
             }
         }
+    }
+
+    private var bottomFadeGradient: LinearGradient {
+        let stops: [Gradient.Stop] = (0...16).map { index in
+            let t = CGFloat(index) / 16
+            let eased = t * t * t * (t * (t * 6 - 15) + 10)
+            return Gradient.Stop(color: .white.opacity(1 - eased), location: t)
+        }
+        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
     }
 
     private var shouldBounce: Bool { isArtworkPage && !isFullBleed && isPlaying && !reduceMotion }
