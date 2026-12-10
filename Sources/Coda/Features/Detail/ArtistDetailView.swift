@@ -121,6 +121,13 @@ struct ArtistDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .toolbar {
+            if let artist {
+                ToolbarItem(placement: .primaryAction) {
+                    artistMoreMenu(artist)
+                }
+            }
+        }
         .task(id: artist?.picUrl) {
             await loadArtworkAssets()
         }
@@ -241,25 +248,21 @@ struct ArtistDetailView: View {
             .foregroundStyle(foreground)
             .multilineTextAlignment(.center)
         }
-        .overlay(alignment: .topTrailing) {
-            Menu {
-                PlatformPageMenu(page: page(artist), replace: replaceDestination)
-                DownloadCollectionButton(tracks: hotSongs, owner: "artist:\(artistID)",
-                                         name: "\(artist.name) · 热门单曲", menuPresentation: true)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 46, height: 46)
-                    .background(.black.opacity(0.24), in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.34), lineWidth: 1))
-            }
-            .padding(Theme.Spacing.component)
-            .preparesPlatforms(of: page(artist))
-            .accessibilityLabel("更多操作")
-            .accessibilityIdentifier("artistMoreActions")
-        }
         .animation(.easeInOut(duration: 0.4), value: assets?.palette)
+    }
+
+    private func artistMoreMenu(_ artist: ArtistSummary) -> some View {
+        Menu {
+            PlatformPageMenu(page: page(artist), replace: replaceDestination)
+            DownloadCollectionButton(tracks: hotSongs, owner: "artist:\(artistID)",
+                                     name: "\(artist.name) · 热门单曲", menuPresentation: true)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .semibold))
+        }
+        .preparesPlatforms(of: page(artist))
+        .accessibilityLabel("更多操作")
+        .accessibilityIdentifier("artistMoreActions")
     }
 
     private func recentAlbumCard(_ album: AlbumSummary) -> some View {

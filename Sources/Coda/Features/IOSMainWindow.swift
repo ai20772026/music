@@ -1024,16 +1024,6 @@ public struct IOSMainWindow: View {
             }
         } else {
             tabInterface
-                .background {
-                    GeometryReader { geometry in
-                        appPageBackground(
-                            baseColor: Theme.LikedMusic.background(resolvedColorScheme),
-                            size: geometry.size,
-                            showsFluid: pageBackgroundEnabled
-                        )
-                    }
-                    .ignoresSafeArea()
-                }
                 .overlay {
                     let path = binding(for: selectedTab)
                     Group {
@@ -1389,9 +1379,9 @@ public struct IOSMainWindow: View {
     ) -> some View {
         NavigationStack(path: binding(for: tab)) {
             content()
+                .modifier(TransparentPageNavigationBackground(enabled: pageBackgroundEnabled))
                 .appDestinations()
         }
-        .modifier(TransparentPageNavigationBackground(enabled: pageBackgroundEnabled))
         .background {
             GeometryReader { geometry in
                 appPageBackground(
@@ -1435,23 +1425,6 @@ public struct IOSMainWindow: View {
         case .search: return $searchPath
         case .library: return $libraryPath
         case .my: return $myPath
-        }
-    }
-}
-
-private struct TransparentPageNavigationBackground: ViewModifier {
-    let enabled: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content
-                .containerBackground(.clear, for: .navigation)
-                .scrollContentBackground(enabled ? .hidden : .automatic)
-        } else if enabled {
-            content.scrollContentBackground(.hidden)
-        } else {
-            content
         }
     }
 }

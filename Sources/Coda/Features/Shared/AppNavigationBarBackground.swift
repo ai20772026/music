@@ -1,5 +1,30 @@
 import SwiftUI
 
+#if os(iOS)
+struct TransparentPageNavigationBackground: ViewModifier {
+    let enabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content
+                .containerBackground(.clear, for: .navigation)
+                .scrollContentBackground(enabled ? .hidden : .automatic)
+        } else if enabled {
+            content.scrollContentBackground(.hidden)
+        } else {
+            content
+        }
+    }
+}
+#else
+struct TransparentPageNavigationBackground: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View { content }
+}
+#endif
+
 @MainActor
 final class AppChromeScrollState: ObservableObject {
     static let shared = AppChromeScrollState()

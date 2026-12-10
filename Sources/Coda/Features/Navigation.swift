@@ -186,6 +186,7 @@ extension Array where Element == Destination {
 
 /// Registers all shared navigation destinations on a stack.
 struct DestinationsModifier: ViewModifier {
+    @AppStorage(Theme.pageBackgroundEnabledKey) private var pageBackgroundEnabled = false
     @Environment(\.compactWindowLayout) private var compactWindowLayout
     @EnvironmentObject private var account: AccountStore
     #if os(iOS)
@@ -206,6 +207,7 @@ struct DestinationsModifier: ViewModifier {
             .id(destination)
             .environment(\.pushedDestination, destination)
             .playerContentInset()
+            .modifier(TransparentPageNavigationBackground(enabled: pageBackgroundEnabled))
             .appNavigationBarBackground()
         }
     }
