@@ -25,6 +25,31 @@ struct PlaybackResolutionTests {
         UnblockStream(url: URL(string: "https://\(host)/a.mp3")!, quality: .exhigh)
     }
 
+    @MainActor
+    @Test func bilibiliPlaybackDoesNotFallBackToOtherSources() async {
+        let song = ProviderSong(
+            id: 42, name: "Track", artists: "Artist", album: "Album", coverURL: nil,
+            duration: 30, source: .bilibili,
+            bilibili: BilibiliTrackReference(
+                bvid: "BV1234567890", aid: 42, cid: 7, page: 1, partTitle: "Track"
+            )
+        )
+        let track = Track(
+            id: 42, song: song, artists: [ArtistRef(id: 1, name: "Artist")],
+            album: AlbumRef(id: 1, name: "Album", picUrl: nil)
+        )
+
+        let resolution = await PlaybackSourceResolver.resolve(
+            track,
+            official: .init(data: nil, error: URLError(.badServerResponse))
+        )
+
+        #expect(resolution.url == nil)
+        #expect(resolution.unblock.map(\.id) == nil)
+        #expect(resolution.attemptedSources.isEmpty)
+        #expect(resolution.failure.platform == "比站")
+    }
+
     @Test func preferredSourceWinsEvenWhenSlower() async {
         let (winner, _) = await UnblockResolver.race([
             StubSource(id: .custom, delay: 0.2) { Self.stream("custom") },

@@ -107,11 +107,12 @@ enum PlaybackSourceResolver {
         if track.externalPlugin != nil {
             return Official(error: ExternalPluginRuntime.RuntimeError.unsupported("官方平台音源"))
         }
-        let settings = SettingsManager.shared
         do {
-            #if os(iOS)
-            if track.platformSong?.source == .bilibili,
-               let reference = track.platformSong?.bilibili {
+            if track.platformSong?.source == .bilibili {
+                #if os(iOS)
+                guard let reference = track.platformSong?.bilibili else {
+                    return Official(error: BilibiliAPIError.invalidVideo)
+                }
                 let url = try await BilibiliIOSAPI.shared.audioURL(
                     bvid: reference.bvid, cid: reference.cid, duration: track.duration
                 )
@@ -127,8 +128,11 @@ enum PlaybackSourceResolver {
                     "code": 200,
                 ])
                 return Official(data: data, error: nil)
+                #else
+                return Official(error: URLError(.unsupportedURL))
+                #endif
             }
-            #endif
+            let settings = SettingsManager.shared
             return Official(data: try await NeteaseAPI.preferredSongURL(
                 id: track.id, quality: settings.preferredPlaybackQuality,
                 alwaysHighest: settings.alwaysHighestAudioQuality))
@@ -138,7 +142,7 @@ enum PlaybackSourceResolver {
     }
 
     /// - Parameter official: the platform's answer when the caller already has
-    ///   it; pass a failed one to go straight to the other sources.
+    ///   it. Bilibili tracks never fall back to another source.
     static func resolve(_ track: Track, official known: Official? = nil,
                         excluding excluded: Set<AudioSourceID> = [],
                         purpose: UnblockResolver.Purpose = .playback) async -> Resolution {
@@ -162,6 +166,9 @@ enum PlaybackSourceResolver {
         if let known { official = known } else { official = await Self.official(track) }
         let url = official.data?.url.flatMap { track.playbackURL($0) }
         var failure = PlaybackFailure(platform: platformName(track), official: reason(official, url: url, track: track))
+        if track.platformSong?.source == .bilibili {
+            return Resolution(url: url, data: url == nil ? nil : official.data, failure: failure)
+        }
         if let url, official.data?.freeTrialInfo == nil {
             return Resolution(url: url, data: official.data, failure: failure)
         }

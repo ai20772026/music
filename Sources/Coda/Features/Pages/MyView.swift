@@ -9,6 +9,7 @@ import AppKit
 
 struct MyView: View {
     @AppStorage("localProfile.name") private var localName = "本地账号"
+    @AppStorage("localProfile.signature") private var localSignature = ""
     @AppStorage("localProfile.avatar") private var localAvatar = "person.crop.circle.fill"
     @AppStorage("localProfile.avatarPhoto") private var localAvatarPhoto = Data()
     @AppStorage("localProfile.pageArtworkData") private var localPageArtworkData = Data()
@@ -80,6 +81,7 @@ struct MyView: View {
         .sheet(isPresented: $showsProfileEditor) {
             LocalProfileEditor(
                 name: $localName,
+                signature: $localSignature,
                 avatar: $localAvatar,
                 avatarPhoto: $localAvatarPhoto,
                 pageArtworkData: $localPageArtworkData,
@@ -113,9 +115,11 @@ struct MyView: View {
                         Text(localName.isEmpty ? "本地账号" : localName)
                             .font(Theme.Typography.detailTitle)
                             .foregroundStyle(.primary)
-                        Text("编辑头像、名称和页面照片")
+                        Text(localSignature.isEmpty ? "添加个性签名" : localSignature)
                             .font(Theme.Typography.secondary)
                             .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -360,6 +364,7 @@ private struct FavoritesTextDocument: FileDocument {
 private struct LocalProfileEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var name: String
+    @Binding var signature: String
     @Binding var avatar: String
     @Binding var avatarPhoto: Data
     @Binding var pageArtworkData: Data
@@ -419,6 +424,10 @@ private struct LocalProfileEditor: View {
                 }
                 Section("名称") {
                     TextField("本地账号", text: $name)
+                }
+                Section("个性签名") {
+                    TextField("添加个性签名", text: $signature, axis: .vertical)
+                        .lineLimit(2...4)
                 }
                 #if os(iOS)
                 Section("页面照片") {

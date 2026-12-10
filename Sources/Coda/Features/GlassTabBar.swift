@@ -64,6 +64,8 @@ struct GlassTabBar: View {
     var onReselect: (IOSTab) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
 
     /// Finger x (in content space) while actively dragging the pill; nil at rest.
     @State private var dragX: CGFloat?
@@ -137,7 +139,20 @@ struct GlassTabBar: View {
     /// The selected tab is a clear glass lens over the content beneath it.
     private var selectionPill: some View {
         Capsule(style: .continuous)
-            .compatGlass(in: Capsule(style: .continuous))
+            .fill(reduceTransparency
+                  ? (colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.06))
+                  : Color.clear)
+            .background {
+                if !reduceTransparency {
+                    Capsule(style: .continuous)
+                        .fill(.ultraThinMaterial)
+                }
+            }
+            .overlay {
+                Capsule(style: .continuous)
+                    .strokeBorder(.white.opacity(colorScheme == .dark ? 0.18 : 0.42), lineWidth: 0.7)
+            }
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0.12 : 0.06), radius: 4, y: 1)
             .allowsHitTesting(false)
     }
 

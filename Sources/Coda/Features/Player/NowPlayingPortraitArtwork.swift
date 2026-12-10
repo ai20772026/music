@@ -11,7 +11,6 @@ struct NowPlayingPortraitArtwork: View {
     let image: PlatformImage?
     let animatedArtworkURL: URL?
     let animatedArtworkFallbackURL: URL?
-    var onAnimatedArtworkBottomColorChange: ((Color?) -> Void)?
     let animatedArtworkRevision: Int
     let isArtworkPage: Bool
     let isPlaying: Bool
@@ -19,6 +18,7 @@ struct NowPlayingPortraitArtwork: View {
     var showsStillImage = true
 
     @State private var bounceScale: CGFloat = 1
+    @State private var animatedArtworkBottomColor: Color?
 
     var body: some View {
         Group {
@@ -58,7 +58,7 @@ struct NowPlayingPortraitArtwork: View {
                 if let animatedArtworkURL {
                     AnimatedArtworkVideo(
                         url: animatedArtworkURL,
-                        onBottomColorChange: onAnimatedArtworkBottomColorChange,
+                        onBottomColorChange: { animatedArtworkBottomColor = $0 },
                         fallbackURL: animatedArtworkFallbackURL,
                         isPlaying: true,
                         reloadID: animatedArtworkRevision,
@@ -68,39 +68,21 @@ struct NowPlayingPortraitArtwork: View {
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
-            .mask {
-                if isFullBleed {
+            .overlay(alignment: .bottom) {
+                if isFullBleed, animatedArtworkURL != nil {
+                    let tint = animatedArtworkBottomColor ?? .black
                     LinearGradient(
                         stops: [
-                            .init(color: .white, location: 0),
-                            .init(color: .white, location: 0.72),
-                            .init(color: .white.opacity(0.46), location: 1)
+                            .init(color: .clear, location: 0),
+                            .init(color: tint.opacity(0.10), location: 0.56),
+                            .init(color: tint.opacity(0.30), location: 0.84),
+                            .init(color: .black.opacity(0.24), location: 1)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                } else {
-                    Color.white
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if isFullBleed {
-                    VStack(spacing: 0) {
-                        LinearGradient(
-                            colors: [.clear, .black.opacity(0.32)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: 52)
-                        Rectangle()
-                            .fill(.white.opacity(0.58))
-                            .frame(height: 1)
-                        Rectangle()
-                            .fill(.black.opacity(0.38))
-                            .frame(height: 3)
-                    }
                     .allowsHitTesting(false)
-                    .frame(maxWidth: .infinity)
+                    .animation(.easeInOut(duration: 0.3), value: animatedArtworkBottomColor)
                 }
             }
         }

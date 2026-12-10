@@ -310,45 +310,31 @@ struct BilibiliExploreCategoriesView: View {
         "纯伴奏", "老歌重制", "精选无损歌单", "高音质合集", "官方正版音源合集"
     ]
 
-    private let columns = [
-        GridItem(.flexible(), spacing: Theme.Spacing.small),
-        GridItem(.flexible(), spacing: Theme.Spacing.small)
-    ]
-
     var body: some View {
         ScenePreservingScrollView {
-            LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.small) {
-                ForEach(Array(categories.enumerated()), id: \.element) { index, category in
+            LazyVStack(alignment: .leading, spacing: Theme.Spacing.small) {
+                ForEach(categories, id: \.self) { category in
                     NavigationLink(value: Destination.bilibiliExploreSearch(category)) {
-                        HStack(spacing: Theme.Spacing.small) {
-                            Image(systemName: "music.note.list")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.white)
+                        HStack {
                             Text(category)
-                                .font(Theme.Typography.secondary.weight(.medium))
-                                .foregroundStyle(.white)
+                                .font(Theme.Typography.body)
+                                .foregroundStyle(.primary)
                                 .lineLimit(2)
-                                .multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.72))
+                                .font(Theme.Typography.caption)
+                                .foregroundStyle(.tertiary)
                         }
-                        .padding(.horizontal, Theme.Spacing.component)
-                        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-                        .background {
-                            BilibiliFlowingCardBackground(variant: index)
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous)
-                                .strokeBorder(.white.opacity(0.24), lineWidth: 0.5)
-                        }
+                        .padding(.horizontal, Theme.Spacing.page)
+                        .frame(minHeight: 56)
+                        .contentShape(Rectangle())
+                        .background(.ultraThinMaterial,
+                                    in: RoundedRectangle(cornerRadius: Theme.Radius.standard, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .padding(.horizontal, Theme.Spacing.component)
                 }
             }
-            .padding(.horizontal, Theme.Layout.contentInset)
             .padding(.top, Theme.Spacing.component)
 
             PlayerClearanceSpacer()
