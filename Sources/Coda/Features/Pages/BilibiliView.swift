@@ -36,6 +36,48 @@ private struct BilibiliVideoTrackEntry: Identifiable {
     var id: String { video.id }
 }
 
+private struct BilibiliSongFavoriteButton: View {
+    let track: Track
+    let tint: Color
+
+    @ObservedObject private var account = AccountStore.shared
+    @ObservedObject private var presentation = BilibiliAccountPresentation.shared
+    @State private var isUpdating = false
+
+    var body: some View {
+        let isLiked = account.isLiked(track)
+        Button {
+            guard !isUpdating else { return }
+            isUpdating = true
+            Task { @MainActor in
+                await account.toggleLike(track)
+                isUpdating = false
+            }
+        } label: {
+            Group {
+                if isUpdating {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: isLiked ? "heart.fill" : "heart")
+                        .foregroundStyle(isLiked ? Color.pink : tint)
+                }
+            }
+            .frame(width: 40, height: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!presentation.canUseAccount || isUpdating)
+        .accessibilityLabel(isLiked ? "从比站收藏夹移除" : "收藏到比站默认收藏夹")
+        .accessibilityIdentifier("bilibili-song-favorite-\(track.id)")
+        .task(id: "\(track.id)-\(presentation.canUseAccount)-\(account.bilibiliFavoriteStatusRevision)") {
+            guard presentation.canUseAccount,
+                  let aid = track.platformSong?.bilibili?.aid else { return }
+            await account.refreshBilibiliFavoriteStatus(aid: aid)
+        }
+    }
+}
+
 @MainActor
 private final class BilibiliPlatformSearchModel: ObservableObject {
     @Published private(set) var entries: [BilibiliVideoTrackEntry] = []
@@ -138,32 +180,35 @@ struct BilibiliPlatformSearchResultsView: View {
     }
 
     private func resultRow(_ entry: BilibiliVideoTrackEntry) -> some View {
-        Button {
-            Task { await play(entry.video) }
-        } label: {
-            HStack(spacing: Theme.Spacing.control) {
-                CachedAsyncImage(url: entry.video.coverURL)
-                    .frame(width: 112, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                    Text(entry.track.name)
-                        .font(Theme.Typography.body.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Text(entry.video.uploader)
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+        HStack(spacing: Theme.Spacing.control) {
+            Button {
+                Task { await play(entry.video) }
+            } label: {
+                HStack(spacing: Theme.Spacing.control) {
+                    CachedAsyncImage(url: entry.video.coverURL)
+                        .frame(width: 112, height: 64)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                        Text(entry.track.name)
+                            .font(Theme.Typography.body.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Text(entry.video.uploader)
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "play.fill")
+                        .foregroundStyle(Theme.accent)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "play.fill")
-                    .foregroundStyle(Theme.accent)
             }
-            .padding(Theme.Spacing.small)
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
+            .buttonStyle(.plain)
+            BilibiliSongFavoriteButton(track: entry.track, tint: Theme.accent)
         }
-        .buttonStyle(.plain)
+        .padding(Theme.Spacing.small)
+        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
     }
 
     private func play(_ video: BilibiliVideo) async {
@@ -734,6 +779,10 @@ struct BilibiliView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("播放：\(entry.track.name)")
+                                BilibiliSongFavoriteButton(
+                                    track: entry.track,
+                                    tint: isRecommended ? .white : Theme.accent
+                                )
                             }
                             .padding(isRecommended ? Theme.Spacing.small : 0)
                             .background {
@@ -1102,6 +1151,7 @@ final class BilibiliAccountPresentation: ObservableObject {
     }
 
     func completeLogin() async {
+        AccountStore.shared.resetBilibiliFavoriteStatus()
         isEnabled = true
         defaults.set(true, forKey: Self.enabledKey)
         await refresh()
@@ -1112,6 +1162,7 @@ final class BilibiliAccountPresentation: ObservableObject {
     func restoreLogin(_ record: SyncRecord<SyncedBilibiliLogin>, nickname: String) async {
         do {
             try await syncService.importBilibiliLogin(record)
+            AccountStore.shared.resetBilibiliFavoriteStatus()
             isLoggedIn = true
             isEnabled = true
             defaults.set(true, forKey: Self.enabledKey)
@@ -1509,14 +1560,26 @@ private struct BilibiliVideoDetailView: View {
                                     Menu(folder.title) {
                                         Button("添加到收藏夹") {
                                             Task {
-                                                do { try await BilibiliIOSAPI.shared.setFavorite(folderID: folder.id, aid: video.aid, add: true) }
-                                                catch { self.error = error.localizedDescription }
+                                                do {
+                                                    try await BilibiliIOSAPI.shared.setFavorite(
+                                                        folderID: folder.id,
+                                                        aid: video.aid,
+                                                        add: true
+                                                    )
+                                                    await refreshSongFavoriteStatus()
+                                                } catch { self.error = error.localizedDescription }
                                             }
                                         }
                                         Button("从收藏夹移除", role: .destructive) {
                                             Task {
-                                                do { try await BilibiliIOSAPI.shared.setFavorite(folderID: folder.id, aid: video.aid, add: false) }
-                                                catch { self.error = error.localizedDescription }
+                                                do {
+                                                    try await BilibiliIOSAPI.shared.setFavorite(
+                                                        folderID: folder.id,
+                                                        aid: video.aid,
+                                                        add: false
+                                                    )
+                                                    await refreshSongFavoriteStatus()
+                                                } catch { self.error = error.localizedDescription }
                                             }
                                         }
                                     }
@@ -1766,7 +1829,12 @@ private struct BilibiliVideoDetailView: View {
             let folder = try await BilibiliIOSAPI.shared.createFavoriteFolder(title: newFolderTitle)
             folders.append(folder)
             try await BilibiliIOSAPI.shared.setFavorite(folderID: folder.id, aid: video.aid, add: true)
+            await refreshSongFavoriteStatus()
         } catch { self.error = error.localizedDescription }
+    }
+
+    private func refreshSongFavoriteStatus() async {
+        await AccountStore.shared.refreshBilibiliFavoriteStatus(aid: video.aid, force: true)
     }
 
     private func loadExtras() async {

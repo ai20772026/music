@@ -10,6 +10,13 @@ struct SearchRefreshTests {
             from: Data("{\"songs\":[{\"id\":\(id),\"name\":\"song\"}]}".utf8))
     }
 
+    @Test func bilibiliScopeUsesOnlyTheNonAggregatedSearchModel() {
+        let session = SearchSession(query: "bilibili")
+        session.scope = .bilibili
+
+        #expect(session.model(aggregating: true) === session.model(aggregating: false))
+    }
+
     @Test func olderQueryCannotOverwriteNewerResults() async throws {
         var pending: CheckedContinuation<NeteaseAPI.SearchResult, Error>?
         let fresh = try result(id: 2)

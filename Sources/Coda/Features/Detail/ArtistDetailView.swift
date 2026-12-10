@@ -19,6 +19,7 @@ struct ArtistDetailView: View {
     @State private var artworkAssets: DetailArtworkAssets?
 
     private let player = PlayerService.shared
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.openDestination) private var openDestination
     @Environment(\.replaceDestination) private var replaceDestination
     @EnvironmentObject private var account: AccountStore
@@ -119,9 +120,22 @@ struct ArtistDetailView: View {
         .loadingCrossfade(artist == nil && isLoading)
         .musicLibraryNavigationTitle(artist?.name ?? String(localized: "歌手"), enabled: true)
         #if os(iOS)
+        .navigationBarBackButtonHidden(usesPhoneHeader)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
+            #if os(iOS)
+            if usesPhoneHeader {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button { dismiss() } label: {
+                        DetailNavigationGlassIcon(systemName: "chevron.backward")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("返回")
+                    .accessibilityIdentifier("artistBack")
+                }
+            }
+            #endif
             if let artist {
                 ToolbarItem(placement: .primaryAction) {
                     artistMoreMenu(artist)
@@ -243,7 +257,7 @@ struct ArtistDetailView: View {
                      ? "\(artist.musicSize) 首歌曲 · \(artist.albumSize) 张专辑"
                      : "\(hotSongs.count) 首热门歌曲")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(secondary)
+                    .foregroundStyle(foreground)
             }
             .foregroundStyle(foreground)
             .multilineTextAlignment(.center)
@@ -257,9 +271,9 @@ struct ArtistDetailView: View {
             DownloadCollectionButton(tracks: hotSongs, owner: "artist:\(artistID)",
                                      name: "\(artist.name) · 热门单曲", menuPresentation: true)
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .semibold))
+            DetailNavigationGlassIcon(systemName: "ellipsis")
         }
+        .buttonStyle(.plain)
         .preparesPlatforms(of: page(artist))
         .accessibilityLabel("更多操作")
         .accessibilityIdentifier("artistMoreActions")

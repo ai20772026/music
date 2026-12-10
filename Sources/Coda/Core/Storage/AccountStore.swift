@@ -19,6 +19,7 @@ final class AccountStore: ObservableObject {
     @Published var likedArtists: [ArtistSummary] = []
     @Published private(set) var externalFavoriteRevision = 0
     @Published private(set) var bilibiliFavoriteAIDs: Set<Int64> = []
+    @Published private(set) var bilibiliFavoriteStatusRevision = 0
     @Published var isBootstrapped = false
 
     var isLoggedIn: Bool { hasAuthCookie && profile != nil }
@@ -66,6 +67,14 @@ final class AccountStore: ObservableObject {
     private var pendingLikes = 0
     private var pendingPlatformLikes: [Int: UUID] = [:]
     private var pendingBilibiliLikes: Set<Int64> = []
+    #if os(iOS)
+    private var checkingBilibiliFavoriteAIDs: Set<Int64> = []
+    private var checkedBilibiliFavoriteAIDs: Set<Int64> = []
+    private var cachedBilibiliDefaultFavoriteFolder: BilibiliFavoriteFolder?
+    private var bilibiliDefaultFavoriteFolderRequest: Task<BilibiliFavoriteFolder, Error>?
+    private var bilibiliDefaultFavoriteFolderRequestID: UUID?
+    private var bilibiliFavoriteStatusGeneration = UUID()
+    #endif
     private var profileBinding: String?
     private var bootstrapGeneration = 0
     private var playlistSyncTask: Task<Void, Never>?
@@ -391,24 +400,78 @@ final class AccountStore: ObservableObject {
     #if os(iOS)
     func resetBilibiliFavoriteStatus() {
         bilibiliFavoriteAIDs.removeAll()
+        checkingBilibiliFavoriteAIDs.removeAll()
+        checkedBilibiliFavoriteAIDs.removeAll()
+        pendingBilibiliLikes.removeAll()
+        cachedBilibiliDefaultFavoriteFolder = nil
+        bilibiliDefaultFavoriteFolderRequest?.cancel()
+        bilibiliDefaultFavoriteFolderRequest = nil
+        bilibiliDefaultFavoriteFolderRequestID = nil
+        bilibiliFavoriteStatusGeneration = UUID()
+        bilibiliFavoriteStatusRevision += 1
         NowPlayingManager.shared.refreshLikeState()
     }
 
     func refreshBilibiliFavoriteStatus(trackID: Int) async {
+        guard let reference = PlatformMusicAPI.shared.bilibiliReference(trackID) else { return }
+        await refreshBilibiliFavoriteStatus(aid: reference.aid)
+    }
+
+    func refreshBilibiliFavoriteStatus(aid: Int64, force: Bool = false) async {
+        if force { checkedBilibiliFavoriteAIDs.remove(aid) }
         guard BilibiliAccountPresentation.shared.canUseAccount,
-              let reference = PlatformMusicAPI.shared.bilibiliReference(trackID) else { return }
-        do {
-            let folder = try await BilibiliIOSAPI.shared.defaultFavoriteFolder()
-            if try await BilibiliIOSAPI.shared.isFavorited(aid: reference.aid, folderID: folder.id) {
-                bilibiliFavoriteAIDs.insert(reference.aid)
-            } else {
-                bilibiliFavoriteAIDs.remove(reference.aid)
+              !checkedBilibiliFavoriteAIDs.contains(aid),
+              checkingBilibiliFavoriteAIDs.insert(aid).inserted else { return }
+        let generation = bilibiliFavoriteStatusGeneration
+        defer {
+            if generation == bilibiliFavoriteStatusGeneration {
+                checkingBilibiliFavoriteAIDs.remove(aid)
             }
+        }
+        do {
+            let folder = try await bilibiliDefaultFavoriteFolder()
+            guard generation == bilibiliFavoriteStatusGeneration else { return }
+            let liked = try await BilibiliIOSAPI.shared.isFavorited(aid: aid, folderID: folder.id)
+            guard generation == bilibiliFavoriteStatusGeneration,
+                  !pendingBilibiliLikes.contains(aid),
+                  BilibiliAccountPresentation.shared.canUseAccount else { return }
+            if liked {
+                bilibiliFavoriteAIDs.insert(aid)
+            } else {
+                bilibiliFavoriteAIDs.remove(aid)
+            }
+            checkedBilibiliFavoriteAIDs.insert(aid)
             NowPlayingManager.shared.refreshLikeState()
         } catch {
             Self.bilibiliFavoritesLog.error(
                 "Could not refresh Bilibili favorite status: \(error.localizedDescription, privacy: .public)"
             )
+        }
+    }
+
+    private func bilibiliDefaultFavoriteFolder() async throws -> BilibiliFavoriteFolder {
+        if let cachedBilibiliDefaultFavoriteFolder { return cachedBilibiliDefaultFavoriteFolder }
+        if let bilibiliDefaultFavoriteFolderRequest {
+            return try await bilibiliDefaultFavoriteFolderRequest.value
+        }
+        let requestID = UUID()
+        let request = Task { @MainActor in
+            try await BilibiliIOSAPI.shared.defaultFavoriteFolder()
+        }
+        bilibiliDefaultFavoriteFolderRequestID = requestID
+        bilibiliDefaultFavoriteFolderRequest = request
+        do {
+            let folder = try await request.value
+            if bilibiliDefaultFavoriteFolderRequestID == requestID {
+                cachedBilibiliDefaultFavoriteFolder = folder
+            }
+            return folder
+        } catch {
+            if bilibiliDefaultFavoriteFolderRequestID == requestID {
+                bilibiliDefaultFavoriteFolderRequest = nil
+                bilibiliDefaultFavoriteFolderRequestID = nil
+            }
+            throw error
         }
     }
 
@@ -420,16 +483,25 @@ final class AccountStore: ObservableObject {
             return
         }
         guard pendingBilibiliLikes.insert(reference.aid).inserted else { return }
-        defer { pendingBilibiliLikes.remove(reference.aid) }
+        let generation = bilibiliFavoriteStatusGeneration
+        defer {
+            if generation == bilibiliFavoriteStatusGeneration {
+                pendingBilibiliLikes.remove(reference.aid)
+            }
+        }
         do {
-            let folder = try await BilibiliIOSAPI.shared.defaultFavoriteFolder()
-            let liked = bilibiliFavoriteAIDs.contains(reference.aid)
+            let folder = try await bilibiliDefaultFavoriteFolder()
+            guard generation == bilibiliFavoriteStatusGeneration else { return }
+            let liked = try await BilibiliIOSAPI.shared.isFavorited(aid: reference.aid, folderID: folder.id)
+            guard generation == bilibiliFavoriteStatusGeneration else { return }
             try await BilibiliIOSAPI.shared.setFavorite(folderID: folder.id, aid: reference.aid, add: !liked)
+            guard generation == bilibiliFavoriteStatusGeneration else { return }
             if liked {
                 bilibiliFavoriteAIDs.remove(reference.aid)
             } else {
                 bilibiliFavoriteAIDs.insert(reference.aid)
             }
+            checkedBilibiliFavoriteAIDs.insert(reference.aid)
             libraryRevision += 1
             NowPlayingManager.shared.refreshLikeState()
         } catch {

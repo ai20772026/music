@@ -48,11 +48,7 @@ struct DetailArtworkHero<Content: View>: View {
                     bleedLayer(
                         AnimatedArtworkVideo(
                             url: animatedArtworkURL,
-                            fitsFrame: false,
-                            bottomBlurRadius: 48,
-                            bottomBlurOpacity: 0.76,
-                            bottomBlurScale: 1.08,
-                            bottomBlurHeightFraction: 0.32
+                            fitsFrame: false
                         ),
                         size: size
                     )

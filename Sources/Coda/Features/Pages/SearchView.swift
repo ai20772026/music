@@ -314,6 +314,7 @@ final class SearchSession: ObservableObject {
     }
 
     func model(aggregating: Bool) -> SearchViewModel {
+        if case .bilibili = scope { return single }
         guard aggregating else { return single }
         guard case .platform(let provider) = scope else { return merged }
         if let model = platforms[provider] { return model }
@@ -412,15 +413,17 @@ struct SearchView: View {
         .onChange(of: mode.searchProviders) { _ in
             session.platformsChanged(to: searchablePlatforms.compactMap(\.provider))
         }
-        .task(id: "\(MusicProviderContext.shared.current.rawValue):keywords:\(searchText)") {
+        .task(id: "\(session.scope.id):\(MusicProviderContext.shared.current.rawValue):keywords:\(searchText)") {
             searchKeywords = []
+            guard session.scope != .bilibili else { return }
             let provider = MusicProviderContext.shared.current
             let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard provider.supports(.searchSuggestions) else { return }
             do {
                 try await Task.sleep(for: .milliseconds(250))
                 let items = try await SearchKeywords.load(provider: provider, keyword: keyword)
-                guard !Task.isCancelled, keyword == searchText.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+                guard !Task.isCancelled, session.scope != .bilibili,
+                      keyword == searchText.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
                 searchKeywords = Array(items.filter { $0 != keyword }.prefix(8))
             } catch { }
         }
@@ -526,7 +529,8 @@ struct SearchView: View {
                 #endif
                 if !searchablePlatforms.isEmpty { scopePicker }
                 SearchTabPicker(model: searchModel, selectedColor: searchAccentColor)
-                if MusicProviderContext.shared.current.supports(.searchSuggestions) {
+                if session.scope != .bilibili,
+                   MusicProviderContext.shared.current.supports(.searchSuggestions) {
                     keywordChips
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("searchKeywordChips")

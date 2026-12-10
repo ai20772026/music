@@ -28,6 +28,7 @@ struct AlbumDetailView: View {
     #endif
 
     private let player = PlayerService.shared
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var settings: SettingsManager
     @Environment(\.replaceDestination) private var replaceDestination
@@ -77,18 +78,35 @@ struct AlbumDetailView: View {
         }
         .phoneCoverFlow(title: album?.name ?? "", tracks: displayedTracks, isLoading: isLoading && errorMessage == nil, cover: album?.picUrl, source: .album(albumID),
                         context: album.map { .album(id: albumID, name: $0.name) })
+        #if os(iOS)
+        .navigationBarBackButtonHidden(usesPlaylistStyle)
+        #endif
         .safeAreaInset(edge: .top) {
             PanelRefreshFailure(message: album == nil || savedCollectionID != nil ? nil : errorMessage) {
                 Task { await load() }
             }
         }
         .toolbar {
+            #if os(iOS)
+            if usesPlaylistStyle {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button { dismiss() } label: {
+                        DetailNavigationGlassIcon(systemName: "chevron.backward")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("返回")
+                    .accessibilityIdentifier("albumBack")
+                }
+            }
+            #endif
             ToolbarItemGroup(placement: .primaryAction) {
                 if let album {
                     Button(action: toggleAlbumSearch) {
-                        Image(systemName: isSearchPresented ? "xmark" : "magnifyingglass")
-                            .font(.system(size: 17, weight: .semibold))
+                        DetailNavigationGlassIcon(
+                            systemName: isSearchPresented ? "xmark" : "magnifyingglass"
+                        )
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(isSearchPresented ? "关闭搜索" : "搜索专辑歌曲")
                     .accessibilityIdentifier("albumSearchToggle")
 
@@ -436,11 +454,6 @@ struct AlbumDetailView: View {
         .padding(.horizontal, phoneLayout.contentInset)
     }
 
-    private func albumToolbarIcon(_ systemName: String) -> some View {
-        Image(systemName: systemName)
-            .font(.system(size: 17, weight: .semibold))
-    }
-
     private func albumMoreMenu(_ album: AlbumDetail) -> some View {
         Menu {
             #if os(iOS)
@@ -482,8 +495,9 @@ struct AlbumDetailView: View {
             DownloadCollectionButton(tracks: tracks, owner: "album:\(albumID)",
                                      name: album.name, menuPresentation: true)
         } label: {
-            albumToolbarIcon("ellipsis")
+            DetailNavigationGlassIcon(systemName: "ellipsis")
         }
+        .buttonStyle(.plain)
         .preparesPlatforms(of: page(album))
         .accessibilityLabel("更多操作")
         .accessibilityIdentifier("albumMoreActions")

@@ -1,5 +1,18 @@
 import SwiftUI
 
+struct DetailNavigationGlassIcon: View {
+    let systemName: String
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(Theme.accent)
+            .frame(width: 44, height: 44)
+            .compatGlass(interactive: true, in: Circle())
+            .contentShape(Circle())
+    }
+}
+
 /// Shared page geometry for artist and account profiles.
 struct ProfileDetailLayout: DynamicProperty {
     @Environment(\.horizontalSizeClass) private var sizeClass
