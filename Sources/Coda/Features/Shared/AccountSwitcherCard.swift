@@ -181,10 +181,14 @@ enum AccountCardEntry: Identifiable, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 
-    /// Every platform in the user's order: its saved accounts, or a guest card.
+    static func accountProviders(in order: [MusicProvider]) -> [MusicProvider] {
+        order.filter { $0.supports(.login) }
+    }
+
+    /// Every login-capable platform in the user's order: its accounts or a guest card.
     @MainActor static var all: [AccountCardEntry] {
         let accounts = MusicAccountManager.shared.accounts
-        return AggregateMode.shared.order.flatMap { provider -> [AccountCardEntry] in
+        return accountProviders(in: AggregateMode.shared.order).flatMap { provider -> [AccountCardEntry] in
             let owned = accounts.filter { $0.provider == provider }
             return owned.isEmpty ? [.guest(provider)] : owned.map(AccountCardEntry.account)
         }

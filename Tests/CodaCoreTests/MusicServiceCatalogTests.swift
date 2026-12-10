@@ -70,4 +70,21 @@ struct MusicServiceCatalogTests {
             #expect(!provider.supports(.lyrics))
         }
     }
+
+    @Test func accountListsIncludeOnlyLoginCapableProviders() {
+        #expect(AccountCardEntry.accountProviders(in: MusicProvider.allCases) == [
+            .netease, .qq, .kugou, .qishui, .bodian
+        ])
+    }
+
+    @Test func accountReorderingPreservesSearchOnlyProviderPositions() {
+        let currentOrder: [MusicProvider] = [.netease, .migu, .qq, .kuwo, .kugou, .qishui, .bodian]
+        let entries: [AccountCardEntry] = [
+            .guest(.kugou), .guest(.netease), .guest(.qq), .guest(.qishui), .guest(.bodian)
+        ]
+
+        #expect(MusicAccountsSection.platformOrder(of: entries, preserving: currentOrder) == [
+            .kugou, .migu, .netease, .kuwo, .qq, .qishui, .bodian
+        ])
+    }
 }

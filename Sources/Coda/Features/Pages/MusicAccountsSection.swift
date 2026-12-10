@@ -70,10 +70,8 @@ struct MusicAccountsSection: View {
         let musicEntries = AccountCardEntry.all.map(AccountManagementCardEntry.music)
         #if os(iOS)
         let slot = bilibiliPresentation.boundedOrderIndex
-        let nextProvider = aggregate.order.dropFirst(slot).first
-        let insertionIndex = nextProvider.flatMap { provider in
-            musicEntries.firstIndex { $0.musicEntry?.provider == provider }
-        } ?? musicEntries.count
+        let providersBeforeBilibili = Array(aggregate.order.prefix(slot))
+        let insertionIndex = AccountCardEntry.accountProviders(in: providersBeforeBilibili).count
         var entries = musicEntries
         entries.insert(.bilibili, at: insertionIndex)
         return entries
@@ -114,7 +112,9 @@ struct MusicAccountsSection: View {
             .onMove { offsets, destination in
                 var entries = accountManagementEntries
                 entries.move(fromOffsets: offsets, toOffset: destination)
-                aggregate.setOrder(Self.platformOrder(of: entries.compactMap(\.musicEntry)))
+                aggregate.setOrder(
+                    Self.platformOrder(of: entries.compactMap(\.musicEntry), preserving: aggregate.order)
+                )
                 Task { await aggregate.adoptBase() }
             }
             #endif
@@ -148,8 +148,11 @@ struct MusicAccountsSection: View {
                 Button {
                     // Scanning adds the account to the list; the enabled ones stay as they are.
                     // The sheet switches platforms itself; start on the first one not signed in yet.
+                    let loginProviders = AccountCardEntry.accountProviders(in: aggregate.order)
                     let signedIn = Set(manager.accounts.map(\.provider))
-                    presentation.addingProvider = aggregate.order.first { !signedIn.contains($0) } ?? aggregate.order.first ?? .netease
+                    presentation.addingProvider = loginProviders.first { !signedIn.contains($0) }
+                        ?? loginProviders.first
+                        ?? .netease
                 } label: {
                     actionLabel("登录账号", systemImage: "person.badge.plus")
                 }
@@ -204,11 +207,24 @@ struct MusicAccountsSection: View {
         if !on { Task { await aggregate.adoptBase() } }
     }
 
-    /// A platform's accounts move together: each platform takes the place of its first card.
-    static func platformOrder(of entries: [AccountCardEntry]) -> [MusicProvider] {
-        var order: [MusicProvider] = []
-        for provider in entries.map(\.provider) where !order.contains(provider) { order.append(provider) }
-        return order
+    /// Reorders account cards while leaving search-only providers in their existing slots.
+    static func platformOrder(
+        of entries: [AccountCardEntry],
+        preserving currentOrder: [MusicProvider]
+    ) -> [MusicProvider] {
+        var reordered: [MusicProvider] = []
+        for provider in entries.map(\.provider) where !reordered.contains(provider) { reordered.append(provider) }
+
+        var nextIndex = 0
+        var result = currentOrder.map { provider in
+            guard provider.supports(.login), nextIndex < reordered.count else { return provider }
+            defer { nextIndex += 1 }
+            return reordered[nextIndex]
+        }
+        if nextIndex < reordered.count {
+            result.append(contentsOf: reordered.dropFirst(nextIndex))
+        }
+        return result
     }
 
     @ViewBuilder
@@ -323,7 +339,9 @@ struct MusicAccountsSection: View {
         guard target != current else { return }
         let moved = entries.remove(at: current)
         entries.insert(moved, at: target)
-        withAnimation(.easeInOut(duration: 0.15)) { aggregate.setOrder(Self.platformOrder(of: entries)) }
+        withAnimation(.easeInOut(duration: 0.15)) {
+            aggregate.setOrder(Self.platformOrder(of: entries, preserving: aggregate.order))
+        }
     }
 
     /// macOS has no List edit mode: the card shows its own grip and the whole card drags.
@@ -470,13 +488,17 @@ struct LoginSheet: View {
     @State private var isBusy = false
 
     private var addsAccount: Bool { addingProvider != nil }
+    private var initialLoginProvider: MusicProvider {
+        let provider = addingProvider ?? account.provider
+        return provider.supports(.login) ? provider : .netease
+    }
 
     var body: some View {
         VStack(spacing: Theme.Spacing.section) {
             Text(addsAccount ? "添加平台账号" : "登录平台账号")
                 .font(Theme.Typography.sectionTitle)
                 .padding(.top, Theme.Spacing.section)
-            PlatformLoginPanel(initialProvider: addingProvider ?? account.provider, addsAccount: addsAccount, isBusy: $isBusy)
+            PlatformLoginPanel(initialProvider: initialLoginProvider, addsAccount: addsAccount, isBusy: $isBusy)
             Button("取消") { dismiss() }
                 .buttonStyle(.plain).font(Theme.Typography.caption).foregroundStyle(.secondary)
                 .padding(.bottom, Theme.Spacing.section).disabled(isBusy)
@@ -548,7 +570,7 @@ struct PlatformLoginPanel: View {
 
     private var switcher: some View {
         HStack(spacing: 4) {
-            ForEach(MusicProvider.allCases.filter { $0.supports(.login) }) { item in
+            ForEach(AccountCardEntry.accountProviders(in: MusicProvider.allCases)) { item in
                 let selected = selectedPlatform == .music(item)
                 Button {
                     guard !selected else { return }

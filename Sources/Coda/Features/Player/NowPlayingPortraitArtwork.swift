@@ -74,13 +74,33 @@ struct NowPlayingPortraitArtwork: View {
                         stops: [
                             .init(color: .white, location: 0),
                             .init(color: .white, location: 0.72),
-                            .init(color: .clear, location: 1)
+                            .init(color: .white.opacity(0.46), location: 1)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 } else {
                     Color.white
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if isFullBleed {
+                    VStack(spacing: 0) {
+                        LinearGradient(
+                            colors: [.clear, .black.opacity(0.32)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 52)
+                        Rectangle()
+                            .fill(.white.opacity(0.58))
+                            .frame(height: 1)
+                        Rectangle()
+                            .fill(.black.opacity(0.38))
+                            .frame(height: 3)
+                    }
+                    .allowsHitTesting(false)
+                    .frame(maxWidth: .infinity)
                 }
             }
         }

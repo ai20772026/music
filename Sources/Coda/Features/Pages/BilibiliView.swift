@@ -1058,12 +1058,12 @@ final class BilibiliAccountPresentation: ObservableObject {
         self.defaults = defaults
         isEnabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
         orderIndex = defaults.object(forKey: Self.orderIndexKey) == nil
-            ? AggregateMode.shared.order.count
+            ? AccountCardEntry.accountProviders(in: AggregateMode.shared.order).count
             : defaults.integer(forKey: Self.orderIndexKey)
     }
 
     var boundedOrderIndex: Int {
-        min(max(orderIndex, 0), AggregateMode.shared.order.count)
+        min(max(orderIndex, 0), AccountCardEntry.accountProviders(in: AggregateMode.shared.order).count)
     }
 
     var canUseAccount: Bool { isLoggedIn && isEnabled }
@@ -1075,7 +1075,10 @@ final class BilibiliAccountPresentation: ObservableObject {
     }
 
     func move(by offset: Int) {
-        let next = min(max(boundedOrderIndex + offset, 0), AggregateMode.shared.order.count)
+        let next = min(
+            max(boundedOrderIndex + offset, 0),
+            AccountCardEntry.accountProviders(in: AggregateMode.shared.order).count
+        )
         guard next != boundedOrderIndex else { return }
         orderIndex = next
         defaults.set(next, forKey: Self.orderIndexKey)
@@ -1232,7 +1235,7 @@ struct BilibiliAccountManagementRows: View {
             if presentation.boundedOrderIndex > 0 {
                 Button("上移", systemImage: "arrow.up") { presentation.move(by: -1) }
             }
-            if presentation.boundedOrderIndex < AggregateMode.shared.order.count {
+            if presentation.boundedOrderIndex < AccountCardEntry.accountProviders(in: AggregateMode.shared.order).count {
                 Button("下移", systemImage: "arrow.down") { presentation.move(by: 1) }
             }
             if presentation.isLoggedIn {

@@ -173,9 +173,6 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private var shouldPlay = false
     private var preferredPeakBitRate: Double = 0
 
-    // Keep the high-resolution still cover visible until the stream reaches HD.
-    private static let minimumArtworkFrameDimension = 1_024
-
     func configure(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
         self.preferredPeakBitRate = preferredPeakBitRate
         if currentURL != url {
@@ -183,7 +180,7 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             currentURL = url
             self.fallbackURL = fallbackURL
             let item = AVPlayerItem(url: url)
-            item.preferredMaximumResolution = CGSize(width: 4096, height: 4096)
+            item.preferredMaximumResolution = CGSize(width: 2048, height: 2732)
             item.preferredForwardBufferDuration = 1.5
             if preferredPeakBitRate > 0 {
                 item.preferredPeakBitRate = preferredPeakBitRate
@@ -353,15 +350,12 @@ private final class AnimatedArtworkPlayback: ObservableObject {
                 if output.hasNewPixelBuffer(forItemTime: itemTime),
                    let pixelBuffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil) {
                     self.sampledVideoFrameCount += 1
-                    let frameDimension = max(
-                        CVPixelBufferGetWidth(pixelBuffer),
-                        CVPixelBufferGetHeight(pixelBuffer)
-                    )
-                    if frameDimension >= Self.minimumArtworkFrameDimension {
+                    if CVPixelBufferGetWidth(pixelBuffer) > 0,
+                       CVPixelBufferGetHeight(pixelBuffer) > 0 {
                         self.isReady = true
-                    }
-                    if self.isReady, let color = Self.sampleBottomColor(in: pixelBuffer) {
-                        self.updateBottomColor(color)
+                        if let color = Self.sampleBottomColor(in: pixelBuffer) {
+                            self.updateBottomColor(color)
+                        }
                     }
                 }
                 do { try await Task.sleep(nanoseconds: 250_000_000) }

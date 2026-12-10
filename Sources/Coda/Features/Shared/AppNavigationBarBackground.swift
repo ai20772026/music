@@ -256,8 +256,6 @@ private struct AppNavigationBarBackground: ViewModifier {
                 content
                     .toolbarRole(.navigationStack)
                     .toolbar(.visible, for: .navigationBar)
-                    .toolbarBackground(.visible, for: .navigationBar)
-                    .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
             } else {
                 content
                     .toolbarRole(.navigationStack)
