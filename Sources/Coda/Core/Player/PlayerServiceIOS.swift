@@ -1564,7 +1564,8 @@ final class PlayerService: ObservableObject {
             for: track, generation: generation,
             durationMS: durationMS,
             remoteURL: remote.isFileURL || isExternalStream ? nil : remote,
-            resumeAt: resumeAt
+            resumeAt: resumeAt,
+            headers: requestHeaders
         )
     }
 
@@ -1621,7 +1622,8 @@ final class PlayerService: ObservableObject {
         remoteURL: URL? = nil,
         cacheLease: UUID? = nil,
         offlineLease: OfflinePlaybackLease? = nil,
-        resumeAt: TimeInterval = 0
+        resumeAt: TimeInterval = 0,
+        headers: [String: String] = [:]
     ) async -> ResolvedURLLoadResult {
         guard generation == resolveGeneration else {
             if let cacheLease { releaseAudioCacheLease(cacheLease) }
@@ -1692,7 +1694,7 @@ final class PlayerService: ObservableObject {
             && ["lossless", "hires", "jyeffect", "sky", "jymaster"].contains(servedQuality ?? "")
         let loaded = await engine.load(asset.url, identifier: track.id, startAt: initialPosition,
                                        autoplay: isPlaying, bufferDuration: extendedBuffer ? 16 : 8,
-                                       headers: requestHeaders)
+                                       headers: headers)
         guard generation == resolveGeneration, installationID == engineInstallationID else { return .superseded }
         if loaded {
             itemBecameReady(generation: generation)
