@@ -4,11 +4,11 @@ import SwiftUI
 import UIKit
 
 private struct TransparentNavigationContainerBackgroundProbe: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> ProbeController {
+    private func makeUIViewController(context: Context) -> ProbeController {
         ProbeController()
     }
 
-    func updateUIViewController(_ controller: ProbeController, context: Context) {
+    private func updateUIViewController(_ controller: ProbeController, context: Context) {
         controller.clearContainerBackgrounds()
     }
 
