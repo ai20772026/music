@@ -125,6 +125,7 @@ struct BilibiliPlatformSearchResultsView: View {
     let query: String
     let tab: SearchViewModel.Tab
     @StateObject private var model = BilibiliPlatformSearchModel()
+    @State private var queueingVideoID: String?
 
     private var supportsVideoResults: Bool { tab == .all || tab == .songs }
 
@@ -182,7 +183,7 @@ struct BilibiliPlatformSearchResultsView: View {
     private func resultRow(_ entry: BilibiliVideoTrackEntry) -> some View {
         HStack(spacing: Theme.Spacing.control) {
             Button {
-                Task { @MainActor in play(entry.video) }
+                Task { await playSearchResults(startingAt: entry.video) }
             } label: {
                 HStack(spacing: Theme.Spacing.control) {
                     CachedAsyncImage(url: entry.video.coverURL)
@@ -200,21 +201,34 @@ struct BilibiliPlatformSearchResultsView: View {
                             .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "play.fill")
-                        .foregroundStyle(Theme.accent)
+                    if queueingVideoID == entry.id {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "play.fill")
+                            .foregroundStyle(Theme.accent)
+                    }
                 }
             }
             .buttonStyle(.plain)
+            .disabled(queueingVideoID != nil)
             BilibiliSongFavoriteButton(track: entry.track, tint: Theme.accent)
         }
         .padding(Theme.Spacing.small)
         .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
     }
 
-    @MainActor
-    private func play(_ video: BilibiliVideo) {
+    private func playSearchResults(startingAt video: BilibiliVideo) async {
+        guard queueingVideoID == nil else { return }
+        let videos = model.entries.map(\.video)
+        guard videos.contains(where: { $0.id == video.id }) else {
+            ToastCenter.shared.show(BilibiliAPIError.invalidVideo.localizedDescription)
+            return
+        }
+        queueingVideoID = video.id
+        defer { queueingVideoID = nil }
         do {
-            try BilibiliPlaybackController.shared.play(videos: model.entries.map(\.video), startingAt: video)
+            try await BilibiliPlaybackController.shared.play(videos: videos, startingAt: video)
         } catch {
             ToastCenter.shared.show(error.localizedDescription)
         }
@@ -555,20 +569,40 @@ final class BilibiliPlaybackController {
         PlayerService.shared.play(tracks: tracks, source: .none, startAt: startAt)
     }
 
-    func play(videos: [BilibiliVideo], startingAt video: BilibiliVideo) throws {
+    func play(videos: [BilibiliVideo], startingAt video: BilibiliVideo) async throws {
         guard let selectedIndex = videos.firstIndex(where: { $0.id == video.id }) else {
             throw BilibiliAPIError.invalidVideo
         }
-        let tracks = try videos.map(Self.previewTrack)
-        let selectedTrack = tracks[selectedIndex]
-        guard (selectedTrack.platformSong?.bilibili?.cid ?? 0) > 0 else {
-            throw BilibiliAPIError.invalidVideo
+
+        var tracks: [Track] = []
+        var startAt: Track?
+        var skippedCount = 0
+        for (index, candidate) in videos.enumerated() {
+            var playableVideo = candidate
+            let selectedPart = candidate.parts.first(where: { $0.page == candidate.requestedPage })
+                ?? candidate.parts.first
+            if (selectedPart?.cid ?? 0) <= 0 {
+                playableVideo = try await BilibiliIOSAPI.shared.video(bvid: candidate.bvid)
+                playableVideo.requestedPage = candidate.requestedPage
+            }
+
+            let track = try Self.previewTrack(playableVideo)
+            guard let reference = track.platformSong?.bilibili, reference.cid > 0 else {
+                skippedCount += 1
+                continue
+            }
+            tracks.append(track)
+            if index == selectedIndex {
+                startAt = track
+            }
         }
-        let playableTracks = tracks.filter { ($0.platformSong?.bilibili?.cid ?? 0) > 0 }
-        guard let startAt = playableTracks.first(where: { $0.id == selectedTrack.id }) else {
-            throw BilibiliAPIError.invalidVideo
+
+        guard let startAt else { throw BilibiliAPIError.invalidVideo }
+        PlayerService.shared.play(tracks: tracks, source: .none, startAt: startAt,
+                                  honorsSourcePolicy: false)
+        if skippedCount > 0 {
+            ToastCenter.shared.show("已跳过 \(skippedCount) 个无法播放的比站结果")
         }
-        PlayerService.shared.play(tracks: playableTracks, source: .none, startAt: startAt)
     }
 
     static func previewTrack(_ video: BilibiliVideo) throws -> Track {
@@ -848,7 +882,10 @@ struct BilibiliView: View {
     private func play(_ video: BilibiliVideo) async {
         do {
             if model.section == .recommended || model.section == .search {
-                try BilibiliPlaybackController.shared.play(videos: model.entries.map(\.video), startingAt: video)
+                try await BilibiliPlaybackController.shared.play(
+                    videos: model.entries.map(\.video),
+                    startingAt: video
+                )
                 return
             }
             var detailed = try await BilibiliIOSAPI.shared.video(bvid: video.bvid)

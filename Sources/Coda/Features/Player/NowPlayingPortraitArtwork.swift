@@ -74,8 +74,8 @@ struct NowPlayingPortraitArtwork<BottomContent: View>: View {
                 if isFullBleed, animatedArtworkURL != nil {
                     VStack(spacing: 0) {
                         Color.white
-                        bottomFadeGradient
-                        .frame(height: min(max(0, bottomGradientHeight), geometry.size.height))
+                        bottomFadeMask
+                            .frame(height: min(max(0, bottomGradientHeight), geometry.size.height))
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -92,11 +92,11 @@ struct NowPlayingPortraitArtwork<BottomContent: View>: View {
         }
     }
 
-    private var bottomFadeGradient: LinearGradient {
+    private var bottomFadeMask: LinearGradient {
         let stops: [Gradient.Stop] = (0...16).map { index in
-            let t = CGFloat(index) / 16
+            let t = Double(index) / 16
             let eased = t * t * t * (t * (t * 6 - 15) + 10)
-            return Gradient.Stop(color: .white.opacity(1 - eased), location: t)
+            return Gradient.Stop(color: .white.opacity(1 - eased), location: CGFloat(t))
         }
         return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
     }
