@@ -28,7 +28,7 @@ struct AppAboutInfo {
     }
     var issuesURL: URL? { repositoryURL?.appendingPathComponent("issues") }
     var releasesURL: URL? { repositoryURL?.appendingPathComponent("releases") }
-    var communityURL: URL? { nil }
+    var communityURL: URL? { URL(string: "https://t.me/+0Hq6jzv7jrRiYmI1") }
     var websiteURL: URL? { Self.pagesURL(for: repository) }
 
     func fileURL(_ path: String) -> URL? {

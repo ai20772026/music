@@ -20,6 +20,17 @@ struct BilibiliFavoriteParsingTests {
         #expect(try BilibiliIOSAPI.favoriteState(from: response, folderID: 42))
     }
 
+    @Test func parsesEmptyAndIdentifierListFavoriteResponses() throws {
+        #expect(try BilibiliIOSAPI.favoriteState(from: ["count": 0], folderID: 42) == false)
+        #expect(try BilibiliIOSAPI.favoriteState(from: NSNull(), folderID: 42) == false)
+        #expect(try BilibiliIOSAPI.favoriteState(from: ["data": ["list": [42, 84]]], folderID: 42))
+        #expect(try BilibiliIOSAPI.favoriteState(
+            from: ["list": [["media_id": 42, "fav_state": 1]]],
+            folderID: 42
+        ))
+        #expect(try BilibiliIOSAPI.favoriteState(from: ["42": ["fav_state": "true"]], folderID: 42))
+    }
+
     @Test func searchUsesWbiEndpointAndSignsPagingParameters() throws {
         let url = try BilibiliIOSAPI.makeSearchURL(keyword: "歌曲 搜索", page: 2, pageSize: 99, salt: "test-salt")
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))

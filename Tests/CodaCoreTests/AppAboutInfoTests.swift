@@ -18,12 +18,12 @@ struct AppAboutInfoTests {
         #expect(info.issuesURL?.absoluteString == "https://github.com/Owner/Product/issues")
     }
 
-    @Test func publicProjectLinksStayEmptyUntilConfigured() {
+    @Test func communityInviteIsAvailableWithoutRepositoryMetadata() {
         let info = AppAboutInfo(bundle: Bundle(for: BundleToken.self))
         #expect(info.repository.isEmpty)
         #expect(info.websiteURL == nil)
         #expect(info.repositoryURL == nil)
-        #expect(info.communityURL == nil)
+        #expect(info.communityURL?.absoluteString == "https://t.me/+0Hq6jzv7jrRiYmI1")
         #expect(info.issuesURL == nil)
         #expect(info.releasesURL == nil)
         #expect(info.fileURL("README.md") == nil)

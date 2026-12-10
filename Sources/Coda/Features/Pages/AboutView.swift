@@ -26,17 +26,17 @@ struct AboutSections<LicensesRoute: Hashable>: View {
             if let url = info.websiteURL {
                 AboutLinkRow(title: "官网", systemImage: "globe", detail: AppAboutInfo.displayAddress(url), url: url)
             }
-            if let url = info.repositoryURL {
+            if let url = info.repositoryURL ?? URL(string: "https://github.com/aiaiai2077/Hehuanyue") {
                 AboutLinkRow(title: "GitHub 仓库", systemImage: "chevron.left.forwardslash.chevron.right",
-                             detail: info.repository, url: url)
+                             detail: AppAboutInfo.displayAddress(url), url: url)
             }
             if let url = info.communityURL {
                 AboutLinkRow(title: "交流群", systemImage: "bubble.left.and.bubble.right", detail: "Telegram", url: url)
             }
-            if let url = info.issuesURL {
+            if let url = info.issuesURL ?? URL(string: "https://github.com/aiaiai2077/Hehuanyue/issues") {
                 AboutLinkRow(title: "问题反馈", systemImage: "exclamationmark.bubble", detail: nil, url: url)
             }
-            if let url = info.releasesURL {
+            if let url = info.releasesURL ?? URL(string: "https://github.com/aiaiai2077/Hehuanyue/releases") {
                 AboutLinkRow(title: "版本发布", systemImage: "shippingbox", detail: nil, url: url)
             }
 

@@ -6,7 +6,7 @@ struct DetailNavigationGlassIcon: View {
     var body: some View {
         Image(systemName: systemName)
             .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(Theme.accent)
+            .foregroundStyle(.white)
             .frame(width: 44, height: 44)
             .compatGlass(interactive: true, in: Circle())
             .contentShape(Circle())

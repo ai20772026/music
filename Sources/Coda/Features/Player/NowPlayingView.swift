@@ -44,6 +44,7 @@ struct NowPlayingView: View {
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var settings: SettingsManager
     @EnvironmentObject private var artworkStore: NowPlayingArtworkStore
+    @AppStorage("bilibiliNowPlayingVideoEnabled") private var bilibiliNowPlayingVideoEnabled = false
     #if os(iOS)
     @Environment(\.dismissNowPlayingAction) private var dismissNowPlayingAction
     @Environment(\.dismissNowPlayingThenAction) private var dismissNowPlayingThenAction
@@ -190,6 +191,12 @@ struct NowPlayingView: View {
         return player.lyrics == nil // still loading — keep layout stable
     }
 
+    private var usesBilibiliVideoArtwork: Bool {
+        bilibiliNowPlayingVideoEnabled
+            && player.currentTrack?.isBilibili == true
+            && (player.currentTrack?.platformSong?.bilibili?.cid ?? 0) > 0
+    }
+
     private func close() {
         #if os(iOS)
         if let dismissNowPlayingAction {
@@ -285,7 +292,8 @@ struct NowPlayingView: View {
     }
 
     private var portraitUsesAnimatedArtwork: Bool {
-        settings.animatedArtworkEnabled
+        !usesBilibiliVideoArtwork
+            && settings.animatedArtworkEnabled
             && !reducePlayerMotion
             && portraitAnimatedArtworkURL != nil
     }
@@ -713,6 +721,7 @@ struct NowPlayingView: View {
     ) -> some View {
         if portraitArtworkPageFrame.width > 0 {
             let usesAnimatedArtwork = expanded && portraitUsesAnimatedArtwork
+            let showsVideo = expanded && usesBilibiliVideoArtwork
             let presentation = portraitArtworkPresentationFrame(
                 expanded: expanded,
                 headerLeading: headerLeading,
@@ -721,7 +730,7 @@ struct NowPlayingView: View {
             )
             let displayedFrame = presentation.frame
             let sharedAnimatedArtworkURL = usesAnimatedArtwork ? portraitAnimatedArtworkURL : nil
-            NowPlayingPortraitArtwork(
+            let artwork = NowPlayingPortraitArtwork(
                 image: artworkImage,
                 animatedArtworkURL: sharedAnimatedArtworkURL,
                 animatedArtworkFallbackURL: portraitAnimatedArtworkFallbackURL,
@@ -734,8 +743,19 @@ struct NowPlayingView: View {
                 isFullBleed: presentation.isFullBleed,
                 showsStillImage: true
             )
+            Group {
+                if showsVideo, let track = player.currentTrack {
+                    BilibiliNowPlayingVideo(track: track, progress: player.progress, isPlaying: player.isPlaying) {
+                        artwork
+                    }
+                    .transition(.opacity)
+                } else {
+                    artwork.transition(.opacity)
+                }
+            }
             .frame(width: displayedFrame.width, height: displayedFrame.height)
             .position(x: displayedFrame.midX, y: displayedFrame.midY)
+            .animation(.easeInOut(duration: 0.18), value: showsVideo)
             .animation(
                 portraitArtworkTransitionReady
                     ? PortraitPageMotion.artwork(reduced: reducePlayerMotion)
@@ -1519,7 +1539,8 @@ struct NowPlayingView: View {
     }
 
     private func artworkSurface(size: CGFloat, cornerRadius: CGFloat? = nil) -> some View {
-        ZStack {
+        let showsVideo = usesBilibiliVideoArtwork
+        let artwork = ZStack {
             Rectangle()
                 .fill(.white.opacity(0.06))
                 .overlay(
@@ -1534,7 +1555,7 @@ struct NowPlayingView: View {
                     .transition(.opacity)
             }
             #if os(iOS)
-            if let animatedArtworkURL = artworkStore.animatedArtworkURL ?? artworkStore.animatedArtworkTallURL {
+            if !showsVideo, let animatedArtworkURL = artworkStore.animatedArtworkURL ?? artworkStore.animatedArtworkTallURL {
                 AnimatedArtworkVideo(
                     url: animatedArtworkURL,
                     fallbackURL: artworkStore.animatedArtworkURL == nil
@@ -1546,6 +1567,21 @@ struct NowPlayingView: View {
             }
             #endif
         }
+        Group {
+            #if os(iOS)
+            if showsVideo, let track = player.currentTrack {
+                BilibiliNowPlayingVideo(track: track, progress: player.progress, isPlaying: player.isPlaying) {
+                    artwork
+                }
+                .transition(.opacity)
+            } else {
+                artwork.transition(.opacity)
+            }
+            #else
+            artwork
+            #endif
+        }
+        .animation(.easeInOut(duration: 0.18), value: showsVideo)
         .modifier(PlayerArtworkFrame(size: size, style: .detail, cornerRadius: cornerRadius))
         .shadow(color: .black.opacity(0.45), radius: 36, y: 18)
         .animation(.easeIn(duration: 0.25), value: artworkImage != nil)
@@ -1837,6 +1873,7 @@ struct NowPlayingTrackMoreMenu: View {
     var onAddToPlaylist: (() -> Void)? = nil
     var onOpenComments: (() -> Void)? = nil
     var onOpenDestination: ((Destination) -> Void)? = nil
+    @AppStorage("bilibiliNowPlayingVideoEnabled") private var bilibiliNowPlayingVideoEnabled = false
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var mode = AggregateMode.shared
     @State private var showsDevicePicker = false
@@ -1947,6 +1984,19 @@ struct NowPlayingTrackMoreMenu: View {
     private var portraitMenuContents: some View {
         if showsNowPlayingActions {
             nowPlayingActions
+            #if os(iOS)
+            if track.isBilibili, let reference = track.platformSong?.bilibili, reference.cid > 0 {
+                Button {
+                    bilibiliNowPlayingVideoEnabled.toggle()
+                } label: {
+                    Label(
+                        bilibiliNowPlayingVideoEnabled ? "显示封面" : "播放视频",
+                        systemImage: bilibiliNowPlayingVideoEnabled ? "photo" : "play.rectangle"
+                    )
+                }
+                .accessibilityIdentifier("bilibiliNowPlayingMediaMode")
+            }
+            #endif
             Divider()
         }
         if showsPlaybackControls {

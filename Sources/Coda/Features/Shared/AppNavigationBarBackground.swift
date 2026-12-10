@@ -76,21 +76,6 @@ struct TransparentPageNavigationBackground: ViewModifier {
 }
 #endif
 
-@MainActor
-final class AppChromeScrollState: ObservableObject {
-    static let shared = AppChromeScrollState()
-
-    @Published private(set) var opacityProgress: CGFloat = 0
-
-    private init() {}
-
-    func update(contentOffset: CGFloat) {
-        let progress = min(max(contentOffset / 72, 0), 1)
-        guard abs(progress - opacityProgress) > 0.01 else { return }
-        opacityProgress = progress
-    }
-}
-
 /// The active page supplies its color to the transparent navigation bar.
 struct AppPageBackgroundKey: PreferenceKey {
     static var defaultValue: Color?
@@ -302,7 +287,6 @@ private struct LegacyPhoneNavigationBackground: UIViewControllerRepresentable {
     let backgroundColor: Color?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @ObservedObject private var scrollState = AppChromeScrollState.shared
 
     func makeUIViewController(context: Context) -> NavigationBackgroundController {
         NavigationBackgroundController()
@@ -312,7 +296,6 @@ private struct LegacyPhoneNavigationBackground: UIViewControllerRepresentable {
         controller.pageBackground = backgroundColor.map { UIColor($0) }
         controller.dark = colorScheme == .dark
         controller.reduceTransparency = reduceTransparency
-        controller.opacityProgress = scrollState.opacityProgress
         controller.applyAppearance()
     }
 }
@@ -321,7 +304,6 @@ private final class NavigationBackgroundController: UIViewController {
     var pageBackground: UIColor?
     var dark = false
     var reduceTransparency = false
-    var opacityProgress: CGFloat = 0
     private var cachedHighlight: (dark: Bool, image: UIImage)?
 
     override func loadView() {
@@ -354,7 +336,7 @@ private final class NavigationBackgroundController: UIViewController {
             appearance.backgroundEffect = UIBlurEffect(style: dark
                 ? .systemUltraThinMaterialDark : .systemUltraThinMaterialLight)
             appearance.backgroundColor = (dark ? UIColor.black : .white)
-                .withAlphaComponent(GlassSurfaceStyle.faceOpacity(dark: dark) + 0.08 * opacityProgress)
+                .withAlphaComponent(GlassSurfaceStyle.faceOpacity(dark: dark))
             appearance.backgroundImage = faceHighlight()
             appearance.shadowColor = .clear
         }

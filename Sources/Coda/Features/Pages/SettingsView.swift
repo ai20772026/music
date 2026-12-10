@@ -183,6 +183,25 @@ struct SettingsView: View {
 
                 if account.provider == .netease { SyncSettingsSection() }
 
+                Section("支持项目") {
+                    NavigationLink {
+                        DonationSettingsPage()
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                                Text("请维护者喝杯咖啡")
+                                Text("您的支持是持续更新的动力。")
+                                    .font(Theme.Typography.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "cup.and.saucer")
+                        }
+                    }
+                    .pageFormNavigationRow()
+                    .accessibilityIdentifier("settingsSponsor")
+                }
+
                 Section("更多") {
                     NavigationLink(value: Destination.settingsStorage) {
                         Label("存储空间", systemImage: "internaldrive")
@@ -289,6 +308,117 @@ struct AboutSettingsPage: View {
         .settingsPlayerInset()
         .navigationTitle("关于")
         .sheet(isPresented: $showsDisclaimer) { DisclaimerView() }
+    }
+}
+
+struct DonationSettingsPage: View {
+    @State private var alipayQR: PlatformImage?
+    @State private var wechatQR: PlatformImage?
+    @State private var didLoadQRs = false
+
+    var body: some View {
+        Form {
+            Group {
+                Section("捐赠性质") {
+                    declarationText("本项目捐赠为自愿支持，属于无偿感谢，不是商品交易、技术服务合同，也不构成购买授权。无论是否捐赠，所有人都有权按照项目开源许可协议获取、使用本项目。捐赠不会解锁专属功能、下载通道、优先支持或任何特权。")
+                }
+
+                Section("版权与许可") {
+                    declarationText("项目著作权归对应权利人所有，使用、修改、分发规则以仓库 LICENSE 为准。如需要商业授权、商用许可，须另行与作者签署独立协议，捐赠不替代商业授权。")
+                }
+
+                Section("无担保与支持承诺") {
+                    declarationText("软件按“现状”提供，不承诺无缺陷、稳定可用、持续更新、修复 bug、提供技术答疑。作者没有义务向捐赠者提供优先维护、定制开发等服务。")
+                }
+
+                Section("支付与退款") {
+                    declarationText("捐赠通过第三方支付渠道完成，支付流程、资金风控、退款规则优先适用支付平台规则。作者不保证无条件退款；如确有重复支付、误付，可联系协商酌情处理，但不构成法定退款承诺。")
+                }
+
+                Section("第三方内容风险") {
+                    declarationText("本项目只是空壳，没有内置任何第三方数据和接口，使用者应当自行核验第三方数据和接口的版权与合规；捐赠声明不免除使用者自身合规责任。")
+                }
+
+                Section {
+                    declarationText("本声明仅为风险公示，不替代项目开源许可证。")
+                }
+
+                Section("自愿支持") {
+                    Text("请使用支付宝或微信扫码。打赏完全自愿，不影响您获取、使用本项目，也不会获得任何额外权益。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    donationQRCode(title: "支付宝", image: alipayQR)
+                    donationQRCode(title: "微信支付", image: wechatQR)
+                }
+            }
+            .pageFormRows()
+            #if os(iOS)
+            Section {
+                PlayerClearanceSpacer()
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            #endif
+        }
+        .pageFormStyle()
+        .nativeTabBarScrolling()
+        .settingsPlayerInset()
+        .navigationTitle("自愿打赏捐赠声明")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .onAppear(perform: loadQRs)
+    }
+
+    private func declarationText(_ text: String) -> some View {
+        Text(text)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+    }
+
+    private func donationQRCode(title: String, image: PlatformImage?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.headline)
+            if let image {
+                Image(platformImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 360)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityLabel("\(title)收款二维码")
+                    .frame(maxWidth: .infinity)
+            } else if didLoadQRs {
+                Label("\(title)二维码图片未能加载", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    private func loadQRs() {
+        guard !didLoadQRs else { return }
+        alipayQR = Self.loadQR(named: "IMG_9250")
+        wechatQR = Self.loadQR(named: "IMG_9248")
+        didLoadQRs = true
+    }
+
+    private static func loadQR(named name: String) -> PlatformImage? {
+        let bundle = Bundle.main.url(forResource: "Coda_CodaCore", withExtension: "bundle")
+            .flatMap(Bundle.init(url:)) ?? .module
+        guard let url = bundle.url(
+            forResource: name,
+            withExtension: "JPG",
+            subdirectory: "DonationResources"
+        ) else { return nil }
+        #if os(iOS)
+        return UIImage(contentsOfFile: url.path)
+        #else
+        return NSImage(contentsOf: url)
+        #endif
     }
 }
 

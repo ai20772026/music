@@ -97,7 +97,7 @@ struct BilibiliChapter: Identifiable, Hashable {
 }
 
 enum BilibiliAPIError: LocalizedError {
-    case invalidResponse, invalidLoginResponse(Int), api(Int, String), invalidVideo, notLoggedIn, noAudio, previewOnly
+    case invalidResponse, invalidLoginResponse(Int), api(Int, String), invalidVideo, notLoggedIn, noAudio, noVideo, previewOnly
 
     var errorDescription: String? {
         switch self {
@@ -108,6 +108,7 @@ enum BilibiliAPIError: LocalizedError {
         case .invalidVideo: return "请提供有效的比站 BV 号或视频链接"
         case .notLoggedIn: return "请先登录比站账号"
         case .noAudio: return "此视频没有可播放的音频流"
+        case .noVideo: return "此视频没有可播放的视频流"
         case .previewOnly: return "此视频仅提供试看，无法完整播放"
         }
     }
@@ -644,6 +645,53 @@ final class BilibiliIOSAPI {
         throw BilibiliAPIError.noAudio
     }
 
+    func videoURL(bvid: String, cid: Int64) async throws -> URL {
+        guard Self.validBVID(bvid), cid > 0 else { throw BilibiliAPIError.invalidVideo }
+        let result = try await request("/x/player/playurl", query: [
+            ("bvid", bvid), ("cid", "\(cid)"), ("qn", "80"), ("fnver", "0"),
+            ("fnval", "4048"), ("fourk", "0"),
+        ])
+        guard let data = result["data"] as? [String: Any] else { throw BilibiliAPIError.invalidResponse }
+        return try Self.videoStreamURL(from: data)
+    }
+
+    static func videoStreamURL(from data: [String: Any]) throws -> URL {
+        if Self.int64(data["is_preview"]) == 1 { throw BilibiliAPIError.previewOnly }
+        let dash = data["dash"] as? [String: Any]
+        let candidates = (dash?["video"] as? [[String: Any]] ?? [])
+            .filter {
+                let codec = Self.string($0["codecs"]).lowercased()
+                return codec.hasPrefix("avc1") || codec.hasPrefix("hev1") || codec.hasPrefix("hvc1")
+            }
+            .sorted { lhs, rhs in
+                let leftCodec = Self.string(lhs["codecs"]).lowercased()
+                let rightCodec = Self.string(rhs["codecs"]).lowercased()
+                let leftPriority = leftCodec.hasPrefix("avc1") ? 2 : 1
+                let rightPriority = rightCodec.hasPrefix("avc1") ? 2 : 1
+                if leftPriority != rightPriority { return leftPriority > rightPriority }
+                return (Self.int64(lhs["bandwidth"]) ?? 0) > (Self.int64(rhs["bandwidth"]) ?? 0)
+            }
+        for item in candidates {
+            let urls = [(item["baseUrl"] as? String), (item["base_url"] as? String)]
+                .compactMap { $0 }
+                + (item["backupUrl"] as? [String] ?? [])
+                + (item["backup_url"] as? [String] ?? [])
+            for text in urls {
+                guard let stream = URL(string: text), stream.scheme?.lowercased() == "https",
+                      stream.user == nil, stream.password == nil else { continue }
+                return stream
+            }
+        }
+
+        let segments = data["durl"] as? [[String: Any]] ?? []
+        if segments.count == 1, let text = segments.first?["url"] as? String,
+           let stream = URL(string: text), stream.scheme?.lowercased() == "https",
+           stream.user == nil, stream.password == nil {
+            return stream
+        }
+        throw BilibiliAPIError.noVideo
+    }
+
     func comments(aid: Int64, page: Int = 1) async throws -> BilibiliCommentPage {
         let requestedPage = max(1, page)
         let result = try await request("/x/v2/reply", query: [
@@ -1170,19 +1218,41 @@ final class BilibiliIOSAPI {
     }
 
     static func favoriteState(from data: Any, folderID: Int64) throws -> Bool {
+        if data is NSNull { return false }
         if let object = data as? [String: Any] {
             if let value = object["\(folderID)"] {
-                if let state = int64(value) { return state > 0 }
+                if let state = favoriteFlag(value) { return state }
                 if let nested = value as? [String: Any] {
                     return try favoriteStateValue(in: nested)
+                }
+                if value is NSNull { return false }
+                throw BilibiliAPIError.invalidResponse
+            }
+
+            if let nested = object["data"] {
+                return try favoriteState(from: nested, folderID: folderID)
+            }
+
+            for key in ["list", "medias", "favorites", "favorite_list"] {
+                guard let rawList = object[key] else { continue }
+                if rawList is NSNull { return false }
+                if let list = rawList as? [Any] {
+                    for item in list {
+                        if let state = try favoriteState(in: item, folderID: folderID) {
+                            return state
+                        }
+                    }
+                    return false
+                }
+                if let nested = rawList as? [String: Any] {
+                    return try favoriteState(from: nested, folderID: folderID)
                 }
                 throw BilibiliAPIError.invalidResponse
             }
 
             if let id = int64(object["id"] ?? object["fid"] ?? object["folder_id"]
-                ?? object["folderId"] ?? object["media_id"] ?? object["mediaId"]),
-               id == folderID {
-                return try favoriteStateValue(in: object)
+                ?? object["folderId"] ?? object["media_id"] ?? object["mediaId"]) {
+                return id == folderID ? try favoriteStateValue(in: object) : false
             }
 
             if ["fav_state", "favState", "state", "favoured", "favorited",
@@ -1190,52 +1260,53 @@ final class BilibiliIOSAPI {
                 return try favoriteStateValue(in: object)
             }
 
-            for key in ["list", "medias"] {
-                guard let rawList = object[key] else { continue }
-                if rawList is NSNull { return false }
-                guard let list = rawList as? [[String: Any]] else {
-                    throw BilibiliAPIError.invalidResponse
-                }
-                for item in list {
-                    if let state = try favoriteState(in: item, folderID: folderID) {
-                        return state
-                    }
-                }
+            if int64(object["count"]) == 0
+                || object.isEmpty || object.keys.allSatisfy({ Int64($0) != nil }) {
                 return false
             }
-
-            if object.isEmpty || object.keys.allSatisfy({ Int64($0) != nil }) {
-                return false
-            }
-        } else if let list = data as? [[String: Any]] {
+        } else if let list = data as? [Any] {
             for item in list {
                 if let state = try favoriteState(in: item, folderID: folderID) {
                     return state
                 }
             }
             return false
-        } else if let state = int64(data) {
-            return state > 0
+        } else if let state = favoriteFlag(data) {
+            return state
         }
         throw BilibiliAPIError.invalidResponse
     }
 
-    private static func favoriteState(in item: [String: Any], folderID: Int64) throws -> Bool? {
-        guard int64(item["id"] ?? item["fid"] ?? item["folder_id"] ?? item["folderId"]
-            ?? item["media_id"] ?? item["mediaId"]) == folderID else {
-            return nil
+    private static func favoriteState(in item: Any, folderID: Int64) throws -> Bool? {
+        if let object = item as? [String: Any] {
+            guard let id = int64(object["id"] ?? object["fid"] ?? object["folder_id"] ?? object["folderId"]
+                ?? object["media_id"] ?? object["mediaId"]), id == folderID else {
+                return nil
+            }
+            return try favoriteStateValue(in: object)
         }
-        return try favoriteStateValue(in: item)
+        if let id = int64(item) { return id == folderID }
+        return nil
     }
 
     private static func favoriteStateValue(in object: [String: Any]) throws -> Bool {
         for key in ["fav_state", "favState", "state", "favoured", "favorited",
                     "is_fav", "is_favorite", "isFavorited"] {
             guard let value = object[key] else { continue }
-            guard let state = int64(value) else { throw BilibiliAPIError.invalidResponse }
-            return state > 0
+            guard let state = favoriteFlag(value) else { throw BilibiliAPIError.invalidResponse }
+            return state
         }
         throw BilibiliAPIError.invalidResponse
+    }
+
+    private static func favoriteFlag(_ value: Any) -> Bool? {
+        if let state = int64(value) { return state > 0 }
+        guard let text = value as? String else { return nil }
+        switch text.lowercased() {
+        case "true", "yes": return true
+        case "false", "no": return false
+        default: return nil
+        }
     }
 
     private static func webURL(_ value: Any?) -> URL? {

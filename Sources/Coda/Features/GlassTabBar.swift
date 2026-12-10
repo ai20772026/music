@@ -63,7 +63,6 @@ struct GlassTabBar: View {
     @Binding var selection: IOSTab
     var onReselect: (IOSTab) -> Void = { _ in }
 
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Finger x (in content space) while actively dragging the pill; nil at rest.
@@ -135,16 +134,10 @@ struct GlassTabBar: View {
         .contentShape(Rectangle())
     }
 
-    /// The sliding indicator — a bar-height capsule with Telegram's faint tint.
+    /// The selected tab is a clear glass lens over the content beneath it.
     private var selectionPill: some View {
         Capsule(style: .continuous)
             .compatGlass(in: Capsule(style: .continuous))
-            .overlay {
-                Capsule(style: .continuous)
-                    .fill(colorScheme == .dark
-                          ? Color.white.opacity(0.10)
-                          : Color.black.opacity(0.075))
-            }
             .allowsHitTesting(false)
     }
 
@@ -183,19 +176,17 @@ private struct NavigationPlayerGlassSurface<S: Shape>: ViewModifier {
     let shape: S
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @ObservedObject private var scrollState = AppChromeScrollState.shared
 
     func body(content: Content) -> some View {
         let dark = colorScheme == .dark
-        let progress = Double(scrollState.opacityProgress)
         content
             .background {
                 if reduceTransparency {
                     shape.fill(dark ? Color.black : Color.white)
-                        .opacity(0.88 + 0.12 * progress)
+                        .opacity(0.88)
                 } else {
                     shape.fill(.ultraThinMaterial)
-                        .opacity(0.82 + 0.18 * progress)
+                        .opacity(0.62)
                 }
             }
             .overlay {
@@ -208,7 +199,7 @@ private struct NavigationPlayerGlassSurface<S: Shape>: ViewModifier {
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ))
-                .opacity(0.72 + 0.20 * progress)
+                .opacity(0.28)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
