@@ -387,15 +387,15 @@ struct BilibiliPlatformSearchResultsView: View {
                     ZStack(alignment: .bottomLeading) {
                         CachedAsyncImage(url: entry.video.coverURL)
                             .frame(width: 112, height: 64)
-                        if entry.video.selectionCount > 1 {
-                            Label("选集 \(entry.video.selectionCount)", systemImage: "list.number")
+                        if entry.video.pageCount > 1 {
+                            Label("P\(entry.video.requestedPage)/\(entry.video.pageCount)", systemImage: "list.number")
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 3)
                                 .background(.black.opacity(0.72), in: Capsule())
                                 .padding(4)
-                                .accessibilityLabel("\(entry.video.selectionCount) 个选集")
+                                .accessibilityLabel("\(entry.video.pageCount) 个分 P")
                         }
                     }
                     .frame(width: 112, height: 64)
@@ -1086,6 +1086,56 @@ final class BilibiliPlaybackController {
         }
     }
 
+    func switchPage(
+        video: BilibiliVideo,
+        to part: BilibiliVideo.Part,
+        validatesVideo: Bool
+    ) async throws {
+        let pages = video.pages
+        let tracks = try pages.map { try Self.track(video: video, part: $0) }
+        guard let startAt = tracks.first(where: {
+            $0.platformSong?.bilibili?.cid == part.cid
+                && $0.platformSong?.bilibili?.bvid == (part.videoBVID ?? video.bvid)
+        }), let reference = startAt.platformSong?.bilibili else {
+            throw BilibiliAPIError.invalidVideo
+        }
+
+        let api = BilibiliIOSAPI.shared
+        async let audioAddress = api.audioURL(
+            bvid: reference.bvid,
+            cid: reference.cid,
+            duration: startAt.duration
+        )
+        if validatesVideo {
+            async let videoAddress = Self.validateVideoSource(
+                api: api,
+                bvid: reference.bvid,
+                cid: reference.cid
+            )
+            _ = try await (audioAddress, videoAddress)
+        } else {
+            _ = try await audioAddress
+        }
+
+        try Task.checkCancellation()
+        cacheVideo(video)
+        guard PlayerService.shared.playTransientSequence(tracks, startingAt: startAt) else {
+            throw BilibiliAPIError.invalidVideo
+        }
+    }
+
+    private static func validateVideoSource(
+        api: BilibiliIOSAPI,
+        bvid: String,
+        cid: Int64
+    ) async throws {
+        do {
+            _ = try await api.progressiveVideoSegments(bvid: bvid, cid: cid)
+        } catch BilibiliAPIError.noVideo {
+            _ = try await api.videoURLs(bvid: bvid, cid: cid)
+        }
+    }
+
     func play(video: BilibiliVideo) async throws {
         var detailed = try await videoDetails(bvid: video.bvid)
         detailed.requestedPage = video.requestedPage
@@ -1184,12 +1234,9 @@ final class BilibiliPlaybackController {
         guard !video.selectionParts.isEmpty,
               video.selectionParts.count >= video.selectionCount else { return }
         let cached = CachedVideo(value: video, expiresAt: Date().addingTimeInterval(180))
-        let bvids = Set(video.season.compactMap(\.videoBVID)).union([video.bvid])
-        for bvid in bvids {
-            videoDetailCache[bvid] = cached
-            if videoDetailCache.count > 64, let oldest = videoDetailCache.keys.first {
-                videoDetailCache.removeValue(forKey: oldest)
-            }
+        videoDetailCache[video.bvid] = cached
+        if videoDetailCache.count > 64, let oldest = videoDetailCache.keys.first {
+            videoDetailCache.removeValue(forKey: oldest)
         }
     }
 

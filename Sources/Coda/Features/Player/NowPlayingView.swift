@@ -60,6 +60,7 @@ struct NowPlayingView: View {
     @State private var loadedArtwork = CachedImageState()
     @State private var loadedArtworkColors: ArtworkColors = .fallback
     @State private var animatedArtworkBottomColor: Color?
+    @State private var fluidBackgroundPresentationReady = false
     @State private var portraitLyricsEntrancePresented = true
     @State private var portraitLyricsEntranceStartedAt: ContinuousClock.Instant?
     @State private var portraitLyricsExitStartedAt: ContinuousClock.Instant?
@@ -139,11 +140,13 @@ struct NowPlayingView: View {
         .onAppear {
             showsSingleColumnLyrics = false
             portraitArtworkTransitionReady = false
+            fluidBackgroundPresentationReady = false
         }
         .onChange(of: player.showNowPlaying) { isPresented in
             if isPresented {
                 showsSingleColumnLyrics = false
                 portraitArtworkTransitionReady = false
+                fluidBackgroundPresentationReady = false
             }
         }
         .task(id: player.showNowPlaying) {
@@ -151,10 +154,14 @@ struct NowPlayingView: View {
             await Task.yield()
             guard !Task.isCancelled else { return }
             portraitArtworkTransitionReady = true
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            guard !Task.isCancelled else { return }
+            fluidBackgroundPresentationReady = true
         }
         .onDisappear {
             showsSingleColumnLyrics = false
             portraitArtworkTransitionReady = false
+            fluidBackgroundPresentationReady = false
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { artworkStore.refreshAnimatedArtwork() }
@@ -250,9 +257,10 @@ struct NowPlayingView: View {
 
     private var backdrop: some View {
         Group {
-            if settings.nowPlayingArtworkBackdropEnabled {
+            if shouldUseFluidBackground {
                 NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
                                           colors: colors, playing: player.isPlaying)
+                    .transition(.opacity)
             } else {
                 LinearGradient(
                     colors: [colors.primary.opacity(0.58), colors.secondary.opacity(0.72), colors.secondary],
@@ -261,8 +269,10 @@ struct NowPlayingView: View {
                 )
                 .ignoresSafeArea()
                 .animation(.easeInOut(duration: 0.85), value: colors)
+                .transition(.opacity)
             }
         }
+        .animation(.easeInOut(duration: 0.2), value: shouldUseFluidBackground)
         #if os(iOS)
         .overlay(alignment: .bottom) {
             if portraitArtworkWasShown, portraitUsesAnimatedArtwork,
@@ -283,6 +293,14 @@ struct NowPlayingView: View {
         }
         #endif
         .environment(\.colorScheme, backgroundColorScheme)
+    }
+
+    private var shouldUseFluidBackground: Bool {
+        #if os(iOS)
+        settings.nowPlayingArtworkBackdropEnabled && fluidBackgroundPresentationReady
+        #else
+        settings.nowPlayingArtworkBackdropEnabled
+        #endif
     }
 
     #if os(iOS)

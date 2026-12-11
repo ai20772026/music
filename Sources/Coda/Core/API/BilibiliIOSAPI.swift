@@ -33,9 +33,11 @@ struct BilibiliVideo: Identifiable, Hashable {
     var requestedPage = 1
 
     var id: String { bvid }
+    var pages: [Part] { parts.sorted { $0.page < $1.page } }
+    var pageCount: Int { max(partCount ?? 0, parts.count) }
     var selectionParts: [Part] { season.count > 1 ? season : parts }
     var selectionCount: Int {
-        season.count > 1 ? season.count : max(partCount ?? 0, parts.count)
+        season.count > 1 ? season.count : pageCount
     }
     func playbackDuration(for part: Part) -> TimeInterval {
         if part.duration.isFinite, part.duration > 1 {
@@ -421,11 +423,15 @@ final class BilibiliIOSAPI {
     func video(bvid: String) async throws -> BilibiliVideo {
         guard Self.validBVID(bvid) else { throw BilibiliAPIError.invalidVideo }
         let result = try await request("/x/web-interface/view", query: [("bvid", bvid)])
-        guard let data = result["data"] as? [String: Any],
-              let id = data["bvid"] as? String, let aid = Self.int64(data["aid"]),
+        guard let data = result["data"] as? [String: Any] else { throw BilibiliAPIError.invalidResponse }
+        return try Self.videoFromDetail(data)
+    }
+
+    static func videoFromDetail(_ data: [String: Any]) throws -> BilibiliVideo {
+        guard let id = data["bvid"] as? String, let aid = Self.int64(data["aid"]),
               let owner = data["owner"] as? [String: Any],
               let pages = data["pages"] as? [[String: Any]] else { throw BilibiliAPIError.invalidResponse }
-        let parts = pages.compactMap(Self.partFromPage)
+        let parts = pages.compactMap(Self.partFromPage).sorted { $0.page < $1.page }
         let sections = (data["ugc_season"] as? [String: Any])?["sections"] as? [[String: Any]] ?? []
         let episodes = sections.flatMap { $0["episodes"] as? [[String: Any]] ?? [] }
         let season = episodes.compactMap(Self.partFromEpisode)
@@ -1462,12 +1468,12 @@ final class BilibiliIOSAPI {
                              publishedAt: int64(item["pubdate"] ?? item["created"])
                                 .map { Date(timeIntervalSince1970: TimeInterval($0)) },
                              parts: parts,
-                             partCount: videoSelectionCount(from: item))
+                             partCount: pageCountFromSearch(item))
     }
 
-    private static func videoSelectionCount(from item: [String: Any]) -> Int? {
+    private static func pageCountFromSearch(_ item: [String: Any]) -> Int? {
         var result = 0
-        for key in ["videos", "page_count", "pageCount", "part_count", "partCount", "episode_count"] {
+        for key in ["videos", "page_count", "pageCount", "part_count", "partCount"] {
             if let count = int64(item[key]), count > 0, let value = Int(exactly: count) {
                 result = max(result, value)
             }
@@ -1475,11 +1481,6 @@ final class BilibiliIOSAPI {
         if let pages = item["pages"] as? [Any], !pages.isEmpty {
             result = max(result, pages.count)
         }
-        let sections = (item["ugc_season"] as? [String: Any])?["sections"] as? [[String: Any]] ?? []
-        let episodeCount = sections.reduce(0) {
-            $0 + (($1["episodes"] as? [Any])?.count ?? 0)
-        }
-        result = max(result, episodeCount)
         return result > 0 ? result : nil
     }
 

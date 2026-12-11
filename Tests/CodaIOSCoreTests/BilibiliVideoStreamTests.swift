@@ -178,6 +178,7 @@ struct BilibiliVideoStreamTests {
         #expect(video.uploaderAvatarURL?.absoluteString == "https://i.example/avatar.jpg")
         #expect(video.playCount == 900)
         #expect(video.partCount == 3)
+        #expect(video.pageCount == 3)
         #expect(video.selectionCount == 3)
         #expect(video.publishedAt == Date(timeIntervalSince1970: 1_700_000_000))
         #expect(video.totalDuration == 65)
@@ -187,6 +188,7 @@ struct BilibiliVideoStreamTests {
             "pages": Array(repeating: [String: Any](), count: 3),
         ]))
         #expect(pagedVideo.partCount == 3)
+        #expect(pagedVideo.pageCount == 3)
         #expect(pagedVideo.selectionCount == 3)
 
         let seasonVideo = try #require(BilibiliIOSAPI.videoFromSearch([
@@ -197,7 +199,9 @@ struct BilibiliVideoStreamTests {
                 ],
             ],
         ]))
-        #expect(seasonVideo.partCount == 2)
+        #expect(seasonVideo.partCount == 1)
+        #expect(seasonVideo.pageCount == 1)
+        #expect(seasonVideo.selectionCount == 1)
 
         let creatorVideo = try #require(BilibiliIOSAPI.videoFromSearch([
             "bvid": "BV1234567890", "aid": 7, "mid": 42, "author": "UP 主",
@@ -206,6 +210,35 @@ struct BilibiliVideoStreamTests {
         #expect(creatorVideo.duration == 207)
         #expect(creatorVideo.selectionParts.isEmpty)
         #expect(creatorVideo.selectionCount == 0)
+    }
+
+    @Test func parsesAndSortsPagesWithoutMixingSeasonEpisodes() throws {
+        let video = try BilibiliIOSAPI.videoFromDetail([
+            "bvid": "BV1234567890",
+            "aid": 7,
+            "owner": ["mid": 42, "name": "UP 主"],
+            "duration": 180,
+            "pages": [
+                ["cid": 3, "page": 3, "part": "第三 P", "duration": 60],
+                ["cid": 1, "page": 1, "part": "第一 P", "duration": 60],
+                ["cid": 2, "page": 2, "part": "第二 P", "duration": 60],
+            ],
+            "ugc_season": [
+                "sections": [
+                    ["episodes": [
+                        ["cid": 4, "page": 1, "title": "第一集", "duration": 90],
+                        ["cid": 5, "page": 1, "title": "第二集", "duration": 90],
+                    ]],
+                ],
+            ],
+        ])
+
+        #expect(video.pages.map(\.page) == [1, 2, 3])
+        #expect(video.pages.map(\.title) == ["第一 P", "第二 P", "第三 P"])
+        #expect(video.pages.map(\.duration) == [60, 60, 60])
+        #expect(video.pageCount == 3)
+        #expect(video.selectionParts.map(\.title) == ["第一集", "第二集"])
+        #expect(video.selectionCount == 2)
     }
 
     @Test func seasonEpisodesTakePrecedenceOverVideoPages() {

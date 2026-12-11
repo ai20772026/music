@@ -106,16 +106,31 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
 
 struct BilibiliNowPlayingMetadata: View {
     let track: Track
+    @AppStorage("bilibiliNowPlayingVideoEnabled") private var videoPlaybackEnabled = false
     @State private var video: BilibiliVideo?
     @State private var chapters: [BilibiliChapter] = []
     @State private var errorMessage: String?
     @State private var isLoading = false
+    @State private var isSwitchingPage = false
+    @State private var switchingPageID: String?
+    @State private var pageSwitchError: String?
+    @State private var showsPages = false
+    @State private var pageSwitchTask: Task<Void, Never>?
+    @State private var pageSwitchRequestID = UUID()
     @State private var requestID = UUID()
 
     private var selectedPart: BilibiliVideo.Part? {
         guard let reference = track.platformSong?.bilibili,
               let video else { return nil }
         return video.selectionParts.first(where: {
+            $0.cid == reference.cid && ($0.videoBVID ?? video.bvid) == reference.bvid
+        })
+    }
+
+    private var selectedPage: BilibiliVideo.Part? {
+        guard let reference = track.platformSong?.bilibili,
+              let video else { return nil }
+        return video.pages.first(where: {
             $0.cid == reference.cid && ($0.videoBVID ?? video.bvid) == reference.bvid
         })
     }
@@ -144,7 +159,7 @@ struct BilibiliNowPlayingMetadata: View {
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.66))
 
-                    if video.selectionParts.count > 1 {
+                    if video.season.count > 1 {
                         let selectionIndex = selectedPart.flatMap { selected in
                             video.selectionParts.firstIndex(where: { $0.id == selected.id })
                         }
@@ -157,9 +172,7 @@ struct BilibiliNowPlayingMetadata: View {
                                         errorMessage = error.localizedDescription
                                     }
                                 } label: {
-                                    let title = video.season.count > 1
-                                        ? "\(index + 1). \(part.title)"
-                                        : "\(part.page). \(part.title)"
+                                    let title = "\(index + 1). \(part.title)"
                                     if selectedPart?.id == part.id {
                                         Label(title, systemImage: "checkmark")
                                     } else {
@@ -169,14 +182,26 @@ struct BilibiliNowPlayingMetadata: View {
                             }
                         } label: {
                             Label(
-                                selectionIndex.map {
-                                    "\(video.season.count > 1 ? "选集" : "分P") \($0 + 1)/\(video.selectionParts.count)"
-                                } ?? (video.season.count > 1 ? "选择选集" : "选择分P"),
+                                selectionIndex.map { "选集 \($0 + 1)/\(video.season.count)" } ?? "选择选集",
                                 systemImage: "list.number"
                             )
                             .lineLimit(1)
                         }
-                        .accessibilityLabel(video.season.count > 1 ? "选择视频选集" : "选择视频分 P")
+                        .accessibilityLabel("选择视频选集")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.66))
+                    }
+                    if video.pages.count > 1 {
+                        Button {
+                            showsPages = true
+                        } label: {
+                            Label(
+                                selectedPage.map { "分P \($0.page)/\(video.pages.count)" } ?? "选择分P",
+                                systemImage: "list.number"
+                            )
+                            .lineLimit(1)
+                        }
+                        .accessibilityLabel("打开视频分 P 列表")
                         .font(.caption2)
                         .foregroundStyle(.white.opacity(0.66))
                     }
@@ -220,6 +245,13 @@ struct BilibiliNowPlayingMetadata: View {
             guard let reference = track.platformSong?.bilibili else { return }
             let request = UUID()
             requestID = request
+            pageSwitchTask?.cancel()
+            pageSwitchTask = nil
+            pageSwitchRequestID = UUID()
+            isSwitchingPage = false
+            switchingPageID = nil
+            pageSwitchError = nil
+            showsPages = false
             video = nil
             chapters = []
             isLoading = true
@@ -244,6 +276,102 @@ struct BilibiliNowPlayingMetadata: View {
             } catch {
                 guard !Task.isCancelled, requestID == request else { return }
                 errorMessage = error.localizedDescription
+            }
+        }
+        .sheet(isPresented: $showsPages) {
+            if let video, video.pages.count > 1 {
+                NavigationStack {
+                    List {
+                        if let pageSwitchError {
+                            Section {
+                                Label(
+                                    "切换失败：\(pageSwitchError)",
+                                    systemImage: "exclamationmark.triangle.fill"
+                                )
+                                    .font(.caption)
+                                    .foregroundStyle(.red)
+                            }
+                        }
+                        ForEach(video.pages) { part in
+                            let isCurrent = selectedPage?.id == part.id
+                            Button {
+                                switchPage(part, in: video)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text("P\(part.page)")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(minWidth: 38, alignment: .leading)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(part.title.isEmpty ? video.title : part.title)
+                                            .font(.body)
+                                            .lineLimit(2)
+                                        Text(BilibiliMetadataFormat.duration(video.playbackDuration(for: part)))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 4)
+                                    if isCurrent {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(.tint)
+                                    } else if switchingPageID == part.id {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isSwitchingPage)
+                            .listRowBackground(
+                                isCurrent ? Color.accentColor.opacity(0.12) : Color.clear
+                            )
+                        }
+                    }
+                    .navigationTitle("分P列表")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("完成") { showsPages = false }
+                        }
+                    }
+                }
+                .presentationDetents([.medium, .large])
+            } else {
+                ProgressView()
+                    .presentationDetents([.medium])
+            }
+        }
+    }
+
+    private func switchPage(_ part: BilibiliVideo.Part, in video: BilibiliVideo) {
+        guard !isSwitchingPage else { return }
+        isSwitchingPage = true
+        switchingPageID = part.id
+        pageSwitchError = nil
+        let request = UUID()
+        pageSwitchRequestID = request
+        pageSwitchTask = Task {
+            defer {
+                if pageSwitchRequestID == request {
+                    isSwitchingPage = false
+                    switchingPageID = nil
+                    pageSwitchTask = nil
+                }
+            }
+            do {
+                try await BilibiliPlaybackController.shared.switchPage(
+                    video: video,
+                    to: part,
+                    validatesVideo: videoPlaybackEnabled
+                )
+                guard pageSwitchRequestID == request else { return }
+                showsPages = false
+            } catch is CancellationError {
+                return
+            } catch {
+                if pageSwitchRequestID == request {
+                    pageSwitchError = error.localizedDescription
+                }
             }
         }
     }
