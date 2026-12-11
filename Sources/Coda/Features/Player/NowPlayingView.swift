@@ -186,7 +186,11 @@ struct NowPlayingView: View {
 
     private var usesBilibiliVideoArtwork: Bool {
         bilibiliNowPlayingVideoEnabled
-            && player.currentTrack?.isBilibili == true
+            && hasBilibiliVideo
+    }
+
+    private var hasBilibiliVideo: Bool {
+        player.currentTrack?.isBilibili == true
             && (player.currentTrack?.platformSong?.bilibili?.cid ?? 0) > 0
     }
 
@@ -769,7 +773,12 @@ struct NowPlayingView: View {
             )
             Group {
                 if showsVideo, let track = player.currentTrack {
-                    BilibiliNowPlayingVideo(track: track, progress: player.progress, isPlaying: player.isPlaying) {
+                    BilibiliNowPlayingVideo(
+                        track: track,
+                        progress: player.progress,
+                        isPlaying: player.isPlaying,
+                        showsVideoAsArtwork: usesBilibiliVideoArtwork
+                    ) {
                         artwork
                     }
                     .transition(.opacity)
@@ -779,7 +788,7 @@ struct NowPlayingView: View {
             }
             .frame(width: displayedFrame.width, height: displayedFrame.height)
             .position(x: displayedFrame.midX, y: displayedFrame.midY)
-            .animation(.easeInOut(duration: 0.18), value: showsVideo)
+            .animation(.easeInOut(duration: 0.18), value: usesBilibiliVideoArtwork)
             .animation(
                 portraitArtworkTransitionReady
                     ? PortraitPageMotion.artwork(reduced: reducePlayerMotion)
@@ -1569,6 +1578,7 @@ struct NowPlayingView: View {
 
     private func artworkSurface(size: CGFloat, cornerRadius: CGFloat? = nil) -> some View {
         let showsVideo = usesBilibiliVideoArtwork
+        let videoAsArtwork = usesBilibiliVideoArtwork
         let artwork = ZStack {
             Rectangle()
                 .fill(.white.opacity(0.06))
@@ -1584,7 +1594,7 @@ struct NowPlayingView: View {
                     .transition(.opacity)
             }
             #if os(iOS)
-            if !showsVideo, let animatedArtworkURL = artworkStore.animatedArtworkURL ?? artworkStore.animatedArtworkTallURL {
+            if !videoAsArtwork, let animatedArtworkURL = artworkStore.animatedArtworkURL ?? artworkStore.animatedArtworkTallURL {
                 AnimatedArtworkVideo(
                     url: animatedArtworkURL,
                     fallbackURL: artworkStore.animatedArtworkURL == nil
@@ -1599,7 +1609,12 @@ struct NowPlayingView: View {
         return Group {
             #if os(iOS)
             if showsVideo, let track = player.currentTrack {
-                BilibiliNowPlayingVideo(track: track, progress: player.progress, isPlaying: player.isPlaying) {
+                BilibiliNowPlayingVideo(
+                    track: track,
+                    progress: player.progress,
+                    isPlaying: player.isPlaying,
+                    showsVideoAsArtwork: videoAsArtwork
+                ) {
                     artwork
                 }
                 .transition(.opacity)
@@ -1610,18 +1625,7 @@ struct NowPlayingView: View {
             artwork
             #endif
         }
-        .overlay(alignment: .topTrailing) {
-            #if os(iOS)
-            if !showsVideo,
-               let track = player.currentTrack,
-               track.isBilibili,
-               (track.platformSong?.bilibili?.cid ?? 0) > 0 {
-                BilibiliNowPlayingPartPicker(track: track)
-                    .padding(10)
-            }
-            #endif
-        }
-        .animation(.easeInOut(duration: 0.18), value: showsVideo)
+        .animation(.easeInOut(duration: 0.18), value: videoAsArtwork)
         .modifier(PlayerArtworkFrame(size: size, style: .detail, cornerRadius: cornerRadius))
         .shadow(color: .black.opacity(0.45), radius: 36, y: 18)
         .animation(.easeIn(duration: 0.25), value: artworkImage != nil)
@@ -2045,6 +2049,7 @@ struct NowPlayingTrackMoreMenu: View {
             nowPlayingActions
             #if os(iOS)
             if track.isBilibili, let reference = track.platformSong?.bilibili, reference.cid > 0 {
+                BilibiliNowPlayingPartPicker(track: track)
                 Button {
                     bilibiliNowPlayingVideoEnabled.toggle()
                 } label: {
@@ -2110,6 +2115,12 @@ struct NowPlayingTrackMoreMenu: View {
             playbackControls
             Divider()
         }
+        #if os(iOS)
+        if track.isBilibili, (track.platformSong?.bilibili?.cid ?? 0) > 0 {
+            BilibiliNowPlayingPartPicker(track: track)
+            Divider()
+        }
+        #endif
         Button {
             Platform.copyToPasteboard(string: track.musicShareURL?.absoluteString ?? "")
             ToastCenter.shared.show(String(localized: "链接已复制"))

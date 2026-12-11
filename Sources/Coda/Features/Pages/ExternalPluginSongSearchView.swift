@@ -6,7 +6,13 @@ struct ExternalPluginSongSearchView: View {
     var compact = false
     var pluginKind: ExternalPluginKind? = nil
     var pluginID: String? = nil
+    var existingTracks: [Track] = []
+    var showsResults = true
+    var onSearchStateChanged: ((ExternalPluginSearchStatus) -> Void)? = nil
+    var onTracksChanged: (([Track]) -> Void)? = nil
 
+    @ObservedObject private var musicFree = ExternalPluginRegistry.musicFree
+    @ObservedObject private var myGo = ExternalPluginRegistry.myGo
     @State private var pages: [ExternalPluginSearchPage] = []
     @State private var isLoading = false
     @State private var loadingPluginIDs: Set<String> = []
@@ -21,51 +27,87 @@ struct ExternalPluginSongSearchView: View {
                     .padding(.vertical, Theme.Spacing.section)
             } else {
                 VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                    if pages.isEmpty || pages.allSatisfy({ $0.tracks.isEmpty && $0.error == nil }) {
+                    if showsResults, !compact, existingTracks.isEmpty,
+                       visiblePages.isEmpty || visiblePages.allSatisfy({
+                           $0.pageTracks.isEmpty && $0.page.error == nil && !$0.page.hasMore
+                       }) {
                         Text("没有找到相关单曲")
                             .font(Theme.Typography.secondary)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                             .padding(.horizontal, Theme.Layout.contentInset)
                     }
-                    ForEach(Array(pages.enumerated()), id: \.offset) { _, page in
+                    ForEach(Array(visiblePages.enumerated()), id: \.offset) { _, result in
+                        let page = result.page
                         let key = loadingKey(for: page)
                         let isLoadingPage = loadingPluginIDs.contains(key)
-                        VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                            SectionHeader(title: LocalizedStringKey(page.source))
-                                .padding(.horizontal, Theme.Layout.contentInset)
-                            if !page.tracks.isEmpty {
-                                MusicTrackPanel(tracks: page.tracks, scrollsHorizontally: compact)
-                            }
-                            if let error = page.error, !isLoadingPage {
-                                ErrorStateView(message: error) {
-                                    Task { await loadMore(page) }
+                        let showsPage = showsResults
+                            ? (!result.pageTracks.isEmpty || page.error != nil || page.hasMore)
+                            : (page.error != nil || page.hasMore)
+                        if showsPage {
+                            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
+                                SectionHeader(title: LocalizedStringKey(page.source))
+                                    .padding(.horizontal, Theme.Layout.contentInset)
+                                if showsResults, !result.pageTracks.isEmpty {
+                                    MusicTrackPanel(tracks: result.pageTracks, scrollsHorizontally: compact)
                                 }
+                                if let error = page.error, !isLoadingPage {
+                                    ErrorStateView(message: error) {
+                                        Task { await loadMore(page) }
+                                    }
                                     .frame(minHeight: 100)
-                            }
-                            if isLoadingPage {
-                                ProgressView().frame(maxWidth: .infinity)
-                            } else if page.error == nil && page.hasMore {
-                                Button("加载更多") {
-                                    Task { await loadMore(page) }
                                 }
-                                .frame(maxWidth: .infinity)
+                                if isLoadingPage {
+                                    ProgressView().frame(maxWidth: .infinity)
+                                } else if page.error == nil && page.hasMore {
+                                    Button("加载更多") {
+                                        Task { await loadMore(page) }
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        .task(id: "\(query):\(pluginKind?.rawValue ?? ""):\(pluginID ?? "")") {
+        .task(id: "\(query):\(pluginKind?.rawValue ?? ""):\(pluginID ?? ""):\(pluginConfigurationKey)") {
             await loadInitial()
+        }
+        .onChange(of: existingTracks) { _ in reportSearchState() }
+    }
+
+    private var pluginConfigurationKey: String {
+        let musicFreeKey = musicFree.plugins.map { "mf:\($0.id):\($0.isEnabled)" }.joined(separator: "|")
+        let myGoKey = myGo.plugins.map { "mg:\($0.id):\($0.isEnabled)" }.joined(separator: "|")
+        return "\(musicFreeKey)#\(myGoKey)"
+    }
+
+    private var visiblePages: [(page: ExternalPluginSearchPage, pageTracks: [Track])] {
+        var knownTracks = existingTracks
+        return pages.map { page in
+            let tracks = page.tracks.filter { candidate in
+                guard !knownTracks.contains(where: {
+                    $0.identityKey == candidate.identityKey || SearchIdentity.hasSameSong($0, candidate)
+                }) else { return false }
+                knownTracks.append(candidate)
+                return true
+            }
+            return (page, tracks)
         }
     }
 
     private func loadInitial() async {
         let requestedQuery = query
+        isLoading = false
         pages = []
         loadingPluginIDs = []
-        guard !requestedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        onTracksChanged?([])
+        onSearchStateChanged?(.loading)
+        guard !requestedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            onSearchStateChanged?(.empty)
+            return
+        }
         isLoading = true
         defer {
             if !Task.isCancelled, query == requestedQuery {
@@ -83,6 +125,8 @@ struct ExternalPluginSongSearchView: View {
         }
         guard !Task.isCancelled, query == requestedQuery else { return }
         pages = results
+        isLoading = false
+        reportSearchState()
     }
 
     private func loadMore(_ page: ExternalPluginSearchPage) async {
@@ -90,9 +134,11 @@ struct ExternalPluginSongSearchView: View {
         let key = loadingKey(for: page)
         guard !loadingPluginIDs.contains(key) else { return }
         loadingPluginIDs.insert(key)
+        reportSearchState()
         defer {
             if query == requestedQuery {
                 loadingPluginIDs.remove(key)
+                reportSearchState()
             }
         }
         let results = await ExternalPluginRegistry.store(for: page.pluginKind).searchSongs(
@@ -111,6 +157,22 @@ struct ExternalPluginSongSearchView: View {
             nextOffset: next.nextOffset,
             hasMore: next.hasMore,
             error: next.error)
+        reportSearchState()
+    }
+
+    private func reportSearchState() {
+        onTracksChanged?(visiblePages.flatMap(\.pageTracks))
+        if visiblePages.contains(where: { !$0.pageTracks.isEmpty }) {
+            onSearchStateChanged?(.results)
+        } else if isLoading || !loadingPluginIDs.isEmpty {
+            onSearchStateChanged?(.loading)
+        } else if pages.contains(where: { $0.error != nil }) {
+            onSearchStateChanged?(.failed)
+        } else if pages.contains(where: \.hasMore) {
+            onSearchStateChanged?(.loading)
+        } else {
+            onSearchStateChanged?(.empty)
+        }
     }
 
     private func loadingKey(for page: ExternalPluginSearchPage) -> String {

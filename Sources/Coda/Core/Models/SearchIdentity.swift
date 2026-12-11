@@ -28,6 +28,11 @@ struct SearchIdentity {
         return make(.song, title: track.name, artists: track.artists.map(\.name), durationMS: track.durationMS, album: album)
     }
 
+    static func hasSameSong(_ lhs: Track, _ rhs: Track) -> Bool {
+        guard let left = song(lhs), let right = song(rhs) else { return false }
+        return left.matches(right) && right.matches(left)
+    }
+
     /// "叶惠美" and "葉惠美 (Deluxe)" are one album to a song on it.
     private static func albumKey(_ name: String) -> String {
         let parsed = LyricsTitle(name)
@@ -43,9 +48,13 @@ struct SearchIdentity {
     }
 
     static func artist(_ artist: ArtistSummary) -> SearchIdentity? {
+        artist(named: artist.name)
+    }
+
+    static func artist(named name: String) -> SearchIdentity? {
         // Every platform has its own "周杰伦." and "周杰伦♚"; they are not one person.
-        guard !isDecorated(artist.name) else { return nil }
-        let spellings = spellings(of: artist.name)
+        guard !isDecorated(name) else { return nil }
+        let spellings = spellings(of: name)
         return spellings.isEmpty ? nil : SearchIdentity(kind: .artist, base: "", editions: [], artists: [spellings],
                                                         durationMS: 0, trackCount: 0, album: "")
     }

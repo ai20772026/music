@@ -7,6 +7,7 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
     let track: Track
     let progress: TimeInterval
     let isPlaying: Bool
+    let showsVideoAsArtwork: Bool
     @ViewBuilder private let artwork: () -> Artwork
     @StateObject private var playback = BilibiliVideoPlayback()
     @Environment(\.scenePhase) private var scenePhase
@@ -19,50 +20,60 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
         track: Track,
         progress: TimeInterval,
         isPlaying: Bool,
+        showsVideoAsArtwork: Bool,
         @ViewBuilder artwork: @escaping () -> Artwork
     ) {
         self.track = track
         self.progress = progress
         self.isPlaying = isPlaying
+        self.showsVideoAsArtwork = showsVideoAsArtwork
         self.artwork = artwork
     }
 
     var body: some View {
-        ZStack {
-            artwork()
-            if let player = playback.player {
-                BilibiliVideoLayer(player: player)
-                    .opacity(playback.isReady ? 1 : 0)
-                    .animation(.easeInOut(duration: 0.18), value: playback.isReady)
-            }
-            if playback.isReady {
-                VStack {
-                    HStack {
-                        Spacer()
-                        BilibiliNowPlayingPartPicker(track: track)
+        GeometryReader { geometry in
+            ZStack {
+                if showsVideoAsArtwork {
+                    Color.black
+                    if let player = playback.player {
+                        BilibiliVideoLayer(player: player)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .opacity(playback.isReady ? 1 : 0)
+                            .animation(.easeInOut(duration: 0.18), value: playback.isReady)
                     }
-                    Spacer()
+                } else {
+                    artwork()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
                 }
-                .padding(10)
-            }
-            if playback.isLoading {
-                ProgressView("正在加载视频…")
-                    .tint(.white)
-                    .padding(12)
-                    .background(.ultraThinMaterial, in: Capsule())
-            }
-            if let errorMessage = playback.errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
+                if playback.isReady {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            BilibiliNowPlayingPartPicker(track: track)
+                        }
+                        Spacer()
+                    }
                     .padding(10)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(12)
+                }
+                if playback.isLoading {
+                    ProgressView("正在加载视频…")
+                        .tint(.white)
+                        .padding(12)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                if let errorMessage = playback.errorMessage {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .padding(10)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(12)
+                }
             }
+            .clipped()
         }
-        .clipped()
         .task(id: track.identityKey) {
             await playback.load(track: track, progress: progress, isPlaying: videoIsPlaying)
         }
@@ -278,6 +289,11 @@ struct BilibiliNowPlayingMetadata: View {
 
 @MainActor
 private final class BilibiliVideoPlayback: ObservableObject {
+    private enum VideoSource: Equatable {
+        case progressive
+        case dash
+    }
+
     @Published private(set) var player: AVPlayer?
     @Published private(set) var isLoading = false
     @Published private(set) var isReady = false
@@ -290,7 +306,9 @@ private final class BilibiliVideoPlayback: ObservableObject {
     private var isSeeking = false
     private var streamURLs: [URL] = []
     private var streamIndex = 0
-    private var progressiveFallbackUsed = false
+    private var currentSource: VideoSource = .progressive
+    private var hasTriedProgressive = false
+    private var hasTriedDASH = false
     private var currentReference: BilibiliTrackReference?
     private var synchronizationTask: Task<Void, Never>?
 
@@ -307,19 +325,21 @@ private final class BilibiliVideoPlayback: ObservableObject {
         startSynchronization()
 
         isLoading = true
+        let api = BilibiliIOSAPI.shared
         do {
-            let api = BilibiliIOSAPI.shared
-            let urls = try await api.videoURLs(bvid: reference.bvid, cid: reference.cid)
-            try Task.checkCancellation()
+            try await installProgressiveSource(
+                api: api,
+                reference: reference,
+                request: request
+            )
+        } catch is CancellationError {
             guard requestID == request else { return }
-            streamURLs = urls
-            streamIndex = 0
-            progressiveFallbackUsed = false
-            installPlayer(urls[0], api: api, request: request)
-        } catch BilibiliAPIError.noVideo {
+            isLoading = false
+        } catch {
+            let progressiveError = error
             do {
-                try await installProgressiveFallback(
-                    api: BilibiliIOSAPI.shared,
+                try await installDASHSource(
+                    api: api,
                     reference: reference,
                     request: request
                 )
@@ -329,30 +349,25 @@ private final class BilibiliVideoPlayback: ObservableObject {
             } catch {
                 guard requestID == request else { return }
                 isLoading = false
-                errorMessage = error.localizedDescription
+                errorMessage = "\(progressiveError.localizedDescription); \(error.localizedDescription)"
             }
-        } catch is CancellationError {
-            guard requestID == request else { return }
-            isLoading = false
-        } catch {
-            guard requestID == request else { return }
-            isLoading = false
-            errorMessage = error.localizedDescription
         }
     }
 
-    private func installProgressiveFallback(
+    private func installProgressiveSource(
         api: BilibiliIOSAPI,
         reference: BilibiliTrackReference,
         request: UUID
     ) async throws {
+        hasTriedProgressive = true
+        currentSource = .progressive
         let segments = try await api.progressiveVideoSegments(
             bvid: reference.bvid,
             cid: reference.cid
         )
         try Task.checkCancellation()
-        guard requestID == request, let firstSegment = segments.first else { return }
-        progressiveFallbackUsed = true
+        guard requestID == request else { throw CancellationError() }
+        guard let firstSegment = segments.first else { throw BilibiliAPIError.noVideo }
         streamIndex = 0
         if segments.count == 1, let url = firstSegment.first {
             streamURLs = firstSegment
@@ -361,6 +376,21 @@ private final class BilibiliVideoPlayback: ObservableObject {
             streamURLs = []
             installProgressiveComposition(segments, api: api, request: request)
         }
+    }
+
+    private func installDASHSource(
+        api: BilibiliIOSAPI,
+        reference: BilibiliTrackReference,
+        request: UUID
+    ) async throws {
+        hasTriedDASH = true
+        currentSource = .dash
+        let urls = try await api.videoURLs(bvid: reference.bvid, cid: reference.cid)
+        try Task.checkCancellation()
+        guard requestID == request else { throw CancellationError() }
+        streamURLs = urls
+        streamIndex = 0
+        installPlayer(urls[0], api: api, request: request)
     }
 
     private func installProgressiveComposition(
@@ -419,8 +449,7 @@ private final class BilibiliVideoPlayback: ObservableObject {
                 self.installPlayer(AVPlayerItem(asset: composition), request: request)
             } catch {
                 guard self.requestID == request else { return }
-                self.isLoading = false
-                self.errorMessage = error.localizedDescription
+                self.retryVideoSource(request: request, reason: error.localizedDescription)
             }
         }
     }
@@ -472,39 +501,39 @@ private final class BilibiliVideoPlayback: ObservableObject {
             installPlayer(streamURLs[streamIndex], api: BilibiliIOSAPI.shared, request: request)
             return
         }
-        guard !progressiveFallbackUsed, let currentReference else {
+        guard let currentReference else {
             errorMessage = reason
             return
         }
-        progressiveFallbackUsed = true
+        let shouldTryProgressive = currentSource == .dash && !hasTriedProgressive
+        let shouldTryDASH = currentSource == .progressive && !hasTriedDASH
+        guard shouldTryProgressive || shouldTryDASH else {
+            errorMessage = reason
+            return
+        }
         isLoading = true
         itemObservation = nil
         player?.replaceCurrentItem(with: nil)
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let segments = try await BilibiliIOSAPI.shared.progressiveVideoSegments(
-                    bvid: currentReference.bvid,
-                    cid: currentReference.cid
-                )
-                guard self.requestID == request else { return }
-                guard let firstSegment = segments.first else { throw BilibiliAPIError.noVideo }
-                self.streamIndex = 0
-                if segments.count == 1, let url = firstSegment.first {
-                    self.streamURLs = firstSegment
-                    self.installPlayer(url, api: BilibiliIOSAPI.shared, request: request)
-                } else {
-                    self.streamURLs = []
-                    self.installProgressiveComposition(
-                        segments,
+                if shouldTryProgressive {
+                    try await self.installProgressiveSource(
                         api: BilibiliIOSAPI.shared,
+                        reference: currentReference,
+                        request: request
+                    )
+                } else {
+                    try await self.installDASHSource(
+                        api: BilibiliIOSAPI.shared,
+                        reference: currentReference,
                         request: request
                     )
                 }
             } catch {
                 guard self.requestID == request else { return }
                 self.isLoading = false
-                self.errorMessage = error.localizedDescription
+                self.errorMessage = "\(reason); \(error.localizedDescription)"
             }
         }
     }
@@ -568,7 +597,9 @@ private final class BilibiliVideoPlayback: ObservableObject {
         itemObservation = nil
         streamURLs = []
         streamIndex = 0
-        progressiveFallbackUsed = false
+        currentSource = .progressive
+        hasTriedProgressive = false
+        hasTriedDASH = false
         currentReference = nil
         player?.pause()
         player?.replaceCurrentItem(with: nil)

@@ -33,7 +33,7 @@ private enum BilibiliSection: String, CaseIterable, Identifiable {
 private struct BilibiliVideoTrackEntry: Identifiable {
     let video: BilibiliVideo
     let track: Track
-    var id: String { video.id }
+    var id: String { String(track.id) }
 }
 
 private enum BilibiliPageDestination: Identifiable {
@@ -266,8 +266,11 @@ struct BilibiliPlatformSearchResultsView: View {
     var searchTab: BilibiliSearchTab = .all
     @StateObject private var model = BilibiliPlatformSearchModel()
     @State private var queueingVideoID: String?
+    @State private var playbackRequestID = UUID()
+    @State private var playbackTask: Task<Void, Never>?
     @State private var selectedCreator: BilibiliCreator?
     @State private var previousSearchTab: BilibiliSearchTab?
+    @ObservedObject private var player = PlayerService.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
@@ -321,8 +324,10 @@ struct BilibiliPlatformSearchResultsView: View {
         }
         .padding(.horizontal, Theme.Layout.contentInset)
         .onChange(of: searchTab) { _ in
+            cancelPlaybackRequest()
             model.resetForSearchTabChange()
         }
+        .onChange(of: query) { _ in cancelPlaybackRequest() }
         .task(id: "\(query):\(searchTab.rawValue)") {
             let tabChanged = previousSearchTab != nil && previousSearchTab != searchTab
             previousSearchTab = searchTab
@@ -336,6 +341,7 @@ struct BilibiliPlatformSearchResultsView: View {
         .sheet(item: $selectedCreator) { creator in
             BilibiliCreatorProfileView(creator: creator)
         }
+        .onDisappear(perform: cancelPlaybackRequest)
         .accessibilityIdentifier("bilibiliSearchResults")
     }
 
@@ -372,9 +378,10 @@ struct BilibiliPlatformSearchResultsView: View {
     }
 
     private func resultRow(_ entry: BilibiliVideoTrackEntry) -> some View {
-        HStack(spacing: Theme.Spacing.control) {
+        let isCurrent = currentTrackMatches(entry)
+        return HStack(spacing: Theme.Spacing.control) {
             Button {
-                Task { await playSearchResult(entry.video) }
+                playSearchResults(startingAt: entry)
             } label: {
                 HStack(spacing: Theme.Spacing.control) {
                     CachedAsyncImage(url: entry.video.coverURL)
@@ -395,6 +402,8 @@ struct BilibiliPlatformSearchResultsView: View {
                     if queueingVideoID == entry.id {
                         ProgressView()
                             .controlSize(.small)
+                    } else if isCurrent {
+                        PlayingIndicator(animating: player.isPlaying)
                     } else {
                         Image(systemName: "play.fill")
                             .foregroundStyle(Theme.accent)
@@ -402,22 +411,54 @@ struct BilibiliPlatformSearchResultsView: View {
                 }
             }
             .buttonStyle(.plain)
-            .disabled(queueingVideoID != nil)
-            BilibiliAddToPlayNextButton(video: entry.video, tint: Theme.accent)
             BilibiliSongFavoriteButton(track: entry.track, tint: Theme.accent)
         }
         .padding(Theme.Spacing.small)
         .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
+        .background(
+            isCurrent ? Theme.accent.opacity(0.08) : Color.clear,
+            in: RoundedRectangle(cornerRadius: Theme.Radius.standard)
+        )
     }
 
-    private func playSearchResult(_ video: BilibiliVideo) async {
-        guard queueingVideoID == nil else { return }
-        queueingVideoID = video.id
-        defer { queueingVideoID = nil }
-        do {
-            try await BilibiliPlaybackController.shared.play(video: video)
-        } catch {
-            ToastCenter.shared.show(error.localizedDescription)
+    private func currentTrackMatches(_ entry: BilibiliVideoTrackEntry) -> Bool {
+        guard let current = player.currentTrack?.platformSong?.bilibili,
+              let candidate = entry.track.platformSong?.bilibili,
+              current.bvid == candidate.bvid else { return false }
+        return candidate.cid <= 0 || current.cid == candidate.cid
+    }
+
+    private func cancelPlaybackRequest() {
+        playbackTask?.cancel()
+        playbackTask = nil
+        playbackRequestID = UUID()
+        queueingVideoID = nil
+    }
+
+    private func playSearchResults(startingAt entry: BilibiliVideoTrackEntry) {
+        playbackTask?.cancel()
+        let request = UUID()
+        playbackRequestID = request
+        queueingVideoID = entry.id
+        let entries = model.entries
+        playbackTask = Task { @MainActor in
+            defer {
+                if playbackRequestID == request {
+                    queueingVideoID = nil
+                    playbackTask = nil
+                }
+            }
+            do {
+                try await BilibiliPlaybackController.shared.play(
+                    searchEntries: entries,
+                    startingAt: entry
+                )
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                ToastCenter.shared.show(error.localizedDescription)
+            }
         }
     }
 }
@@ -536,7 +577,7 @@ private struct BilibiliCreatorProfileView: View {
     private func profileVideoRow(_ entry: BilibiliVideoTrackEntry) -> some View {
         HStack(spacing: Theme.Spacing.small) {
             Button {
-                Task { await play(entry.video) }
+                Task { await play(entry) }
             } label: {
                 HStack(spacing: Theme.Spacing.control) {
                     CachedAsyncImage(url: entry.video.coverURL) {
@@ -618,12 +659,12 @@ private struct BilibiliCreatorProfileView: View {
     }
 
     @MainActor
-    private func play(_ video: BilibiliVideo) async {
+    private func play(_ entry: BilibiliVideoTrackEntry) async {
         guard queueingVideoID == nil else { return }
-        queueingVideoID = video.id
+        queueingVideoID = entry.id
         defer { queueingVideoID = nil }
         do {
-            try await BilibiliPlaybackController.shared.play(video: video)
+            try await BilibiliPlaybackController.shared.play(video: entry.video)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -1023,6 +1064,45 @@ final class BilibiliPlaybackController {
         try play(video: detailed, part: part)
     }
 
+    fileprivate func play(
+        searchEntries: [BilibiliVideoTrackEntry],
+        startingAt entry: BilibiliVideoTrackEntry
+    ) async throws {
+        guard searchEntries.contains(where: { $0.id == entry.id }) else {
+            throw BilibiliAPIError.invalidVideo
+        }
+
+        var tracks: [Track] = []
+        var startAt: Track?
+        var skippedCount = 0
+        for candidate in searchEntries {
+            try Task.checkCancellation()
+            let playableVideo = try await playableVideo(candidate.video)
+            try Task.checkCancellation()
+            let track = try Self.previewTrack(playableVideo)
+            guard (track.platformSong?.bilibili?.cid ?? 0) > 0 else {
+                skippedCount += 1
+                continue
+            }
+            tracks.append(track)
+            if candidate.id == entry.id {
+                startAt = track
+            }
+        }
+
+        guard let startAt else { throw BilibiliAPIError.invalidVideo }
+        try Task.checkCancellation()
+        PlayerService.shared.play(
+            tracks: tracks,
+            source: .none,
+            startAt: startAt,
+            honorsSourcePolicy: false
+        )
+        if skippedCount > 0 {
+            ToastCenter.shared.show("已跳过 \(skippedCount) 个无法播放的比站结果")
+        }
+    }
+
     func addToPlayNext(video: BilibiliVideo) async throws {
         let playableVideo = try await playableVideo(video)
         let track = try Self.previewTrack(playableVideo)
@@ -1067,6 +1147,9 @@ struct BilibiliView: View {
     @ObservedObject private var player = PlayerService.shared
     @ObservedObject private var accountPresentation = BilibiliAccountPresentation.shared
     @State private var query = ""
+    @State private var queueingSearchVideoID: String?
+    @State private var searchPlaybackRequestID = UUID()
+    @State private var searchPlaybackTask: Task<Void, Never>?
     @State private var selectedPage: BilibiliPageDestination?
     private let favoritesOnly: Bool
 
@@ -1277,19 +1360,27 @@ struct BilibiliView: View {
                                 }
                                 .buttonStyle(.plain)
                                 Button {
-                                    Task { await play(entry.video) }
+                                    play(entry)
                                 } label: {
-                                    Image(systemName: "play.fill")
-                                        .frame(width: 40, height: 40)
-                                        .contentShape(Rectangle())
-                                        .foregroundStyle(isRecommended ? Color.white : Theme.accent)
+                                    Group {
+                                        if queueingSearchVideoID == entry.id {
+                                            ProgressView().controlSize(.small)
+                                        } else {
+                                            Image(systemName: "play.fill")
+                                                .foregroundStyle(isRecommended ? Color.white : Theme.accent)
+                                        }
+                                    }
+                                    .frame(width: 40, height: 40)
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("播放：\(entry.track.name)")
-                                BilibiliAddToPlayNextButton(
-                                    video: entry.video,
-                                    tint: isRecommended ? .white : Theme.accent
-                                )
+                                if model.section != .search {
+                                    BilibiliAddToPlayNextButton(
+                                        video: entry.video,
+                                        tint: isRecommended ? .white : Theme.accent
+                                    )
+                                }
                                 BilibiliSongFavoriteButton(
                                     track: entry.track,
                                     tint: isRecommended ? .white : Theme.accent
@@ -1367,11 +1458,40 @@ struct BilibiliView: View {
             }
         }
 
-    private func play(_ video: BilibiliVideo) async {
-        do {
-            try await BilibiliPlaybackController.shared.play(video: video)
-        } catch {
-            model.errorMessage = error.localizedDescription
+    private func play(_ entry: BilibiliVideoTrackEntry) {
+        guard model.section == .search else {
+            Task {
+                do {
+                    try await BilibiliPlaybackController.shared.play(video: entry.video)
+                } catch {
+                    model.errorMessage = error.localizedDescription
+                }
+            }
+            return
+        }
+        searchPlaybackTask?.cancel()
+        let request = UUID()
+        searchPlaybackRequestID = request
+        queueingSearchVideoID = entry.id
+        let entries = model.entries
+        searchPlaybackTask = Task { @MainActor in
+            defer {
+                if searchPlaybackRequestID == request {
+                    queueingSearchVideoID = nil
+                    searchPlaybackTask = nil
+                }
+            }
+            do {
+                try await BilibiliPlaybackController.shared.play(
+                    searchEntries: entries,
+                    startingAt: entry
+                )
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                model.errorMessage = error.localizedDescription
+            }
         }
     }
 }

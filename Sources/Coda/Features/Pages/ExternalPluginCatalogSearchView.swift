@@ -6,7 +6,14 @@ struct ExternalPluginCatalogSearchView: View {
     var compact = false
     var pluginKind: ExternalPluginKind? = nil
     var pluginID: String? = nil
+    var existingAlbums: [AlbumSummary] = []
+    var existingArtists: [ArtistSummary] = []
+    var showsResults = true
+    var onSearchStateChanged: ((ExternalPluginSearchStatus) -> Void)? = nil
+    var onItemsChanged: (([ExternalPluginCatalogItem]) -> Void)? = nil
 
+    @ObservedObject private var musicFree = ExternalPluginRegistry.musicFree
+    @ObservedObject private var myGo = ExternalPluginRegistry.myGo
     @State private var pages: [ExternalPluginCatalogPage] = []
     @State private var isLoading = false
     @State private var loadingPluginIDs: Set<String> = []
@@ -21,9 +28,10 @@ struct ExternalPluginCatalogSearchView: View {
                     .padding(.vertical, Theme.Spacing.section)
             } else {
                 VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                    if !(compact && mediaKind == .playlist),
-                       pages.isEmpty || pages.allSatisfy({
-                           $0.items.isEmpty && $0.error == nil && !$0.hasMore
+                    if showsResults, !compact,
+                       (mediaKind == .album ? existingAlbums.isEmpty : existingArtists.isEmpty),
+                       visiblePages.isEmpty || visiblePages.allSatisfy({
+                           $0.pageItems.isEmpty && $0.page.error == nil && !$0.page.hasMore
                        }) {
                         Text("没有找到相关\(mediaKind.title)")
                             .font(Theme.Typography.secondary)
@@ -31,9 +39,13 @@ struct ExternalPluginCatalogSearchView: View {
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                             .padding(.horizontal, Theme.Layout.contentInset)
                     }
-                    ForEach(pages) { page in
-                        if !page.items.isEmpty || page.hasMore {
-                            pluginPage(page)
+                    ForEach(Array(visiblePages.enumerated()), id: \.offset) { _, result in
+                        let page = result.page
+                        let showsPage = showsResults
+                            ? (!result.pageItems.isEmpty || page.hasMore)
+                            : (page.hasMore || page.error != nil)
+                        if showsPage {
+                            pluginPage(page, items: showsResults ? result.pageItems : [])
                         } else if let error = page.error {
                             VStack(alignment: .leading, spacing: Theme.Spacing.small) {
                                 SectionHeader(title: LocalizedStringKey(page.source))
@@ -48,26 +60,82 @@ struct ExternalPluginCatalogSearchView: View {
                 }
             }
         }
-        .task(id: "\(mediaKind.rawValue):\(query):\(pluginKind?.rawValue ?? ""):\(pluginID ?? "")") {
+        .task(id: "\(mediaKind.rawValue):\(query):\(pluginKind?.rawValue ?? ""):\(pluginID ?? ""):\(pluginConfigurationKey)") {
             await loadInitial()
+        }
+        .onChange(of: existingAlbums) { _ in reportSearchState() }
+        .onChange(of: existingArtists) { _ in reportSearchState() }
+    }
+
+    private var pluginConfigurationKey: String {
+        let musicFreeKey = musicFree.plugins.map { "mf:\($0.id):\($0.isEnabled)" }.joined(separator: "|")
+        let myGoKey = myGo.plugins.map { "mg:\($0.id):\($0.isEnabled)" }.joined(separator: "|")
+        return "\(musicFreeKey)#\(myGoKey)"
+    }
+
+    private func reportSearchState() {
+        onItemsChanged?(visiblePages.flatMap(\.pageItems))
+        if visiblePages.contains(where: { !$0.pageItems.isEmpty }) {
+            onSearchStateChanged?(.results)
+        } else if isLoading || !loadingPluginIDs.isEmpty {
+            onSearchStateChanged?(.loading)
+        } else if pages.contains(where: { $0.error != nil }) {
+            onSearchStateChanged?(.failed)
+        } else if pages.contains(where: \.hasMore) {
+            onSearchStateChanged?(.loading)
+        } else {
+            onSearchStateChanged?(.empty)
+        }
+    }
+
+    private var visiblePages: [(page: ExternalPluginCatalogPage, pageItems: [ExternalPluginCatalogItem])] {
+        var knownIDs = Set<String>()
+        var albumIdentities = existingAlbums.compactMap(SearchIdentity.album)
+        var artistIdentities = existingArtists.compactMap(SearchIdentity.artist)
+        return pages.map { page in
+            let items = page.items.filter { item in
+                guard knownIDs.insert(item.id).inserted else { return false }
+                switch mediaKind {
+                case .album:
+                    guard let identity = SearchIdentity.album(
+                        named: item.reference.title,
+                        artist: item.reference.subtitle,
+                        trackCount: item.itemCount ?? 0
+                    ) else { return true }
+                    guard !albumIdentities.contains(where: {
+                        $0.matches(identity) && identity.matches($0)
+                    }) else { return false }
+                    albumIdentities.append(identity)
+                case .artist:
+                    guard let identity = SearchIdentity.artist(named: item.reference.title) else { return true }
+                    guard !artistIdentities.contains(where: {
+                        $0.matches(identity) && identity.matches($0)
+                    }) else { return false }
+                    artistIdentities.append(identity)
+                default:
+                    break
+                }
+                return true
+            }
+            return (page, items)
         }
     }
 
     @ViewBuilder
-    private func pluginPage(_ page: ExternalPluginCatalogPage) -> some View {
+    private func pluginPage(_ page: ExternalPluginCatalogPage, items: [ExternalPluginCatalogItem]) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
             SectionHeader(title: LocalizedStringKey(page.source))
                 .padding(.horizontal, Theme.Layout.contentInset)
             if compact {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: Theme.Spacing.control) {
-                        catalogCards(page.items)
+                        catalogCards(items)
                     }
                     .padding(.horizontal, Theme.Layout.contentInset)
                 }
             } else {
                 CardGrid(minWidth: 140, fixedColumnWidth: false) {
-                    catalogCards(page.items)
+                    catalogCards(items)
                 }
                 .padding(.horizontal, Theme.Layout.contentInset)
             }
@@ -126,9 +194,15 @@ struct ExternalPluginCatalogSearchView: View {
         let requestedMediaKind = mediaKind
         let requestedPluginKind = pluginKind
         let requestedPluginID = pluginID
+        isLoading = false
         pages = []
         loadingPluginIDs = []
-        guard !requestedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        onItemsChanged?([])
+        onSearchStateChanged?(.loading)
+        guard !requestedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            onSearchStateChanged?(.empty)
+            return
+        }
         isLoading = true
         defer {
             if !Task.isCancelled, query == requestedQuery, mediaKind == requestedMediaKind,
@@ -151,6 +225,8 @@ struct ExternalPluginCatalogSearchView: View {
         guard !Task.isCancelled, query == requestedQuery, mediaKind == requestedMediaKind,
               pluginKind == requestedPluginKind, pluginID == requestedPluginID else { return }
         pages = results
+        isLoading = false
+        reportSearchState()
     }
 
     private func loadMore(_ page: ExternalPluginCatalogPage) async {
@@ -160,10 +236,12 @@ struct ExternalPluginCatalogSearchView: View {
         let requestedPluginID = pluginID
         guard !loadingPluginIDs.contains(page.id) else { return }
         loadingPluginIDs.insert(page.id)
+        reportSearchState()
         defer {
             if query == requestedQuery, mediaKind == requestedMediaKind,
                pluginKind == requestedPluginKind, pluginID == requestedPluginID {
                 loadingPluginIDs.remove(page.id)
+                reportSearchState()
             }
         }
         let store = ExternalPluginRegistry.store(for: page.pluginKind)
@@ -178,5 +256,6 @@ struct ExternalPluginCatalogSearchView: View {
         pages[index] = ExternalPluginCatalogPage(
             pluginKind: next.pluginKind, pluginID: next.pluginID, source: next.source, items: merged,
             nextOffset: next.nextOffset, hasMore: next.hasMore, error: next.error)
+        reportSearchState()
     }
 }

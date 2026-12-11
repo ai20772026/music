@@ -886,6 +886,11 @@ private struct SearchResultsView: View {
     private var phoneLayout = PhonePageLayout()
     @ObservedObject private var aggregate: AggregateSearch
     @Environment(\.openDestination) private var openDestination
+    @State private var pluginSearchStates: [String: ExternalPluginSearchStatus] = [:]
+    @State private var pluginTracks: [Track] = []
+    @State private var pluginAlbums: [ExternalPluginCatalogItem] = []
+    @State private var pluginArtists: [ExternalPluginCatalogItem] = []
+    @State private var pluginPlaylists: [ExternalPluginCatalogItem] = []
 
     init(model: SearchViewModel, query: String, merged: SearchSession?, providers: [MusicProvider],
          source: SearchKindRoute.Source, includePlugins: Bool) {
@@ -914,21 +919,24 @@ private struct SearchResultsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: model.tab == .all ? HomeLayout.sectionSpacing : 0) {
             if merged != nil, !aggregate.failedProviders.isEmpty, model.errorMessage == nil { failureNotice }
-            if let error = model.errorMessage {
+            if let error = model.errorMessage, !includePlugins {
                 ErrorStateView(message: error) { Task { await model.load(tab: model.tab) } }
                     .frame(minHeight: 300)
-            } else if isPending {
-                if model.tab == .all || model.tab == .songs {
-                    VStack(alignment: .leading, spacing: HomeLayout.songHeaderSpacing) {
-                        if model.tab == .all { songsHeader }
-                        MusicLibraryLoadingView(rowsPerColumn: model.tab == .all ? SearchLayout.songRows : 7,
-                                                scrollsHorizontally: model.tab == .all, showsHorizontalPanel: false)
-                    }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 300)
-                }
             } else {
-                tabContent
+                if let error = model.errorMessage {
+                    ErrorStateView(message: error) { Task { await model.load(tab: model.tab) } }
+                        .frame(minHeight: 100)
+                }
+                ZStack(alignment: .top) {
+                    tabContent
+                        .frame(height: isPending ? 0 : nil, alignment: .top)
+                        .opacity(isPending ? 0 : 1)
+                        .allowsHitTesting(!isPending)
+                        .accessibilityHidden(isPending)
+                    if isPending {
+                        loadingContent
+                    }
+                }
             }
         }
         .environment(\.denseTrackRows, model.tab == .all)
@@ -936,11 +944,31 @@ private struct SearchResultsView: View {
         .environment(\.trackSourceControlsEnabled, true)
         .contentCrossfade(on: model.tab)
         .loadingCrossfade(isPending)
+        .onChange(of: query) { _ in
+            pluginSearchStates = [:]
+            pluginTracks = []
+            pluginAlbums = []
+            pluginArtists = []
+            pluginPlaylists = []
+        }
         .task(id: LoadKey(tab: model.tab, query: query, providers: merged == nil ? [] : providers)) {
             if !model.loadedTabs.contains(model.tab) {
                 do { try await Task.sleep(nanoseconds: 400_000_000) } catch { return }
             }
             await model.load(tab: model.tab)
+        }
+    }
+
+    @ViewBuilder
+    private var loadingContent: some View {
+        if model.tab == .all || model.tab == .songs {
+            VStack(alignment: .leading, spacing: HomeLayout.songHeaderSpacing) {
+                if model.tab == .all { songsHeader }
+                MusicLibraryLoadingView(rowsPerColumn: model.tab == .all ? SearchLayout.songRows : 7,
+                                        scrollsHorizontally: model.tab == .all, showsHorizontalPanel: false)
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity, minHeight: 300)
         }
     }
 
@@ -980,6 +1008,37 @@ private struct SearchResultsView: View {
         }
     }
 
+    private var pluginSearchKeys: [String] {
+        switch model.tab {
+        case .all: return ["songs", "playlists", "albums", "artists"]
+        case .songs: return ["songs"]
+        case .albums: return ["albums"]
+        case .artists: return ["artists"]
+        case .playlists: return ["playlists"]
+        }
+    }
+
+    private var showsEmptyResults: Bool {
+        guard currentEmpty, !model.isLoading, model.errorMessage == nil else { return false }
+        #if os(iOS)
+        guard includePlugins else { return true }
+        let statuses = pluginSearchKeys.compactMap { pluginSearchStates[$0] }
+        return statuses.count == pluginSearchKeys.count && statuses.allSatisfy { $0 == .empty }
+        #else
+        return true
+        #endif
+    }
+
+    private var visibleSearchSongs: [Track] {
+        var result = model.songs
+        for candidate in pluginTracks where !result.contains(where: {
+            $0.identityKey == candidate.identityKey || SearchIdentity.hasSameSong($0, candidate)
+        }) {
+            result.append(candidate)
+        }
+        return result
+    }
+
     @ViewBuilder
     private func songResults(_ tracks: [Track]) -> some View {
         MusicTrackPanel(tracks: tracks, onLastTrackAppear: requestMoreSongs)
@@ -1006,10 +1065,10 @@ private struct SearchResultsView: View {
     private var tabContent: some View {
         switch model.tab {
         case .all:
-            if !model.songs.isEmpty {
+            if !visibleSearchSongs.isEmpty {
                 VStack(alignment: .leading, spacing: HomeLayout.songHeaderSpacing) {
                     songsHeader
-                    MusicTrackPanel(tracks: model.songs, scrollsHorizontally: true,
+                    MusicTrackPanel(tracks: visibleSearchSongs, scrollsHorizontally: true,
                                     horizontalRowLimit: SearchLayout.songRows,
                                     showsHorizontalPanel: false,
                                     horizontalLoading: .init(hasMore: model.hasMoreSongs,
@@ -1018,77 +1077,148 @@ private struct SearchResultsView: View {
                                     showsRowSeparators: false)
                 }
             }
-            if !model.playlists.isEmpty {
+            if !model.playlists.isEmpty || !pluginPlaylists.isEmpty {
                 Shelf(title: "歌单", seeAll: { showAll(.playlists) },
-                      itemCount: model.playlists.count, resetKey: model.playlists.first?.id,
+                      itemCount: model.playlists.count + pluginPlaylists.count,
+                      resetKey: AnyHashable("playlists:\(model.playlists.first?.id ?? 0):\(pluginPlaylists.first?.id ?? "")"),
                       loading: model.horizontalLoading(for: .playlists)) { visibleCount in
-                    playlistCards(model.playlists.prefix(visibleCount))
+                    playlistCards(model.playlists.prefix(min(visibleCount, model.playlists.count)))
+                    pluginPlaylistCards(pluginPlaylists.prefix(max(0, visibleCount - model.playlists.count)))
                 }
             }
-            if !model.albums.isEmpty {
+            if !model.albums.isEmpty || !pluginAlbums.isEmpty {
                 Shelf(title: "专辑", seeAll: { showAll(.albums) },
-                      itemCount: model.albums.count, resetKey: model.albums.first?.id,
+                      itemCount: model.albums.count + pluginAlbums.count,
+                      resetKey: AnyHashable("albums:\(model.albums.first?.id ?? 0):\(pluginAlbums.first?.id ?? "")"),
                       loading: model.horizontalLoading(for: .albums)) { visibleCount in
-                    albumCards(model.albums.prefix(visibleCount))
+                    albumCards(model.albums.prefix(min(visibleCount, model.albums.count)))
+                    pluginAlbumCards(pluginAlbums.prefix(max(0, visibleCount - model.albums.count)))
                 }
             }
-            if !model.artists.isEmpty {
+            if !model.artists.isEmpty || !pluginArtists.isEmpty {
                 Shelf(title: "歌手", seeAll: { showAll(.artists) },
-                      itemCount: model.artists.count, resetKey: model.artists.first?.id,
+                      itemCount: model.artists.count + pluginArtists.count,
+                      resetKey: AnyHashable("artists:\(model.artists.first?.id ?? 0):\(pluginArtists.first?.id ?? "")"),
                       loading: model.horizontalLoading(for: .artists), circularCover: true, cardWidth: SearchLayout.artistSize) { visibleCount in
-                    artistCards(model.artists.prefix(visibleCount))
+                    artistCards(model.artists.prefix(min(visibleCount, model.artists.count)))
+                    pluginArtistCards(pluginArtists.prefix(max(0, visibleCount - model.artists.count)))
                 }
             }
             #if os(iOS)
             if includePlugins {
-                ExternalPluginSongSearchView(query: model.query, compact: true)
-                ExternalPluginCatalogSearchView(query: model.query, mediaKind: .playlist, compact: true)
-                ExternalPluginCatalogSearchView(query: model.query, mediaKind: .album, compact: true)
-                ExternalPluginCatalogSearchView(query: model.query, mediaKind: .artist, compact: true)
+                ExternalPluginSongSearchView(
+                    query: model.query,
+                    compact: true,
+                    existingTracks: model.songs,
+                    showsResults: false,
+                    onTracksChanged: { pluginTracks = $0 },
+                    onSearchStateChanged: { pluginSearchStates["songs"] = $0 }
+                )
+                ExternalPluginCatalogSearchView(
+                    query: model.query,
+                    mediaKind: .playlist,
+                    compact: true,
+                    showsResults: false,
+                    onItemsChanged: { pluginPlaylists = $0 },
+                    onSearchStateChanged: { pluginSearchStates["playlists"] = $0 }
+                )
+                ExternalPluginCatalogSearchView(
+                    query: model.query,
+                    mediaKind: .album,
+                    compact: true,
+                    existingAlbums: model.albums,
+                    showsResults: false,
+                    onItemsChanged: { pluginAlbums = $0 },
+                    onSearchStateChanged: { pluginSearchStates["albums"] = $0 }
+                )
+                ExternalPluginCatalogSearchView(
+                    query: model.query,
+                    mediaKind: .artist,
+                    compact: true,
+                    existingArtists: model.artists,
+                    showsResults: false,
+                    onItemsChanged: { pluginArtists = $0 },
+                    onSearchStateChanged: { pluginSearchStates["artists"] = $0 }
+                )
             }
             #endif
             #if os(iOS)
-            if currentEmpty, !model.isLoading,
-               !ExternalPluginRegistry.musicFree.plugins.contains(where: \.isEnabled),
-               !ExternalPluginRegistry.myGo.plugins.contains(where: \.isEnabled) {
+            if showsEmptyResults {
                 EmptyStateView(icon: "magnifyingglass", title: "没有找到相关结果")
                     .frame(minHeight: 300)
             }
             #else
-            if currentEmpty, !model.isLoading {
+            if showsEmptyResults {
                 EmptyStateView(icon: "magnifyingglass", title: "没有找到相关结果")
                     .frame(minHeight: 300)
             }
             #endif
         case .songs:
-            songResults(model.songs)
+            songResults(visibleSearchSongs)
             songPageFooter
             #if os(iOS)
-            if includePlugins { ExternalPluginSongSearchView(query: model.query) }
+            if includePlugins {
+                ExternalPluginSongSearchView(
+                    query: model.query,
+                    existingTracks: model.songs,
+                    showsResults: false,
+                    onTracksChanged: { pluginTracks = $0 },
+                    onSearchStateChanged: { pluginSearchStates["songs"] = $0 }
+                )
+            }
             #endif
         case .artists:
             CardGrid(minWidth: 140, fixedColumnWidth: false) {
                 artistCards(model.artists)
+                pluginArtistCards(pluginArtists)
             }
             .padding(.horizontal, Theme.Layout.contentInset)
             #if os(iOS)
-            if includePlugins { ExternalPluginCatalogSearchView(query: model.query, mediaKind: .artist) }
+            if includePlugins {
+                ExternalPluginCatalogSearchView(
+                    query: model.query,
+                    mediaKind: .artist,
+                    existingArtists: model.artists,
+                    showsResults: false,
+                    onItemsChanged: { pluginArtists = $0 },
+                    onSearchStateChanged: { pluginSearchStates["artists"] = $0 }
+                )
+            }
             #endif
         case .albums:
             CardGrid {
                 albumCards(model.albums)
+                pluginAlbumCards(pluginAlbums)
             }
             .padding(.horizontal, Theme.Layout.contentInset)
             #if os(iOS)
-            if includePlugins { ExternalPluginCatalogSearchView(query: model.query, mediaKind: .album) }
+            if includePlugins {
+                ExternalPluginCatalogSearchView(
+                    query: model.query,
+                    mediaKind: .album,
+                    existingAlbums: model.albums,
+                    showsResults: false,
+                    onItemsChanged: { pluginAlbums = $0 },
+                    onSearchStateChanged: { pluginSearchStates["albums"] = $0 }
+                )
+            }
             #endif
         case .playlists:
             CardGrid {
                 playlistCards(model.playlists)
+                pluginPlaylistCards(pluginPlaylists)
             }
             .padding(.horizontal, Theme.Layout.contentInset)
             #if os(iOS)
-            if includePlugins { ExternalPluginCatalogSearchView(query: model.query, mediaKind: .playlist) }
+            if includePlugins {
+                ExternalPluginCatalogSearchView(
+                    query: model.query,
+                    mediaKind: .playlist,
+                    showsResults: false,
+                    onItemsChanged: { pluginPlaylists = $0 },
+                    onSearchStateChanged: { pluginSearchStates["playlists"] = $0 }
+                )
+            }
             #endif
         }
     }
@@ -1114,6 +1244,30 @@ private struct SearchResultsView: View {
         }
     }
 
+    private func pluginArtistCards(_ items: some Collection<ExternalPluginCatalogItem>) -> some View {
+        ForEach(Array(items)) { item in
+            NavigationLink(value: Destination.externalPluginMedia(item.reference)) {
+                VStack(spacing: Theme.Spacing.small) {
+                    CachedAsyncImage(url: item.reference.imageURL?.resizedImageURL(256))
+                        .frame(width: SearchLayout.artistSize, height: SearchLayout.artistSize)
+                        .clipShape(Circle())
+                    Text(item.reference.title)
+                        .font(Theme.Typography.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if !item.reference.subtitle.isEmpty {
+                        Text(item.reference.subtitle)
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(width: SearchLayout.artistSize)
+            }
+            .buttonStyle(.cardPress)
+        }
+    }
+
     private func albumCards(_ items: some Collection<AlbumSummary>) -> some View {
         ForEach(Array(items)) { album in
             NavigationLink(value: Destination.album(album.id)) {
@@ -1132,10 +1286,36 @@ private struct SearchResultsView: View {
         }
     }
 
+    private func pluginAlbumCards(_ items: some Collection<ExternalPluginCatalogItem>) -> some View {
+        ForEach(Array(items)) { item in
+            NavigationLink(value: Destination.externalPluginMedia(item.reference)) {
+                CoverCardBody(
+                    coverURL: item.reference.imageURL?.resizedImageURL(384),
+                    title: item.reference.title,
+                    subtitle: item.reference.subtitle
+                )
+            }
+            .buttonStyle(.cardPress)
+        }
+    }
+
     private func playlistCards(_ items: some Collection<PlaylistSummary>) -> some View {
         ForEach(Array(items)) { playlist in
             NavigationLink(value: Destination.playlist(playlist.id)) {
                 PlaylistCoverCard(playlist: playlist, badge: merged == nil ? nil : PlatformMusicAPI.shared.provider(ofID: playlist.id))
+            }
+            .buttonStyle(.cardPress)
+        }
+    }
+
+    private func pluginPlaylistCards(_ items: some Collection<ExternalPluginCatalogItem>) -> some View {
+        ForEach(Array(items)) { item in
+            NavigationLink(value: Destination.externalPluginMedia(item.reference)) {
+                CoverCardBody(
+                    coverURL: item.reference.imageURL?.resizedImageURL(384),
+                    title: item.reference.title,
+                    subtitle: item.reference.subtitle
+                )
             }
             .buttonStyle(.cardPress)
         }

@@ -183,6 +183,13 @@ struct ExternalPluginSearchPage {
     let error: String?
 }
 
+enum ExternalPluginSearchStatus: Equatable {
+    case loading
+    case empty
+    case results
+    case failed
+}
+
 enum ExternalPluginMediaKind: String, CaseIterable, Hashable, Sendable {
     case album
     case artist

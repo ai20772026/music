@@ -45,6 +45,16 @@ struct AggregateSearchTests {
         #expect(same(try song(1, "枫 (完整版)"), try song(2, "枫")))
     }
 
+    @Test func pluginSongDedupUsesTheSameRecordingIdentity() throws {
+        let official = try song(1, "枫", ["周杰伦"], seconds: 276, album: "叶惠美")
+        let plugin = try song(2, "楓", ["周杰倫"], seconds: 277, album: "葉惠美")
+        let unrelated = try song(3, "枫 (Live)", ["周杰伦"], seconds: 276, album: "叶惠美")
+
+        #expect(SearchIdentity.hasSameSong(official, plugin))
+        #expect(!SearchIdentity.hasSameSong(official, unrelated))
+        #expect(!SearchIdentity.hasSameSong(official, try song(4, "枫", album: "")))
+    }
+
     @Test func otherRecordingsStaySeparate() throws {
         let original = try song(1, "枫")
         #expect(!same(original, try song(2, "枫 (Live)")))
@@ -79,6 +89,18 @@ struct AggregateSearchTests {
         #expect(try !same(try album(1, "1989", "Taylor Swift", size: 13), try album(2, "1989 (Deluxe Edition)", "Taylor Swift", size: 13)))
         #expect(try !same(try album(1, "枫", "周杰伦"), try album(2, "枫", "浩宇")))
         #expect(SearchIdentity.album(try album(1, "枫", "")) == nil)
+    }
+
+    @Test func pluginCatalogIdentityMergesWithOfficialAlbumsAndArtists() throws {
+        let officialAlbum = try #require(SearchIdentity.album(try album(1, "范特西", "周杰伦", size: 10)))
+        let pluginAlbum = try #require(SearchIdentity.album(
+            named: "范特西", artist: "周杰倫", trackCount: 11
+        ))
+        #expect(officialAlbum.matches(pluginAlbum) && pluginAlbum.matches(officialAlbum))
+
+        let officialArtist = try #require(SearchIdentity.artist(try artist(1, "G.E.M. 邓紫棋")))
+        let pluginArtist = try #require(SearchIdentity.artist(named: "G.E.M.邓紫棋"))
+        #expect(officialArtist.matches(pluginArtist) && pluginArtist.matches(officialArtist))
     }
 
     @Test func lookAlikesOfASingerAreNotTheSinger() throws {

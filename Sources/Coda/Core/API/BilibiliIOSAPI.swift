@@ -752,30 +752,58 @@ final class BilibiliIOSAPI {
     static func videoStreamURLs(from data: [String: Any]) throws -> [URL] {
         if Self.int64(data["is_preview"]) == 1 { throw BilibiliAPIError.previewOnly }
         let dash = data["dash"] as? [String: Any]
-        let candidates = (dash?["video"] as? [[String: Any]] ?? [])
-            .filter {
-                let codec = Self.string($0["codecs"]).lowercased()
-                return codec.hasPrefix("avc1") || codec.hasPrefix("hev1") || codec.hasPrefix("hvc1")
+        var candidates: [(urls: [URL], codec: String, height: Int64, bandwidth: Int64)] = []
+        for item in dash?["video"] as? [[String: Any]] ?? [] {
+            let codec = Self.string(item["codecs"]).lowercased()
+            guard codec.hasPrefix("avc1") || codec.hasPrefix("hev1") || codec.hasPrefix("hvc1") else {
+                continue
             }
-            .sorted { lhs, rhs in
-                let leftCodec = Self.string(lhs["codecs"]).lowercased()
-                let rightCodec = Self.string(rhs["codecs"]).lowercased()
-                let leftPriority = leftCodec.hasPrefix("avc1") ? 2 : 1
-                let rightPriority = rightCodec.hasPrefix("avc1") ? 2 : 1
-                if leftPriority != rightPriority { return leftPriority > rightPriority }
-                return (Self.int64(lhs["bandwidth"]) ?? 0) > (Self.int64(rhs["bandwidth"]) ?? 0)
-            }
-        var streams: [URL] = []
-        var seen = Set<URL>()
-        for item in candidates {
-            let urls = [(item["baseUrl"] as? String), (item["base_url"] as? String)]
+            let texts = [(item["baseUrl"] as? String), (item["base_url"] as? String)]
                 .compactMap { $0 }
                 + (item["backupUrl"] as? [String] ?? [])
                 + (item["backup_url"] as? [String] ?? [])
-            for text in urls {
-                guard let stream = URL(string: text), stream.scheme?.lowercased() == "https",
-                      stream.host != nil, stream.user == nil, stream.password == nil,
-                      seen.insert(stream).inserted else { continue }
+            var seen = Set<URL>()
+            let urls = texts.compactMap { text -> URL? in
+                guard let url = URL(string: text), url.scheme?.lowercased() == "https",
+                      url.host != nil, url.user == nil, url.password == nil,
+                      seen.insert(url).inserted else { return nil }
+                return url
+            }
+            if !urls.isEmpty {
+                candidates.append((
+                    urls,
+                    codec,
+                    Self.int64(item["height"]) ?? 0,
+                    Self.int64(item["bandwidth"]) ?? 0
+                ))
+            }
+        }
+        let ordered = candidates.sorted { lhs, rhs in
+            func rank(_ stream: (urls: [URL], codec: String, height: Int64, bandwidth: Int64)) -> Int {
+                let isHEVC = stream.codec.hasPrefix("hev1") || stream.codec.hasPrefix("hvc1")
+                let isAVC = stream.codec.hasPrefix("avc1")
+                let isLowResolution = stream.height > 0 && stream.height <= 480
+                if isHEVC && isLowResolution && stream.bandwidth <= 650_000 { return 0 }
+                if isAVC && isLowResolution { return 1 }
+                if isHEVC && isLowResolution { return 2 }
+                if stream.height == 0 && stream.bandwidth <= 650_000 { return 3 }
+                if isAVC { return 4 }
+                return 5
+            }
+            let lhsRank = rank(lhs)
+            let rhsRank = rank(rhs)
+            if lhsRank != rhsRank { return lhsRank < rhsRank }
+            if lhsRank == 0 || lhsRank == 1 {
+                if lhs.height != rhs.height { return lhs.height > rhs.height }
+                return lhs.bandwidth > rhs.bandwidth
+            }
+            return lhs.bandwidth < rhs.bandwidth
+        }
+        var streams: [URL] = []
+        var seen = Set<URL>()
+        for candidate in ordered {
+            for stream in candidate.urls {
+                guard seen.insert(stream).inserted else { continue }
                 streams.append(stream)
             }
         }

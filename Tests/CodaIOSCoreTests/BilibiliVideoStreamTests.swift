@@ -99,6 +99,26 @@ struct BilibiliVideoStreamTests {
         #expect(try BilibiliIOSAPI.videoStreamURLs(from: response) == [primary, backup])
     }
 
+    @Test func videoStreamSelectionPrefersBiliMusicCompatibleIOSRendition() throws {
+        let lowHevc = try #require(URL(string: "https://cdn.example/480-hevc.m4s"))
+        let lowAvc = try #require(URL(string: "https://cdn.example/360-avc.m4s"))
+        let highAvc = try #require(URL(string: "https://cdn.example/1080-avc.m4s"))
+        let response: [String: Any] = [
+            "dash": [
+                "video": [
+                    ["codecs": "avc1.640028", "height": 1080, "bandwidth": 4_000_000,
+                     "baseUrl": highAvc.absoluteString],
+                    ["codecs": "avc1.64001e", "height": 360, "bandwidth": 300_000,
+                     "baseUrl": lowAvc.absoluteString],
+                    ["codecs": "hvc1.1.6.L93.90", "height": 480, "bandwidth": 500_000,
+                     "baseUrl": lowHevc.absoluteString],
+                ],
+            ],
+        ]
+
+        #expect(try BilibiliIOSAPI.videoStreamURLs(from: response) == [lowHevc, lowAvc, highAvc])
+    }
+
     @Test func progressiveVideoFallbackAcceptsSingleMP4Segment() throws {
         let expected = try #require(URL(string: "https://video.example/full.mp4"))
         let response: [String: Any] = [
