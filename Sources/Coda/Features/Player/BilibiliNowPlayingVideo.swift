@@ -71,6 +71,112 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
     }
 }
 
+struct BilibiliNowPlayingMetadata: View {
+    let track: Track
+    @State private var video: BilibiliVideo?
+    @State private var errorMessage: String?
+    @State private var isLoading = false
+    @State private var requestID = UUID()
+
+    private var selectedPart: BilibiliVideo.Part? {
+        guard let reference = track.platformSong?.bilibili else { return nil }
+        return video?.parts.first(where: { $0.cid == reference.cid })
+    }
+
+    var body: some View {
+        Group {
+            if let video {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        BilibiliCreatorAvatar(url: video.uploaderAvatarURL, size: 22)
+                        Text(video.uploader)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text("\(BilibiliMetadataFormat.count(video.playCount)) 播放")
+                            .lineLimit(1)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.7))
+
+                    HStack(spacing: 10) {
+                        if let publishedAt = video.publishedAt {
+                            Label(BilibiliMetadataFormat.date(publishedAt), systemImage: "calendar")
+                        }
+                        Label(BilibiliMetadataFormat.duration(video.totalDuration), systemImage: "clock")
+                        Spacer(minLength: 4)
+                        if !video.parts.isEmpty {
+                            Menu {
+                                ForEach(video.parts) { part in
+                                    Button {
+                                        do {
+                                            try BilibiliPlaybackController.shared.play(video: video, part: part)
+                                        } catch {
+                                            errorMessage = error.localizedDescription
+                                        }
+                                    } label: {
+                                        if selectedPart?.id == part.id {
+                                            Label("\(part.page). \(part.title)", systemImage: "checkmark")
+                                        } else {
+                                            Text("\(part.page). \(part.title)")
+                                        }
+                                    }
+                                }
+                            } label: {
+                                Label(
+                                    selectedPart.map { "P\($0.page)/\(video.parts.count)" } ?? "选集",
+                                    systemImage: "list.number"
+                                )
+                                .lineLimit(1)
+                            }
+                            .accessibilityLabel("选择视频分 P")
+                        }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.66))
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.caption2)
+                            .foregroundStyle(.red.opacity(0.9))
+                            .lineLimit(2)
+                    }
+                }
+            } else if isLoading {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(.white.opacity(0.75))
+            } else if let errorMessage {
+                Text(errorMessage)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(2)
+            }
+        }
+        .task(id: track.identityKey) {
+            guard let reference = track.platformSong?.bilibili else { return }
+            let request = UUID()
+            requestID = request
+            video = nil
+            isLoading = true
+            errorMessage = nil
+            defer {
+                if requestID == request { isLoading = false }
+            }
+            do {
+                let result = try await BilibiliIOSAPI.shared.video(bvid: reference.bvid)
+                try Task.checkCancellation()
+                guard requestID == request else { return }
+                video = result
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, requestID == request else { return }
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+}
+
 @MainActor
 private final class BilibiliVideoPlayback: ObservableObject {
     @Published private(set) var player: AVPlayer?

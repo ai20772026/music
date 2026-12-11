@@ -1865,6 +1865,12 @@ private struct NowPlayingTrackInfoRow: View {
                     }
                 }
                 #endif
+                #if os(iOS)
+                if track.isBilibili {
+                    BilibiliNowPlayingMetadata(track: track)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                #endif
                 if showsCompactLyrics { NowPlayingSingleLineLyric(onOpen: onOpenLyrics) }
             }
         }

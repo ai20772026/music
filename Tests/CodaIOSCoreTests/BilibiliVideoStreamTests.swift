@@ -55,6 +55,44 @@ struct BilibiliVideoStreamTests {
         ])
     }
 
+    @Test func creatorVideoRequestsUseSignedBilibiliPagingParameters() throws {
+        let url = try BilibiliIOSAPI.makeCreatorVideosURL(mid: 42, page: 2, pageSize: 99, salt: "test-salt")
+        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        let query = Dictionary(
+            uniqueKeysWithValues: try #require(components.queryItems).map { ($0.name, $0.value ?? "") }
+        )
+
+        #expect(components.path == "/x/space/wbi/arc/search")
+        #expect(query["mid"] == "42")
+        #expect(query["order"] == "pubdate")
+        #expect(query["pn"] == "2")
+        #expect(query["ps"] == "50")
+        #expect(query["wts"] != nil)
+        #expect(query["w_rid"]?.count == 32)
+    }
+
+    @Test func creatorAndVideoSearchResultsKeepBilibiliProfileMetadata() throws {
+        let creator = try #require(BilibiliIOSAPI.creatorFromSearch([
+            "mid": 42, "uname": "UP 主", "upic": "https://i.example/avatar.jpg",
+            "usign": "简介", "fans": 1234, "videos": 56,
+        ]))
+        #expect(creator.mid == 42)
+        #expect(creator.name == "UP 主")
+        #expect(creator.avatarURL?.absoluteString == "https://i.example/avatar.jpg")
+        #expect(creator.followerCount == 1234)
+        #expect(creator.videoCount == 56)
+
+        let video = try #require(BilibiliIOSAPI.videoFromSearch([
+            "bvid": "BV1234567890", "aid": 7, "mid": 42, "author": "UP 主",
+            "face": "https://i.example/avatar.jpg", "pic": "https://i.example/cover.jpg",
+            "duration": "1:05", "play": 900, "pubdate": 1_700_000_000,
+        ]))
+        #expect(video.uploaderAvatarURL?.absoluteString == "https://i.example/avatar.jpg")
+        #expect(video.playCount == 900)
+        #expect(video.publishedAt == Date(timeIntervalSince1970: 1_700_000_000))
+        #expect(video.totalDuration == 65)
+    }
+
     @Test func rejectsMultipleUnsegmentedProgressiveStreams() {
         let response: [String: Any] = [
             "durl": [

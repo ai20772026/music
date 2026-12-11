@@ -22,14 +22,20 @@ struct BilibiliVideo: Identifiable, Hashable {
     var description: String
     var uploader: String
     var uploaderID: Int64
+    var uploaderAvatarURL: URL? = nil
     var coverURL: URL?
     var duration: TimeInterval
     var playCount: Int64
+    var publishedAt: Date? = nil
     var parts: [Part] = []
     var season: [Part] = []
     var requestedPage = 1
 
     var id: String { bvid }
+    var totalDuration: TimeInterval {
+        let partsDuration = parts.reduce(0) { $0 + $1.duration }
+        return partsDuration > 0 ? partsDuration : duration
+    }
 
     struct Part: Identifiable, Hashable {
         let cid: Int64
@@ -39,6 +45,22 @@ struct BilibiliVideo: Identifiable, Hashable {
         var videoBVID: String? = nil
         var id: Int64 { cid }
     }
+}
+
+struct BilibiliCreator: Identifiable, Hashable {
+    let mid: Int64
+    var name: String
+    var avatarURL: URL?
+    var signature: String
+    var followerCount: Int64
+    var videoCount: Int64
+
+    var id: Int64 { mid }
+}
+
+struct BilibiliCreatorVideoPage {
+    let videos: [BilibiliVideo]
+    let hasMore: Bool
 }
 
 struct BilibiliFavoriteFolder: Identifiable, Hashable {
@@ -303,6 +325,51 @@ final class BilibiliIOSAPI {
         return items.compactMap(Self.videoFromSearch)
     }
 
+    func searchCreators(_ text: String, page: Int = 1, pageSize: Int = 20) async throws -> [BilibiliCreator] {
+        let keyword = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return [] }
+        try await ensureSearchSession()
+        let result = try await request("/x/web-interface/search/type", query: [
+            ("search_type", "bili_user"), ("keyword", keyword),
+            ("page", "\(max(1, page))"), ("pagesize", "\(min(50, max(1, pageSize)))"),
+        ], referer: "https://search.bilibili.com/")
+        guard let items = (result["data"] as? [String: Any])?["result"] as? [[String: Any]] else {
+            throw BilibiliAPIError.invalidResponse
+        }
+        return items.compactMap(Self.creatorFromSearch)
+    }
+
+    func creatorProfile(mid: Int64) async throws -> BilibiliCreator {
+        guard mid > 0 else { throw BilibiliAPIError.invalidResponse }
+        let result = try await request("/x/web-interface/card", query: [("mid", "\(mid)")])
+        guard let data = result["data"] as? [String: Any],
+              let card = data["card"] as? [String: Any],
+              let creator = Self.creatorFromProfile(card, data: data) else {
+            throw BilibiliAPIError.invalidResponse
+        }
+        return creator
+    }
+
+    func creatorVideos(mid: Int64, page: Int = 1, pageSize: Int = 30) async throws -> BilibiliCreatorVideoPage {
+        guard mid > 0 else { throw BilibiliAPIError.invalidResponse }
+        let salt = try await wbiSalt(requireLogin: false)
+        let url = try Self.makeCreatorVideosURL(mid: mid, page: page, pageSize: pageSize, salt: salt)
+        let result = try await request(url: url, referer: "https://space.bilibili.com/\(mid)/")
+        guard let data = result["data"] as? [String: Any],
+              let rows = (data["list"] as? [String: Any])?["vlist"] as? [[String: Any]] else {
+            throw BilibiliAPIError.invalidResponse
+        }
+        let videos = rows.compactMap(Self.videoFromSearch)
+        let pageInfo = data["page"] as? [String: Any] ?? [:]
+        let currentPage = Self.int64(pageInfo["pn"]) ?? Int64(max(1, page))
+        let currentPageSize = Self.int64(pageInfo["ps"]) ?? Int64(pageSize)
+        let total = Self.int64(pageInfo["count"]) ?? 0
+        return BilibiliCreatorVideoPage(
+            videos: videos,
+            hasMore: currentPage * currentPageSize < total && !videos.isEmpty
+        )
+    }
+
     func searchSuggestions(_ keyword: String) async throws -> [String] {
         let keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty, keyword.count <= 100,
@@ -350,9 +417,11 @@ final class BilibiliIOSAPI {
             description: Self.string(data["desc"]),
             uploader: Self.string(owner["name"]),
             uploaderID: Self.int64(owner["mid"]) ?? 0,
+            uploaderAvatarURL: Self.webURL(owner["face"]),
             coverURL: Self.webURL(data["pic"]),
             duration: TimeInterval(Self.int64(data["duration"]) ?? 0),
             playCount: Self.int64((data["stat"] as? [String: Any])?["view"]) ?? 0,
+            publishedAt: Self.int64(data["pubdate"]).map { Date(timeIntervalSince1970: TimeInterval($0)) },
             parts: pages.compactMap(Self.partFromPage),
             season: season
         )
@@ -1068,6 +1137,22 @@ final class BilibiliIOSAPI {
         return url
     }
 
+    static func makeCreatorVideosURL(mid: Int64, page: Int, pageSize: Int, salt: String) throws -> URL {
+        guard mid > 0, !salt.isEmpty,
+              var components = URLComponents(string: "\(apiOrigin)/x/space/wbi/arc/search") else {
+            throw BilibiliAPIError.invalidResponse
+        }
+        let query = signedQuery([
+            "mid": "\(mid)",
+            "order": "pubdate",
+            "pn": "\(max(1, page))",
+            "ps": "\(min(50, max(1, pageSize)))",
+        ], salt: salt)
+        components.percentEncodedQuery = query
+        guard let url = components.url else { throw BilibiliAPIError.invalidResponse }
+        return url
+    }
+
     private static func mergeCookies(_ first: String, _ second: String) -> String {
         var values: [String: String] = [:]
         for pair in (first + ";" + second).split(separator: ";") {
@@ -1178,7 +1263,35 @@ final class BilibiliIOSAPI {
         )
     }
 
-    private static func videoFromSearch(_ item: [String: Any]) -> BilibiliVideo? {
+    static func creatorFromSearch(_ item: [String: Any]) -> BilibiliCreator? {
+        guard let mid = int64(item["mid"]), mid > 0 else { return nil }
+        let name = string(item["uname"])
+        guard !name.isEmpty else { return nil }
+        return BilibiliCreator(
+            mid: mid,
+            name: name,
+            avatarURL: webURL(item["upic"]),
+            signature: string(item["usign"]),
+            followerCount: int64(item["fans"]) ?? 0,
+            videoCount: int64(item["videos"]) ?? 0
+        )
+    }
+
+    static func creatorFromProfile(_ card: [String: Any], data: [String: Any]) -> BilibiliCreator? {
+        guard let mid = int64(card["mid"]), mid > 0 else { return nil }
+        let name = string(card["name"])
+        guard !name.isEmpty else { return nil }
+        return BilibiliCreator(
+            mid: mid,
+            name: name,
+            avatarURL: webURL(card["face"]),
+            signature: string(card["sign"]),
+            followerCount: int64(data["follower"] ?? card["fans"]) ?? 0,
+            videoCount: int64(data["archive_count"] ?? card["archive_count"]) ?? 0
+        )
+    }
+
+    static func videoFromSearch(_ item: [String: Any]) -> BilibiliVideo? {
         guard let bvid = item["bvid"] as? String, validBVID(bvid) else { return nil }
         let owner = item["owner"] as? [String: Any]
         let stats = item["stat"] as? [String: Any]
@@ -1190,8 +1303,11 @@ final class BilibiliIOSAPI {
                              description: string(item["description"]),
                              uploader: string(item["author"] ?? owner?["name"]),
                              uploaderID: int64(item["mid"] ?? owner?["mid"]) ?? 0,
+                             uploaderAvatarURL: webURL(item["face"] ?? owner?["face"]),
                              coverURL: webURL(item["pic"]),
                              duration: duration, playCount: int64(item["play"] ?? stats?["view"]) ?? 0,
+                             publishedAt: int64(item["pubdate"] ?? item["created"])
+                                .map { Date(timeIntervalSince1970: TimeInterval($0)) },
                              parts: parts)
     }
 

@@ -36,6 +36,92 @@ private struct BilibiliVideoTrackEntry: Identifiable {
     var id: String { video.id }
 }
 
+private enum BilibiliPageDestination: Identifiable {
+    case video(BilibiliVideo)
+    case creator(BilibiliCreator)
+
+    var id: String {
+        switch self {
+        case .video(let video): "video:\(video.id)"
+        case .creator(let creator): "creator:\(creator.id)"
+        }
+    }
+}
+
+enum BilibiliMetadataFormat {
+    static func count(_ value: Int64) -> String {
+        NumberFormatter.localizedString(from: NSNumber(value: max(0, value)), number: .decimal)
+    }
+
+    static func date(_ value: Date) -> String {
+        value.formatted(date: .abbreviated, time: .omitted)
+    }
+
+    static func duration(_ value: TimeInterval) -> String {
+        let total = max(0, Int(value))
+        let hours = total / 3_600
+        let minutes = (total % 3_600) / 60
+        let seconds = total % 60
+        return hours > 0
+            ? String(format: "%d:%02d:%02d", hours, minutes, seconds)
+            : String(format: "%d:%02d", minutes, seconds)
+    }
+}
+
+struct BilibiliCreatorAvatar: View {
+    let url: URL?
+    var size: CGFloat
+
+    var body: some View {
+        CachedAsyncImage(url: url) {
+            Circle()
+                .fill(Color.primary.opacity(0.08))
+                .overlay {
+                    Image(systemName: "person.fill")
+                        .foregroundStyle(.secondary)
+                }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+    }
+}
+
+struct BilibiliSearchTabPicker: View {
+    @Binding var selection: BilibiliSearchTab
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Spacing.small) {
+                ForEach(BilibiliSearchTab.allCases) { tab in
+                    Button {
+                        selection = tab
+                    } label: {
+                        Text(tab.rawValue)
+                            .font(Theme.Typography.caption.weight(selection == tab ? .semibold : .medium))
+                            .foregroundStyle(selection == tab ? BilibiliPlatformStyle.accentColor : Color.primary)
+                            .padding(.horizontal, Theme.Spacing.component)
+                            .padding(.vertical, Theme.Spacing.small)
+                            .background(selection == tab
+                                        ? BilibiliPlatformStyle.accentColor.opacity(0.15)
+                                        : Color.primary.opacity(0.055), in: Capsule())
+                            .overlay {
+                                Capsule().strokeBorder(
+                                    selection == tab ? BilibiliPlatformStyle.accentColor.opacity(0.55) : Color.primary.opacity(0.08),
+                                    lineWidth: 0.8
+                                )
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selection == tab ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, Theme.Layout.contentInset)
+        }
+        .accessibilityIdentifier("bilibiliSearchCategoryPicker")
+        .aboveHorizontalScroller()
+    }
+}
+
 private struct BilibiliSongFavoriteButton: View {
     let track: Track
     let tint: Color
@@ -81,18 +167,20 @@ private struct BilibiliSongFavoriteButton: View {
 @MainActor
 private final class BilibiliPlatformSearchModel: ObservableObject {
     @Published private(set) var entries: [BilibiliVideoTrackEntry] = []
+    @Published private(set) var creators: [BilibiliCreator] = []
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var hasMore = false
     private var page = 1
     private var requestID = UUID()
 
-    func search(_ query: String, reset: Bool = false) async {
+    func search(_ query: String, tab: BilibiliSearchTab = .all, reset: Bool = false) async {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if reset {
             requestID = UUID()
             isLoading = false
             entries = []
+            creators = []
             errorMessage = nil
             page = 1
             hasMore = false
@@ -105,14 +193,22 @@ private final class BilibiliPlatformSearchModel: ObservableObject {
         defer { if requestID == request { isLoading = false } }
 
         do {
-            let videos = try await BilibiliIOSAPI.shared.search(query, page: requestedPage)
-            guard !Task.isCancelled, requestID == request else { return }
-            let results = try videos.map {
-                BilibiliVideoTrackEntry(video: $0, track: try BilibiliPlaybackController.previewTrack($0))
+            if tab == .creators {
+                let results = try await BilibiliIOSAPI.shared.searchCreators(query, page: requestedPage)
+                guard !Task.isCancelled, requestID == request else { return }
+                var seen = Set(creators.map(\.id))
+                creators.append(contentsOf: results.filter { seen.insert($0.id).inserted })
+                hasMore = results.count >= 20
+            } else {
+                let videos = try await BilibiliIOSAPI.shared.search(query, page: requestedPage)
+                guard !Task.isCancelled, requestID == request else { return }
+                let results = try videos.map {
+                    BilibiliVideoTrackEntry(video: $0, track: try BilibiliPlaybackController.previewTrack($0))
+                }
+                var seen = Set(entries.map(\.id))
+                entries.append(contentsOf: results.filter { seen.insert($0.id).inserted })
+                hasMore = videos.count >= 20
             }
-            var seen = Set(entries.map(\.id))
-            entries.append(contentsOf: results.filter { seen.insert($0.id).inserted })
-            hasMore = videos.count >= 20
             page = requestedPage + 1
         } catch {
             guard !Task.isCancelled, requestID == request else { return }
@@ -123,47 +219,56 @@ private final class BilibiliPlatformSearchModel: ObservableObject {
 
 struct BilibiliPlatformSearchResultsView: View {
     let query: String
-    let tab: SearchViewModel.Tab
+    var searchTab: BilibiliSearchTab = .all
     var usesSearchResultOrder = false
     @StateObject private var model = BilibiliPlatformSearchModel()
     @State private var queueingVideoID: String?
-
-    private var supportsVideoResults: Bool { tab == .all || tab == .songs }
+    @State private var selectedCreator: BilibiliCreator?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-            if !supportsVideoResults {
-                Text("比站目前支持视频搜索")
-                    .font(Theme.Typography.secondary)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 72)
-            } else if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                EmptyStateView(icon: "magnifyingglass", title: "搜索比站视频")
+            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                EmptyStateView(icon: "magnifyingglass",
+                               title: searchTab == .creators ? "搜索 B 站 UP 主" : "搜索 B 站视频")
                     .frame(maxWidth: .infinity, minHeight: 140)
             } else {
-                if model.entries.isEmpty, model.isLoading {
+                let isEmpty = searchTab == .creators ? model.creators.isEmpty : model.entries.isEmpty
+                if isEmpty, model.isLoading {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 100)
                 }
                 if let error = model.errorMessage {
                     ErrorStateView(message: error) {
-                        Task { await model.search(query, reset: true) }
+                        Task { await model.search(query, tab: searchTab, reset: true) }
                     }
                 }
-                LazyVStack(spacing: Theme.Spacing.small) {
-                    ForEach(Array(model.entries.enumerated()), id: \.element.id) { index, entry in
-                        resultRow(entry)
-                            .onAppear {
-                                if index == model.entries.count - 1, model.hasMore, !model.isLoading {
-                                    Task { await model.search(query) }
+                if searchTab == .creators {
+                    LazyVStack(spacing: Theme.Spacing.small) {
+                        ForEach(Array(model.creators.enumerated()), id: \.element.id) { index, creator in
+                            creatorRow(creator)
+                                .onAppear {
+                                    if index == model.creators.count - 1, model.hasMore, !model.isLoading {
+                                        Task { await model.search(query, tab: searchTab) }
+                                    }
                                 }
-                            }
+                        }
+                    }
+                } else {
+                    LazyVStack(spacing: Theme.Spacing.small) {
+                        ForEach(Array(model.entries.enumerated()), id: \.element.id) { index, entry in
+                            resultRow(entry)
+                                .onAppear {
+                                    if index == model.entries.count - 1, model.hasMore, !model.isLoading {
+                                        Task { await model.search(query, tab: searchTab) }
+                                    }
+                                }
+                        }
                     }
                 }
-                if model.isLoading, !model.entries.isEmpty {
+                if model.isLoading, !isEmpty {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.Spacing.control)
                 }
-                if model.entries.isEmpty, !model.isLoading, model.errorMessage == nil {
-                    Text("没有找到视频")
+                if isEmpty, !model.isLoading, model.errorMessage == nil {
+                    Text(searchTab == .creators ? "没有找到 UP 主" : "没有找到视频")
                         .font(Theme.Typography.secondary)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 72)
@@ -171,14 +276,48 @@ struct BilibiliPlatformSearchResultsView: View {
             }
         }
         .padding(.horizontal, Theme.Layout.contentInset)
-        .task(id: query) {
-            guard supportsVideoResults else { return }
+        .task(id: "\(query):\(searchTab.rawValue)") {
             do { try await Task.sleep(for: .milliseconds(300)) }
             catch { return }
             guard !Task.isCancelled else { return }
-            await model.search(query, reset: true)
+            await model.search(query, tab: searchTab, reset: true)
+        }
+        .sheet(item: $selectedCreator) { creator in
+            BilibiliCreatorProfileView(creator: creator)
         }
         .accessibilityIdentifier("bilibiliSearchResults")
+    }
+
+    private func creatorRow(_ creator: BilibiliCreator) -> some View {
+        Button {
+            selectedCreator = creator
+        } label: {
+            HStack(spacing: Theme.Spacing.control) {
+                BilibiliCreatorAvatar(url: creator.avatarURL, size: 52)
+                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                    Text(creator.name)
+                        .font(Theme.Typography.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(creator.signature.isEmpty ? "B 站 UP 主" : creator.signature)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    Text("粉丝 \(BilibiliMetadataFormat.count(creator.followerCount)) · 投稿 \(BilibiliMetadataFormat.count(creator.videoCount))")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(Theme.Spacing.small)
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("打开 UP 主主页：\(creator.name)")
     }
 
     private func resultRow(_ entry: BilibiliVideoTrackEntry) -> some View {
@@ -240,6 +379,214 @@ struct BilibiliPlatformSearchResultsView: View {
     }
 }
 
+private struct BilibiliCreatorProfileView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var creator: BilibiliCreator
+    @State private var entries: [BilibiliVideoTrackEntry] = []
+    @State private var page = 1
+    @State private var hasMore = true
+    @State private var isLoading = false
+    @State private var isLoadingMore = false
+    @State private var queueingVideoID: String?
+    @State private var errorMessage: String?
+    @State private var profileErrorMessage: String?
+
+    init(creator: BilibiliCreator) {
+        _creator = State(initialValue: creator)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                    profileHeader
+                        .padding(.horizontal, Theme.Layout.contentInset)
+                        .padding(.top, Theme.Spacing.section)
+
+                    if let profileErrorMessage {
+                        Text("UP 主资料暂不可用：\(profileErrorMessage)")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, Theme.Layout.contentInset)
+                    }
+
+                    if let errorMessage {
+                        ErrorStateView(message: errorMessage) {
+                            Task { await loadVideos(reset: entries.isEmpty) }
+                        }
+                        .padding(.horizontal, Theme.Layout.contentInset)
+                    }
+
+                    LazyVStack(spacing: Theme.Spacing.small) {
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                            profileVideoRow(entry)
+                                .onAppear {
+                                    if index == entries.count - 1, hasMore, !isLoadingMore {
+                                        Task { await loadVideos(reset: false) }
+                                    }
+                                }
+                        }
+                    }
+                    .padding(.horizontal, Theme.Layout.contentInset)
+
+                    if isLoading || isLoadingMore {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, Theme.Spacing.control)
+                    } else if entries.isEmpty, errorMessage == nil {
+                        Text("暂无投稿")
+                            .font(Theme.Typography.secondary)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 100)
+                    }
+
+                    PlayerClearanceSpacer()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle(creator.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .background {
+                FlowingPalettePageBackground(
+                    palette: BilibiliPlatformStyle.palette,
+                    paletteKey: BilibiliPlatformStyle.paletteKey
+                )
+            }
+            .task(id: creator.mid) {
+                await loadProfile()
+                await loadVideos(reset: true)
+            }
+        }
+    }
+
+    private var profileHeader: some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.control) {
+            BilibiliCreatorAvatar(url: creator.avatarURL, size: 84)
+            VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+                Text(creator.name)
+                    .font(Theme.Typography.detailTitle)
+                    .lineLimit(2)
+                HStack(spacing: Theme.Spacing.section) {
+                    Label(BilibiliMetadataFormat.count(creator.followerCount), systemImage: "person.2")
+                    Label(BilibiliMetadataFormat.count(creator.videoCount), systemImage: "play.rectangle")
+                }
+                .font(Theme.Typography.caption)
+                .foregroundStyle(.secondary)
+                if !creator.signature.isEmpty {
+                    Text(creator.signature)
+                        .font(Theme.Typography.secondary)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(Theme.Spacing.component)
+        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
+    }
+
+    private func profileVideoRow(_ entry: BilibiliVideoTrackEntry) -> some View {
+        Button {
+            Task { await play(entry.video) }
+        } label: {
+            HStack(spacing: Theme.Spacing.control) {
+                CachedAsyncImage(url: entry.video.coverURL) {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.primary.opacity(0.08))
+                }
+                .frame(width: 112, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                    Text(entry.video.title)
+                        .font(Theme.Typography.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Text("\(BilibiliMetadataFormat.count(entry.video.playCount)) 播放 · \(BilibiliMetadataFormat.duration(entry.video.duration))")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if queueingVideoID == entry.id {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "play.fill")
+                        .foregroundStyle(BilibiliPlatformStyle.accentColor)
+                }
+            }
+            .padding(Theme.Spacing.small)
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
+        }
+        .buttonStyle(.plain)
+        .disabled(queueingVideoID != nil)
+    }
+
+    @MainActor
+    private func loadProfile() async {
+        do {
+            creator = try await BilibiliIOSAPI.shared.creatorProfile(mid: creator.mid)
+        } catch {
+            guard !Task.isCancelled else { return }
+            profileErrorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func loadVideos(reset: Bool) async {
+        guard !isLoadingMore else { return }
+        if reset {
+            page = 1
+            entries = []
+            hasMore = true
+        }
+        guard hasMore else { return }
+        isLoadingMore = true
+        isLoading = reset
+        errorMessage = nil
+        defer {
+            isLoadingMore = false
+            isLoading = false
+        }
+
+        do {
+            let result = try await BilibiliIOSAPI.shared.creatorVideos(mid: creator.mid, page: page)
+            guard !Task.isCancelled else { return }
+            let nextEntries = try result.videos.map {
+                BilibiliVideoTrackEntry(video: $0, track: try BilibiliPlaybackController.previewTrack($0))
+            }
+            var seen = Set(entries.map(\.id))
+            entries.append(contentsOf: nextEntries.filter { seen.insert($0.id).inserted })
+            hasMore = result.hasMore
+            page += 1
+        } catch {
+            guard !Task.isCancelled else { return }
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func play(_ video: BilibiliVideo) async {
+        guard queueingVideoID == nil else { return }
+        queueingVideoID = video.id
+        defer { queueingVideoID = nil }
+        do {
+            try await BilibiliPlaybackController.shared.play(
+                videos: entries.map(\.video),
+                startingAt: video,
+                followsSearchOrder: true
+            )
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
 struct BilibiliExploreSearchView: View {
     let initialQuery: String?
 
@@ -289,7 +636,7 @@ struct BilibiliExploreSearchView: View {
                 if !submittedQuery.isEmpty {
                     BilibiliPlatformSearchResultsView(
                         query: submittedQuery,
-                        tab: .all,
+                        searchTab: .all,
                         usesSearchResultOrder: true
                     )
                 } else {
@@ -371,6 +718,7 @@ struct BilibiliExploreCategoriesView: View {
 @MainActor
 private final class BilibiliViewModel: ObservableObject {
     @Published var entries: [BilibiliVideoTrackEntry] = []
+    @Published var creators: [BilibiliCreator] = []
     @Published var folders: [BilibiliFavoriteFolder] = []
     @Published var subscribedSeasons: [BilibiliSubscribedSeason] = []
     @Published var suggestions: [String] = []
@@ -379,6 +727,7 @@ private final class BilibiliViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var hasMorePages = false
     @Published var section: BilibiliSection = .recommended
+    @Published var searchTab: BilibiliSearchTab = .all
     @Published var folderID: Int64?
     @Published var selectedSeason: BilibiliSubscribedSeason?
     private let api = BilibiliIOSAPI.shared
@@ -388,6 +737,10 @@ private final class BilibiliViewModel: ObservableObject {
     private var dynamicOffset: String?
     private var loadedQuery = ""
     var videos: [BilibiliVideo] { entries.map(\.video) }
+    var hasVisibleContent: Bool {
+        if section == .search && searchTab == .creators { return !creators.isEmpty }
+        return !videos.isEmpty || !folders.isEmpty || !subscribedSeasons.isEmpty
+    }
 
     init(startsInFavorites: Bool = false, favoriteFolderID: Int64? = nil) {
         folderID = favoriteFolderID
@@ -407,6 +760,7 @@ private final class BilibiliViewModel: ObservableObject {
         do {
             let page = append ? nextPage : 1
             let nextVideos: [BilibiliVideo]
+            var nextCreators: [BilibiliCreator] = []
             var serverHasMore: Bool?
             var nextDynamicOffset: String?
             switch section {
@@ -459,6 +813,7 @@ private final class BilibiliViewModel: ObservableObject {
             case .search:
                 guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     entries = []
+                    creators = []
                     hasMorePages = false
                     nextPage = 1
                     return
@@ -466,21 +821,40 @@ private final class BilibiliViewModel: ObservableObject {
                 suggestions = []
                 suggestionError = nil
                 if !append { loadedQuery = query }
-                nextVideos = try await api.search(query, page: page)
+                if searchTab == .creators {
+                    nextVideos = []
+                    nextCreators = try await api.searchCreators(query, page: page)
+                    serverHasMore = nextCreators.count >= 20
+                } else {
+                    nextVideos = try await api.search(query, page: page)
+                }
             }
             let nextEntries = try nextVideos.map {
                 BilibiliVideoTrackEntry(video: $0, track: try BilibiliPlaybackController.previewTrack($0))
             }
             guard requestID == request else { return }
             if section == .dynamic { dynamicOffset = nextDynamicOffset }
-            if append {
-                var existing = Set(entries.map(\.id))
-                entries.append(contentsOf: nextEntries.filter { existing.insert($0.id).inserted })
+            if section == .search && searchTab == .creators {
+                if append {
+                    var existing = Set(creators.map(\.id))
+                    creators.append(contentsOf: nextCreators.filter { existing.insert($0.id).inserted })
+                } else {
+                    creators = nextCreators
+                }
+                entries = []
             } else {
-                entries = nextEntries
+                creators = []
+                if append {
+                    var existing = Set(entries.map(\.id))
+                    entries.append(contentsOf: nextEntries.filter { existing.insert($0.id).inserted })
+                } else {
+                    entries = nextEntries
+                }
             }
             if section == .dynamic || section == .search || section == .favorites || section == .recommended {
-                hasMorePages = serverHasMore ?? (nextVideos.count >= 20)
+                let resultCount = section == .search && searchTab == .creators
+                    ? nextCreators.count : nextVideos.count
+                hasMorePages = serverHasMore ?? (resultCount >= 20)
                 nextPage = page + 1
             } else {
                 hasMorePages = false
@@ -496,6 +870,7 @@ private final class BilibiliViewModel: ObservableObject {
         requestID = UUID()
         isLoading = false
         entries = []
+        creators = []
         folders = []
         subscribedSeasons = []
         hasMorePages = false
@@ -532,6 +907,7 @@ private final class BilibiliViewModel: ObservableObject {
         folderID = id
         selectedSeason = nil
         entries = []
+        creators = []
         nextPage = 1
         hasMorePages = false
     }
@@ -542,6 +918,7 @@ private final class BilibiliViewModel: ObservableObject {
         folderID = nil
         selectedSeason = season
         entries = []
+        creators = []
         nextPage = 1
         hasMorePages = false
     }
@@ -554,6 +931,7 @@ private final class BilibiliViewModel: ObservableObject {
         folderID = nil
         selectedSeason = nil
         entries = []
+        creators = []
         folders = []
         subscribedSeasons = []
         suggestions = []
@@ -561,6 +939,19 @@ private final class BilibiliViewModel: ObservableObject {
         nextPage = 1
         dynamicOffset = nil
         hasMorePages = false
+    }
+
+    func selectSearchTab(_ tab: BilibiliSearchTab) {
+        guard searchTab != tab else { return }
+        requestID = UUID()
+        isLoading = false
+        searchTab = tab
+        entries = []
+        creators = []
+        nextPage = 1
+        hasMorePages = false
+        loadedQuery = ""
+        errorMessage = nil
     }
 }
 
@@ -658,7 +1049,7 @@ struct BilibiliView: View {
     @ObservedObject private var player = PlayerService.shared
     @ObservedObject private var accountPresentation = BilibiliAccountPresentation.shared
     @State private var query = ""
-    @State private var selectedVideo: BilibiliVideo?
+    @State private var selectedPage: BilibiliPageDestination?
     private let favoritesOnly: Bool
 
     init(startsInFavorites: Bool = false, favoriteFolderID: Int64? = nil) {
@@ -686,7 +1077,7 @@ struct BilibiliView: View {
 
             if !favoritesOnly && model.section == .search {
                 HStack {
-                    TextField("搜索视频、BV 号或粘贴链接", text: $query)
+                    TextField("搜索视频、UP 主、BV 号或粘贴链接", text: $query)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .submitLabel(.search)
@@ -695,6 +1086,13 @@ struct BilibiliView: View {
                         .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .padding(.horizontal)
+                BilibiliSearchTabPicker(selection: Binding(
+                    get: { model.searchTab },
+                    set: { tab in
+                        model.selectSearchTab(tab)
+                        Task { await model.load(query: query) }
+                    }
+                ))
             }
 
                 if let folderID = model.folderID {
@@ -730,7 +1128,7 @@ struct BilibiliView: View {
                         Button("重试") { Task { await model.load(query: query) } }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if model.isLoading && model.videos.isEmpty && model.folders.isEmpty {
+                } else if model.isLoading && !model.hasVisibleContent {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
@@ -801,12 +1199,45 @@ struct BilibiliView: View {
                                 }
                             }
                         }
+                        if model.section == .search && model.searchTab == .creators {
+                            ForEach(Array(model.creators.enumerated()), id: \.element.id) { index, creator in
+                                Button {
+                                    selectedPage = .creator(creator)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        BilibiliCreatorAvatar(url: creator.avatarURL, size: 48)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(creator.name)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                            Text(creator.signature.isEmpty ? "B 站 UP 主" : creator.signature)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(2)
+                                            Text("粉丝 \(BilibiliMetadataFormat.count(creator.followerCount)) · 投稿 \(BilibiliMetadataFormat.count(creator.videoCount))")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        Image(systemName: "chevron.right")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .onAppear {
+                                    if index == model.creators.count - 1, model.hasMorePages {
+                                        Task { await model.load(query: query, append: true) }
+                                    }
+                                }
+                            }
+                        }
                         ForEach(model.entries.indices, id: \.self) { index in
                             let entry = model.entries[index]
                             let isRecommended = model.section == .recommended
                             HStack(spacing: 12) {
                                 Button {
-                                    selectedVideo = entry.video
+                                    selectedPage = .video(entry.video)
                                 } label: {
                                     HStack(spacing: 12) {
                                         CachedAsyncImage(url: entry.video.coverURL)
@@ -865,13 +1296,16 @@ struct BilibiliView: View {
                         if model.hasMorePages && model.entries.isEmpty
                             && !(model.section == .favorites && model.folderID == nil
                                 && model.selectedSeason == nil) {
-                            Button("加载更多") { Task { await model.load(query: query, append: true) } }
+                            Button(model.section == .search && model.searchTab == .creators
+                                   ? "加载更多 UP 主" : "加载更多") {
+                                Task { await model.load(query: query, append: true) }
+                            }
                         }
                     }
                     .listStyle(.plain)
                     .refreshable { await model.load(query: query) }
                     .overlay {
-                        if model.videos.isEmpty
+                        if !model.hasVisibleContent
                             && (model.section != .favorites || model.folderID != nil
                                 || model.selectedSeason != nil
                                 || (model.folders.isEmpty && model.subscribedSeasons.isEmpty))
@@ -901,8 +1335,13 @@ struct BilibiliView: View {
                 catch { return }
                 await model.loadSuggestions(query)
             }
-            .sheet(item: $selectedVideo) { video in
-                BilibiliVideoDetailView(video: video)
+            .sheet(item: $selectedPage) { destination in
+                switch destination {
+                case .video(let video):
+                    BilibiliVideoDetailView(video: video)
+                case .creator(let creator):
+                    BilibiliCreatorProfileView(creator: creator)
+                }
             }
         }
 
@@ -912,7 +1351,7 @@ struct BilibiliView: View {
                 try await BilibiliPlaybackController.shared.play(
                     videos: model.entries.map(\.video),
                     startingAt: video,
-                    followsSearchOrder: model.section == .recommended
+                    followsSearchOrder: model.section == .recommended || model.section == .search
                 )
                 return
             }
@@ -1571,12 +2010,38 @@ private struct BilibiliVideoDetailView: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(video.title).font(.headline)
-                        Text(video.uploader).font(.subheadline).foregroundStyle(.secondary)
-                        if !video.description.isEmpty { Text(video.description).font(.caption) }
+                    HStack(spacing: Theme.Spacing.control) {
+                        BilibiliCreatorAvatar(url: video.uploaderAvatarURL, size: 48)
+                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                            Text(video.uploader)
+                                .font(.subheadline.weight(.semibold))
+                            Text(video.title)
+                                .font(.headline)
+                                .lineLimit(2)
+                        }
                     }
                     .padding(.vertical, 4)
+
+                    HStack(spacing: Theme.Spacing.section) {
+                        Label(BilibiliMetadataFormat.count(video.playCount), systemImage: "play.fill")
+                        if let publishedAt = video.publishedAt {
+                            Label(BilibiliMetadataFormat.date(publishedAt), systemImage: "calendar")
+                        }
+                        Label(BilibiliMetadataFormat.duration(video.totalDuration), systemImage: "clock")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 2)
+
+                    if let selectedPart {
+                        Text("当前分 P：\(selectedPart.page). \(selectedPart.title) · \(BilibiliMetadataFormat.duration(selectedPart.duration))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if !video.description.isEmpty {
+                        Text(video.description).font(.caption)
+                    }
                 }
 
                 if !video.parts.isEmpty {

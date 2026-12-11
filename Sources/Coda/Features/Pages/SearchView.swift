@@ -1,6 +1,13 @@
 import SwiftUI
 import OSLog
 
+enum BilibiliSearchTab: String, CaseIterable, Identifiable {
+    case all = "全部"
+    case creators = "UP 主"
+
+    var id: String { rawValue }
+}
+
 @MainActor
 final class SearchViewModel: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
@@ -394,6 +401,7 @@ struct SearchView: View {
     private let isSearchResultDestination: Bool
     @State private var searchText: String = ""
     @State private var searchKeywords: [String] = []
+    @State private var bilibiliSearchTab: BilibiliSearchTab = .all
     @FocusState private var searchFocused: Bool
     @Binding private var focusRequested: Bool
 
@@ -528,11 +536,17 @@ struct SearchView: View {
                 }
                 #endif
                 if !searchablePlatforms.isEmpty { scopePicker }
-                SearchTabPicker(
-                    model: searchModel,
-                    selectedColor: searchAccentColor,
-                    tabs: session.scope == .bilibili ? [.all] : SearchViewModel.Tab.allCases
-                )
+                #if os(iOS)
+                if session.scope == .bilibili {
+                    BilibiliSearchTabPicker(selection: $bilibiliSearchTab)
+                } else {
+                    SearchTabPicker(model: searchModel, selectedColor: searchAccentColor,
+                                    tabs: SearchViewModel.Tab.allCases)
+                }
+                #else
+                SearchTabPicker(model: searchModel, selectedColor: searchAccentColor,
+                                tabs: SearchViewModel.Tab.allCases)
+                #endif
                 if session.scope != .bilibili,
                    MusicProviderContext.shared.current.supports(.searchSuggestions) {
                     keywordChips
@@ -588,7 +602,11 @@ struct SearchView: View {
     private var regularSearchResults: some View {
         #if os(iOS)
         if case .bilibili = session.scope {
-            BilibiliPlatformSearchResultsView(query: searchText, tab: searchModel.tab)
+            BilibiliPlatformSearchResultsView(
+                query: searchText,
+                searchTab: bilibiliSearchTab,
+                usesSearchResultOrder: true
+            )
         } else {
             regularMusicSearchResults
         }
