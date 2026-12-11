@@ -1462,7 +1462,25 @@ final class BilibiliIOSAPI {
                              publishedAt: int64(item["pubdate"] ?? item["created"])
                                 .map { Date(timeIntervalSince1970: TimeInterval($0)) },
                              parts: parts,
-                             partCount: int64(item["videos"]).flatMap { Int(exactly: $0) })
+                             partCount: videoSelectionCount(from: item))
+    }
+
+    private static func videoSelectionCount(from item: [String: Any]) -> Int? {
+        var result = 0
+        for key in ["videos", "page_count", "pageCount", "part_count", "partCount", "episode_count"] {
+            if let count = int64(item[key]), count > 0, let value = Int(exactly: count) {
+                result = max(result, value)
+            }
+        }
+        if let pages = item["pages"] as? [Any], !pages.isEmpty {
+            result = max(result, pages.count)
+        }
+        let sections = (item["ugc_season"] as? [String: Any])?["sections"] as? [[String: Any]] ?? []
+        let episodeCount = sections.reduce(0) {
+            $0 + (($1["episodes"] as? [Any])?.count ?? 0)
+        }
+        result = max(result, episodeCount)
+        return result > 0 ? result : nil
     }
 
     private static func videoFromDynamic(_ item: [String: Any], author: [String: Any]?) -> BilibiliVideo? {

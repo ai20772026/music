@@ -17,11 +17,15 @@ struct NowPlayingPortraitArtwork: View {
     let isPlaying: Bool
     var isFullBleed = false
     var showsStillImage = true
+    var staticCoverSize: CGFloat? = nil
 
     var body: some View {
         Group {
             if isFullBleed {
                 artworkContent
+            } else if let staticCoverSize, staticCoverSize > 0 {
+                artworkContent
+                    .modifier(PlayerArtworkFrame(size: staticCoverSize, style: .detail))
             } else {
                 artworkContent
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))

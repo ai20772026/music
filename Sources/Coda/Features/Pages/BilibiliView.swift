@@ -1057,9 +1057,17 @@ private final class BilibiliViewModel: ObservableObject {
 final class BilibiliPlaybackController {
     static let shared = BilibiliPlaybackController()
 
+    private struct CachedVideo {
+        let value: BilibiliVideo
+        let expiresAt: Date
+    }
+
+    private var videoDetailCache: [String: CachedVideo] = [:]
+
     private init() {}
 
     func play(video: BilibiliVideo, part: BilibiliVideo.Part) throws {
+        cacheVideo(video)
         let matchesSelection: (BilibiliVideo.Part) -> Bool = {
             $0.cid == part.cid && ($0.videoBVID ?? video.bvid) == (part.videoBVID ?? video.bvid)
         }
@@ -1079,7 +1087,7 @@ final class BilibiliPlaybackController {
     }
 
     func play(video: BilibiliVideo) async throws {
-        var detailed = try await BilibiliIOSAPI.shared.video(bvid: video.bvid)
+        var detailed = try await videoDetails(bvid: video.bvid)
         detailed.requestedPage = video.requestedPage
         guard let part = detailed.parts.first(where: { $0.page == detailed.requestedPage })
                 ?? detailed.parts.first else {
@@ -1101,8 +1109,35 @@ final class BilibiliPlaybackController {
         var skippedCount = 0
         for candidate in searchEntries {
             try Task.checkCancellation()
-            let playableVideo = try await playableVideo(candidate.video)
+            let isStartingEntry = candidate.id == entry.id
+            let playableVideo = try await playableVideo(
+                candidate.video,
+                resolvingSelections: isStartingEntry
+            )
             try Task.checkCancellation()
+            if isStartingEntry, playableVideo.selectionParts.count > 1 {
+                let searchPart = candidate.video.parts.first
+                let searchBVID = searchPart?.videoBVID ?? candidate.video.bvid
+                let selectedPart = playableVideo.selectionParts.first(where: {
+                    $0.cid == searchPart?.cid
+                        && ($0.videoBVID ?? playableVideo.bvid) == searchBVID
+                }) ?? playableVideo.selectionParts.first(where: {
+                    $0.page == candidate.video.requestedPage
+                }) ?? playableVideo.selectionParts.first
+
+                for part in playableVideo.selectionParts {
+                    let track = try Self.track(video: playableVideo, part: part)
+                    guard (track.platformSong?.bilibili?.cid ?? 0) > 0 else {
+                        skippedCount += 1
+                        continue
+                    }
+                    tracks.append(track)
+                    if part.id == selectedPart?.id || startAt == nil {
+                        startAt = track
+                    }
+                }
+                continue
+            }
             let track = try Self.previewTrack(playableVideo)
             guard (track.platformSong?.bilibili?.cid ?? 0) > 0 else {
                 skippedCount += 1
@@ -1136,10 +1171,38 @@ final class BilibiliPlaybackController {
         PlayerService.shared.addToPlayNext(track)
     }
 
-    private func playableVideo(_ video: BilibiliVideo) async throws -> BilibiliVideo {
+    func videoDetails(bvid: String) async throws -> BilibiliVideo {
+        if let cached = videoDetailCache[bvid], cached.expiresAt > Date() {
+            return cached.value
+        }
+        let video = try await BilibiliIOSAPI.shared.video(bvid: bvid)
+        cacheVideo(video)
+        return video
+    }
+
+    private func cacheVideo(_ video: BilibiliVideo) {
+        guard !video.selectionParts.isEmpty,
+              video.selectionParts.count >= video.selectionCount else { return }
+        let cached = CachedVideo(value: video, expiresAt: Date().addingTimeInterval(180))
+        let bvids = Set(video.season.compactMap(\.videoBVID)).union([video.bvid])
+        for bvid in bvids {
+            videoDetailCache[bvid] = cached
+            if videoDetailCache.count > 64, let oldest = videoDetailCache.keys.first {
+                videoDetailCache.removeValue(forKey: oldest)
+            }
+        }
+    }
+
+    private func playableVideo(
+        _ video: BilibiliVideo,
+        resolvingSelections: Bool = false
+    ) async throws -> BilibiliVideo {
         let selectedPart = video.parts.first(where: { $0.page == video.requestedPage })
             ?? video.parts.first
-        guard let selectedPart, selectedPart.cid > 0,
+        let hasUnresolvedSelections = video.selectionCount > video.selectionParts.count
+            || (resolvingSelections && video.selectionParts.count <= 1)
+        guard !hasUnresolvedSelections,
+              let selectedPart, selectedPart.cid > 0,
               video.playbackDuration(for: selectedPart) > 1 else {
             return try await detailedVideo(video)
         }
@@ -1147,7 +1210,7 @@ final class BilibiliPlaybackController {
     }
 
     private func detailedVideo(_ video: BilibiliVideo) async throws -> BilibiliVideo {
-        var detailed = try await BilibiliIOSAPI.shared.video(bvid: video.bvid)
+        var detailed = try await videoDetails(bvid: video.bvid)
         detailed.requestedPage = video.requestedPage
         return detailed
     }

@@ -140,57 +140,63 @@ struct BilibiliNowPlayingMetadata: View {
                             Label(BilibiliMetadataFormat.date(publishedAt), systemImage: "calendar")
                         }
                         Label(BilibiliMetadataFormat.duration(video.totalDuration), systemImage: "clock")
-                        Spacer(minLength: 4)
-                        if video.selectionParts.count > 1 {
-                            Menu {
-                                ForEach(Array(video.selectionParts.enumerated()), id: \.element.id) { index, part in
-                                    Button {
-                                        do {
-                                            try BilibiliPlaybackController.shared.play(video: video, part: part)
-                                        } catch {
-                                            errorMessage = error.localizedDescription
-                                        }
-                                    } label: {
-                                        let title = video.season.count > 1
-                                            ? "\(index + 1). \(part.title)"
-                                            : "\(part.page). \(part.title)"
-                                        if selectedPart?.id == part.id {
-                                            Label(title, systemImage: "checkmark")
-                                        } else {
-                                            Text(title)
-                                        }
-                                    }
-                                }
-                            } label: {
-                                let selectionIndex = selectedPart.flatMap { selected in
-                                    video.selectionParts.firstIndex(where: { $0.id == selected.id })
-                                }
-                                Label(
-                                    selectionIndex.map { "\($0 + 1)/\(video.selectionParts.count)" } ?? "选集",
-                                    systemImage: "list.number"
-                                )
-                                .lineLimit(1)
-                            }
-                            .accessibilityLabel(video.season.count > 1 ? "选择视频选集" : "选择视频分 P")
-                        }
-                        if !chapters.isEmpty {
-                            Menu {
-                                ForEach(chapters) { chapter in
-                                    Button {
-                                        PlayerService.shared.seek(to: chapter.start)
-                                    } label: {
-                                        Text("\(BilibiliMetadataFormat.duration(chapter.start)) · \(chapter.title)")
-                                    }
-                                }
-                            } label: {
-                                Label("选集 \(chapters.count)", systemImage: "list.number")
-                                    .lineLimit(1)
-                            }
-                            .accessibilityLabel("选择视频时间选集")
-                        }
                     }
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.66))
+
+                    if video.selectionParts.count > 1 {
+                        let selectionIndex = selectedPart.flatMap { selected in
+                            video.selectionParts.firstIndex(where: { $0.id == selected.id })
+                        }
+                        Menu {
+                            ForEach(Array(video.selectionParts.enumerated()), id: \.element.id) { index, part in
+                                Button {
+                                    do {
+                                        try BilibiliPlaybackController.shared.play(video: video, part: part)
+                                    } catch {
+                                        errorMessage = error.localizedDescription
+                                    }
+                                } label: {
+                                    let title = video.season.count > 1
+                                        ? "\(index + 1). \(part.title)"
+                                        : "\(part.page). \(part.title)"
+                                    if selectedPart?.id == part.id {
+                                        Label(title, systemImage: "checkmark")
+                                    } else {
+                                        Text(title)
+                                    }
+                                }
+                            }
+                        } label: {
+                            Label(
+                                selectionIndex.map {
+                                    "\(video.season.count > 1 ? "选集" : "分P") \($0 + 1)/\(video.selectionParts.count)"
+                                } ?? (video.season.count > 1 ? "选择选集" : "选择分P"),
+                                systemImage: "list.number"
+                            )
+                            .lineLimit(1)
+                        }
+                        .accessibilityLabel(video.season.count > 1 ? "选择视频选集" : "选择视频分 P")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.66))
+                    }
+                    if !chapters.isEmpty {
+                        Menu {
+                            ForEach(chapters) { chapter in
+                                Button {
+                                    PlayerService.shared.seek(to: chapter.start)
+                                } label: {
+                                    Text("\(BilibiliMetadataFormat.duration(chapter.start)) · \(chapter.title)")
+                                }
+                            }
+                        } label: {
+                            Label("时间选集 \(chapters.count)", systemImage: "list.number")
+                                .lineLimit(1)
+                        }
+                        .accessibilityLabel("选择视频时间选集")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.66))
+                    }
 
                     if let errorMessage {
                         Text(errorMessage)
@@ -222,7 +228,7 @@ struct BilibiliNowPlayingMetadata: View {
                 if requestID == request { isLoading = false }
             }
             do {
-                let result = try await BilibiliIOSAPI.shared.video(bvid: reference.bvid)
+                let result = try await BilibiliPlaybackController.shared.videoDetails(bvid: reference.bvid)
                 try Task.checkCancellation()
                 guard requestID == request else { return }
                 video = result

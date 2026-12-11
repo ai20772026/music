@@ -588,7 +588,6 @@ struct NowPlayingView: View {
                 expanded: showsArtwork,
                 headerLeading: (width - contentWidth) / 2,
                 viewportWidth: size.width,
-                viewportHeight: size.height,
                 topSafeAreaInset: topSafeAreaInset
             )
         }
@@ -757,18 +756,20 @@ struct NowPlayingView: View {
         expanded: Bool,
         headerLeading: CGFloat,
         viewportWidth: CGFloat,
-        viewportHeight: CGFloat,
         topSafeAreaInset: CGFloat
     ) -> some View {
         if portraitArtworkPageFrame.width > 0 {
             let usesFullBleedArtwork = expanded && portraitUsesAnimatedArtworkLayout
             let hasAnimatedArtwork = usesFullBleedArtwork && portraitUsesAnimatedArtwork
             let showsVideo = usesBilibiliVideoArtwork
+            let usesDefaultBilibiliStaticCoverStyle = expanded
+                && player.currentTrack?.isBilibili == true
+                && !usesBilibiliVideoArtwork
+            let staticCoverSize = min(portraitArtworkPageFrame.width, portraitArtworkPageFrame.height)
             let presentation = portraitArtworkPresentationFrame(
                 expanded: expanded,
                 headerLeading: headerLeading,
                 viewportWidth: viewportWidth,
-                viewportHeight: viewportHeight,
                 topSafeAreaInset: topSafeAreaInset
             )
             let displayedFrame = presentation.frame
@@ -784,7 +785,8 @@ struct NowPlayingView: View {
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying,
                 isFullBleed: presentation.isFullBleed,
-                showsStillImage: true
+                showsStillImage: !hasAnimatedArtwork,
+                staticCoverSize: usesDefaultBilibiliStaticCoverStyle ? staticCoverSize : nil
             )
             Group {
                 if showsVideo, let track = player.currentTrack {
@@ -828,7 +830,6 @@ struct NowPlayingView: View {
         expanded: Bool,
         headerLeading: CGFloat,
         viewportWidth: CGFloat,
-        viewportHeight: CGFloat,
         topSafeAreaInset: CGFloat
     ) -> (frame: CGRect, isFullBleed: Bool) {
         let usesAnimatedArtwork = expanded && portraitUsesAnimatedArtworkLayout
@@ -837,16 +838,11 @@ struct NowPlayingView: View {
             : portraitArtworkPageFrame
         let layoutTopPadding: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
         let topBleed = layoutTopPadding + topSafeAreaInset
-        let fullBleedTop = min(max(artworkFrame.minY - topBleed, 0), viewportHeight)
-        let fullBleedBottom = min(
-            max(portraitArtworkMetadataFrame.maxY, fullBleedTop),
-            viewportHeight
-        )
         let fullBleedFrame = CGRect(
-            x: 0,
-            y: fullBleedTop,
+            x: artworkFrame.midX - viewportWidth / 2,
+            y: artworkFrame.minY - topBleed,
             width: viewportWidth,
-            height: max(0, fullBleedBottom - fullBleedTop)
+            height: artworkFrame.height + topBleed
         )
         let videoAspectRatio = portraitBilibiliVideoSize.width / portraitBilibiliVideoSize.height
         let videoWidth = min(viewportWidth, portraitArtworkPageFrame.width)

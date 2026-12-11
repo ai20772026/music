@@ -182,6 +182,23 @@ struct BilibiliVideoStreamTests {
         #expect(video.publishedAt == Date(timeIntervalSince1970: 1_700_000_000))
         #expect(video.totalDuration == 65)
 
+        let pagedVideo = try #require(BilibiliIOSAPI.videoFromSearch([
+            "bvid": "BV1234567890", "videos": 1,
+            "pages": Array(repeating: [String: Any](), count: 3),
+        ]))
+        #expect(pagedVideo.partCount == 3)
+        #expect(pagedVideo.selectionCount == 3)
+
+        let seasonVideo = try #require(BilibiliIOSAPI.videoFromSearch([
+            "bvid": "BV1234567890", "videos": 1,
+            "ugc_season": [
+                "sections": [
+                    ["episodes": Array(repeating: [String: Any](), count: 2)],
+                ],
+            ],
+        ]))
+        #expect(seasonVideo.partCount == 2)
+
         let creatorVideo = try #require(BilibiliIOSAPI.videoFromSearch([
             "bvid": "BV1234567890", "aid": 7, "mid": 42, "author": "UP 主",
             "length": "3:27",
