@@ -2570,42 +2570,7 @@ private struct BilibiliVideoDetailView: View {
                 Text("将此视频加入新收藏夹")
             }
             .sheet(isPresented: $showsChapterEditor) {
-                NavigationStack {
-                    Form {
-                        TextField("章节时间（秒）", text: $editingChapterStart)
-                            .keyboardType(.numbersAndPunctuation)
-                        TextField("章节标题", text: $editingChapterTitle)
-                    }
-                    .navigationTitle("编辑章节")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("取消") { showsChapterEditor = false }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("保存") {
-                                guard let editingChapterID,
-                                      let index = editableChapters.firstIndex(where: { $0.id == editingChapterID }),
-                                      let start = TimeInterval(editingChapterStart) else {
-                                    showsChapterEditor = false
-                                    return
-                                }
-                                let title = editingChapterTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-                                guard start >= 0, !title.isEmpty else { return }
-                                editableChapters[index].start = start
-                                editableChapters[index].title = title
-                                editableChapters.sort { $0.start < $1.start }
-                                for itemIndex in editableChapters.indices {
-                                    editableChapters[itemIndex].end = itemIndex + 1 < editableChapters.count
-                                        ? editableChapters[itemIndex + 1].start
-                                        : TimeInterval.greatestFiniteMagnitude
-                                }
-                                showsChapterEditor = false
-                            }
-                        }
-                    }
-                }
-                .presentationDetents([.medium])
+                chapterEditorSheet
             }
             .task {
                 do {
@@ -2627,6 +2592,47 @@ private struct BilibiliVideoDetailView: View {
                 }
             }
         }
+    }
+
+    private var chapterEditorSheet: some View {
+        NavigationStack {
+            Form {
+                TextField("章节时间（秒）", text: $editingChapterStart)
+                    .keyboardType(.numbersAndPunctuation)
+                TextField("章节标题", text: $editingChapterTitle)
+            }
+            .navigationTitle("编辑章节")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { showsChapterEditor = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存", action: saveEditedChapter)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func saveEditedChapter() {
+        guard let editingChapterID,
+              let index = editableChapters.firstIndex(where: { $0.id == editingChapterID }),
+              let start = TimeInterval(editingChapterStart) else {
+            showsChapterEditor = false
+            return
+        }
+        let title = editingChapterTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard start >= 0, !title.isEmpty else { return }
+        editableChapters[index].start = start
+        editableChapters[index].title = title
+        editableChapters.sort { $0.start < $1.start }
+        for itemIndex in editableChapters.indices {
+            editableChapters[itemIndex].end = itemIndex + 1 < editableChapters.count
+                ? editableChapters[itemIndex + 1].start
+                : TimeInterval.greatestFiniteMagnitude
+        }
+        showsChapterEditor = false
     }
 
     private func play(_ part: BilibiliVideo.Part) async {

@@ -228,6 +228,14 @@ final class PlayerService: ObservableObject {
 
     var hasCurrentTrack: Bool { currentTrack != nil }
 
+    func openNowPlaying() {
+        if hasCurrentTrack {
+            showNowPlaying = true
+        } else {
+            showNowPlaying = false
+        }
+    }
+
     // MARK: - Engine
 
     private let engine = AudioPlaybackDeck()
