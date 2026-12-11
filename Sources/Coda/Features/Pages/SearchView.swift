@@ -1119,8 +1119,8 @@ private struct SearchResultsView: View {
                     mediaKind: .playlist,
                     compact: true,
                     showsResults: false,
-                    onItemsChanged: { pluginPlaylists = $0 },
-                    onSearchStateChanged: { pluginSearchStates["playlists"] = $0 }
+                    onSearchStateChanged: { pluginSearchStates["playlists"] = $0 },
+                    onItemsChanged: { pluginPlaylists = $0 }
                 )
                 ExternalPluginCatalogSearchView(
                     query: model.query,
@@ -1128,8 +1128,8 @@ private struct SearchResultsView: View {
                     compact: true,
                     existingAlbums: model.albums,
                     showsResults: false,
-                    onItemsChanged: { pluginAlbums = $0 },
-                    onSearchStateChanged: { pluginSearchStates["albums"] = $0 }
+                    onSearchStateChanged: { pluginSearchStates["albums"] = $0 },
+                    onItemsChanged: { pluginAlbums = $0 }
                 )
                 ExternalPluginCatalogSearchView(
                     query: model.query,
@@ -1137,8 +1137,8 @@ private struct SearchResultsView: View {
                     compact: true,
                     existingArtists: model.artists,
                     showsResults: false,
-                    onItemsChanged: { pluginArtists = $0 },
-                    onSearchStateChanged: { pluginSearchStates["artists"] = $0 }
+                    onSearchStateChanged: { pluginSearchStates["artists"] = $0 },
+                    onItemsChanged: { pluginArtists = $0 }
                 )
             }
             #endif
@@ -1162,8 +1162,8 @@ private struct SearchResultsView: View {
                     query: model.query,
                     existingTracks: model.songs,
                     showsResults: false,
-                    onTracksChanged: { pluginTracks = $0 },
-                    onSearchStateChanged: { pluginSearchStates["songs"] = $0 }
+                    onSearchStateChanged: { pluginSearchStates["songs"] = $0 },
+                    onTracksChanged: { pluginTracks = $0 }
                 )
             }
             #endif
@@ -1180,8 +1180,8 @@ private struct SearchResultsView: View {
                     mediaKind: .artist,
                     existingArtists: model.artists,
                     showsResults: false,
-                    onItemsChanged: { pluginArtists = $0 },
-                    onSearchStateChanged: { pluginSearchStates["artists"] = $0 }
+                    onSearchStateChanged: { pluginSearchStates["artists"] = $0 },
+                    onItemsChanged: { pluginArtists = $0 }
                 )
             }
             #endif
@@ -1198,8 +1198,8 @@ private struct SearchResultsView: View {
                     mediaKind: .album,
                     existingAlbums: model.albums,
                     showsResults: false,
-                    onItemsChanged: { pluginAlbums = $0 },
-                    onSearchStateChanged: { pluginSearchStates["albums"] = $0 }
+                    onSearchStateChanged: { pluginSearchStates["albums"] = $0 },
+                    onItemsChanged: { pluginAlbums = $0 }
                 )
             }
             #endif
@@ -1215,8 +1215,8 @@ private struct SearchResultsView: View {
                     query: model.query,
                     mediaKind: .playlist,
                     showsResults: false,
-                    onItemsChanged: { pluginPlaylists = $0 },
-                    onSearchStateChanged: { pluginSearchStates["playlists"] = $0 }
+                    onSearchStateChanged: { pluginSearchStates["playlists"] = $0 },
+                    onItemsChanged: { pluginPlaylists = $0 }
                 )
             }
             #endif
