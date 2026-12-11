@@ -712,16 +712,37 @@ final class BilibiliIOSAPI {
     }
 
     func videoURL(bvid: String, cid: Int64) async throws -> URL {
+        let urls = try await videoURLs(bvid: bvid, cid: cid)
+        guard let url = urls.first else { throw BilibiliAPIError.noVideo }
+        return url
+    }
+
+    func videoURLs(bvid: String, cid: Int64) async throws -> [URL] {
         guard Self.validBVID(bvid), cid > 0 else { throw BilibiliAPIError.invalidVideo }
-        let result = try await request("/x/player/playurl", query: [
-            ("bvid", bvid), ("cid", "\(cid)"), ("qn", "80"), ("fnver", "0"),
-            ("fnval", "4048"), ("fourk", "0"),
-        ])
+        let result = try await request("/x/player/playurl", query: Self.videoPlayURLQuery(bvid: bvid, cid: cid))
         guard let data = result["data"] as? [String: Any] else { throw BilibiliAPIError.invalidResponse }
-        return try Self.videoStreamURL(from: data)
+        return try Self.videoStreamURLs(from: data)
+    }
+
+    func progressiveVideoURL(bvid: String, cid: Int64) async throws -> URL {
+        let urls = try await progressiveVideoURLs(bvid: bvid, cid: cid)
+        guard let url = urls.first else { throw BilibiliAPIError.noVideo }
+        return url
+    }
+
+    func progressiveVideoURLs(bvid: String, cid: Int64) async throws -> [URL] {
+        guard Self.validBVID(bvid), cid > 0 else { throw BilibiliAPIError.invalidVideo }
+        let result = try await request("/x/player/playurl", query: Self.progressiveVideoPlayURLQuery(bvid: bvid, cid: cid))
+        guard let data = result["data"] as? [String: Any] else { throw BilibiliAPIError.invalidResponse }
+        return try Self.progressiveVideoURLs(from: data)
     }
 
     static func videoStreamURL(from data: [String: Any]) throws -> URL {
+        guard let url = try videoStreamURLs(from: data).first else { throw BilibiliAPIError.noVideo }
+        return url
+    }
+
+    static func videoStreamURLs(from data: [String: Any]) throws -> [URL] {
         if Self.int64(data["is_preview"]) == 1 { throw BilibiliAPIError.previewOnly }
         let dash = data["dash"] as? [String: Any]
         let candidates = (dash?["video"] as? [[String: Any]] ?? [])
@@ -737,6 +758,8 @@ final class BilibiliIOSAPI {
                 if leftPriority != rightPriority { return leftPriority > rightPriority }
                 return (Self.int64(lhs["bandwidth"]) ?? 0) > (Self.int64(rhs["bandwidth"]) ?? 0)
             }
+        var streams: [URL] = []
+        var seen = Set<URL>()
         for item in candidates {
             let urls = [(item["baseUrl"] as? String), (item["base_url"] as? String)]
                 .compactMap { $0 }
@@ -744,18 +767,55 @@ final class BilibiliIOSAPI {
                 + (item["backup_url"] as? [String] ?? [])
             for text in urls {
                 guard let stream = URL(string: text), stream.scheme?.lowercased() == "https",
-                      stream.user == nil, stream.password == nil else { continue }
-                return stream
+                      stream.host != nil, stream.user == nil, stream.password == nil,
+                      seen.insert(stream).inserted else { continue }
+                streams.append(stream)
             }
         }
+        if !streams.isEmpty { return streams }
 
         let segments = data["durl"] as? [[String: Any]] ?? []
-        if segments.count == 1, let text = segments.first?["url"] as? String,
-           let stream = URL(string: text), stream.scheme?.lowercased() == "https",
-           stream.user == nil, stream.password == nil {
-            return stream
+        if segments.count == 1, let segment = segments.first {
+            let urls = [(segment["url"] as? String)]
+                .compactMap { $0 }
+                + (segment["backup_url"] as? [String] ?? [])
+                + (segment["backupUrl"] as? [String] ?? [])
+            for text in urls {
+                guard let stream = URL(string: text), stream.scheme?.lowercased() == "https",
+                      stream.host != nil, stream.user == nil, stream.password == nil,
+                      seen.insert(stream).inserted else { continue }
+                streams.append(stream)
+            }
         }
-        throw BilibiliAPIError.noVideo
+        guard !streams.isEmpty else { throw BilibiliAPIError.noVideo }
+        return streams
+    }
+
+    static func progressiveVideoURL(from data: [String: Any]) throws -> URL {
+        guard let url = try progressiveVideoURLs(from: data).first else { throw BilibiliAPIError.noVideo }
+        return url
+    }
+
+    static func progressiveVideoURLs(from data: [String: Any]) throws -> [URL] {
+        if Self.int64(data["is_preview"]) == 1 { throw BilibiliAPIError.previewOnly }
+        guard ["mp4", "hdmp4"].contains(data["format"] as? String ?? ""),
+              let segments = data["durl"] as? [[String: Any]], segments.count == 1,
+              let segment = segments.first else {
+            throw BilibiliAPIError.noVideo
+        }
+        let candidates = [(segment["url"] as? String)]
+            .compactMap { $0 }
+            + (segment["backup_url"] as? [String] ?? [])
+            + (segment["backupUrl"] as? [String] ?? [])
+        var seen = Set<URL>()
+        let urls = candidates.compactMap { text -> URL? in
+            guard let url = URL(string: text), url.scheme?.lowercased() == "https",
+                  url.host != nil, url.user == nil, url.password == nil,
+                  seen.insert(url).inserted else { return nil }
+            return url
+        }
+        guard !urls.isEmpty else { throw BilibiliAPIError.noVideo }
+        return urls
     }
 
     func comments(aid: Int64, page: Int = 1) async throws -> BilibiliCommentPage {
@@ -949,6 +1009,20 @@ final class BilibiliIOSAPI {
         [
             ("bvid", bvid), ("cid", "\(cid)"), ("qn", "80"), ("voice_balance", "1"),
             ("fnver", "0"), ("fnval", "1040"), ("fourk", "0"),
+        ]
+    }
+
+    static func videoPlayURLQuery(bvid: String, cid: Int64) -> [(String, String)] {
+        [
+            ("bvid", bvid), ("cid", "\(cid)"), ("qn", "80"), ("voice_balance", "1"),
+            ("fnver", "0"), ("fnval", "1040"), ("fourk", "0"),
+        ]
+    }
+
+    static func progressiveVideoPlayURLQuery(bvid: String, cid: Int64) -> [(String, String)] {
+        [
+            ("bvid", bvid), ("cid", "\(cid)"), ("qn", "80"), ("fnver", "0"),
+            ("fnval", "0"), ("fourk", "0"),
         ]
     }
 
@@ -1295,7 +1369,9 @@ final class BilibiliIOSAPI {
         guard let bvid = item["bvid"] as? String, validBVID(bvid) else { return nil }
         let owner = item["owner"] as? [String: Any]
         let stats = item["stat"] as? [String: Any]
-        let duration = parseDuration(item["duration"])
+        let durationValue = item["duration"] ?? item["length"]
+        let parsedDuration = parseDuration(durationValue)
+        let duration = parsedDuration > 0 ? parsedDuration : parseDuration(item["length"])
         let cid = int64(item["cid"]).flatMap { $0 > 0 ? $0 : nil }
         let parts = cid.map { [BilibiliVideo.Part(cid: $0, page: 1, title: "", duration: duration)] } ?? []
         return BilibiliVideo(bvid: bvid, aid: int64(item["aid"]) ?? 0,

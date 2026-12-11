@@ -1340,6 +1340,13 @@ final class PlayerService: ObservableObject {
         let fixedTrack = appliesSourcePolicy && supportsProviderPolicy
             ? sourcePolicies.preferredTrack(for: requestedTrack) : nil
         let track = fixedTrack ?? requestedTrack
+        if transientSequence.indices.contains(transientSequenceIndex),
+           track.platformSong?.source != .bilibili {
+            clearTransientSequence()
+            queue = [track]
+            shuffledQueue = [track]
+            currentIndex = 0
+        }
         let followsPlatformOrder = followsPlatformOrder && fixedTrack == nil
         let effectiveLocalLease = fixedTrack?.identityKey == requestedTrack.identityKey ? localLease : nil
         if let fixedTrack {

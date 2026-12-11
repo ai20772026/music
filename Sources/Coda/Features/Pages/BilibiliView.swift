@@ -90,35 +90,69 @@ struct BilibiliSearchTabPicker: View {
     @Binding var selection: BilibiliSearchTab
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.Spacing.small) {
-                ForEach(BilibiliSearchTab.allCases) { tab in
-                    Button {
-                        selection = tab
-                    } label: {
-                        Text(tab.rawValue)
-                            .font(Theme.Typography.caption.weight(selection == tab ? .semibold : .medium))
-                            .foregroundStyle(selection == tab ? BilibiliPlatformStyle.accentColor : Color.primary)
-                            .padding(.horizontal, Theme.Spacing.component)
-                            .padding(.vertical, Theme.Spacing.small)
-                            .background(selection == tab
-                                        ? BilibiliPlatformStyle.accentColor.opacity(0.15)
-                                        : Color.primary.opacity(0.055), in: Capsule())
-                            .overlay {
-                                Capsule().strokeBorder(
-                                    selection == tab ? BilibiliPlatformStyle.accentColor.opacity(0.55) : Color.primary.opacity(0.08),
-                                    lineWidth: 0.8
-                                )
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selection == tab ? .isSelected : [])
+        HStack(spacing: Theme.Spacing.small) {
+            ForEach(BilibiliSearchTab.allCases) { tab in
+                Button {
+                    selection = tab
+                } label: {
+                    Text(tab.rawValue)
+                        .font(Theme.Typography.caption.weight(selection == tab ? .semibold : .medium))
+                        .foregroundStyle(selection == tab ? BilibiliPlatformStyle.accentColor : Color.primary)
+                        .padding(.horizontal, Theme.Spacing.component)
+                        .padding(.vertical, Theme.Spacing.small)
+                        .background(selection == tab
+                                    ? BilibiliPlatformStyle.accentColor.opacity(0.15)
+                                    : Color.primary.opacity(0.055), in: Capsule())
+                        .overlay {
+                            Capsule().strokeBorder(
+                                selection == tab ? BilibiliPlatformStyle.accentColor.opacity(0.55) : Color.primary.opacity(0.08),
+                                lineWidth: 0.8
+                            )
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == tab ? .isSelected : [])
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.Layout.contentInset)
+        .accessibilityIdentifier("bilibiliSearchCategoryPicker")
+    }
+}
+
+private struct BilibiliAddToPlayNextButton: View {
+    let video: BilibiliVideo
+    let tint: Color
+    @State private var isAdding = false
+
+    var body: some View {
+        Button {
+            guard !isAdding else { return }
+            isAdding = true
+            Task { @MainActor in
+                defer { isAdding = false }
+                do {
+                    try await BilibiliPlaybackController.shared.addToPlayNext(video: video)
+                } catch {
+                    ToastCenter.shared.show(error.localizedDescription)
                 }
             }
-            .padding(.horizontal, Theme.Layout.contentInset)
+        } label: {
+            Group {
+                if isAdding {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "text.badge.plus")
+                        .foregroundStyle(tint)
+                }
+            }
+            .frame(width: 40, height: 40)
+            .contentShape(Rectangle())
         }
-        .accessibilityIdentifier("bilibiliSearchCategoryPicker")
-        .aboveHorizontalScroller()
+        .buttonStyle(.plain)
+        .disabled(isAdding)
+        .accessibilityLabel("添加到下一首播放：\(video.title)")
+        .accessibilityIdentifier("bilibili-add-next-\(video.id)")
     }
 }
 
@@ -215,6 +249,16 @@ private final class BilibiliPlatformSearchModel: ObservableObject {
             errorMessage = error.localizedDescription
         }
     }
+
+    func resetForSearchTabChange() {
+        requestID = UUID()
+        isLoading = false
+        entries = []
+        creators = []
+        errorMessage = nil
+        page = 1
+        hasMore = false
+    }
 }
 
 struct BilibiliPlatformSearchResultsView: View {
@@ -224,6 +268,7 @@ struct BilibiliPlatformSearchResultsView: View {
     @StateObject private var model = BilibiliPlatformSearchModel()
     @State private var queueingVideoID: String?
     @State private var selectedCreator: BilibiliCreator?
+    @State private var previousSearchTab: BilibiliSearchTab?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.control) {
@@ -276,9 +321,16 @@ struct BilibiliPlatformSearchResultsView: View {
             }
         }
         .padding(.horizontal, Theme.Layout.contentInset)
+        .onChange(of: searchTab) { _ in
+            model.resetForSearchTabChange()
+        }
         .task(id: "\(query):\(searchTab.rawValue)") {
-            do { try await Task.sleep(for: .milliseconds(300)) }
-            catch { return }
+            let tabChanged = previousSearchTab != nil && previousSearchTab != searchTab
+            previousSearchTab = searchTab
+            if !tabChanged {
+                do { try await Task.sleep(for: .milliseconds(300)) }
+                catch { return }
+            }
             guard !Task.isCancelled else { return }
             await model.search(query, tab: searchTab, reset: true)
         }
@@ -352,6 +404,7 @@ struct BilibiliPlatformSearchResultsView: View {
             }
             .buttonStyle(.plain)
             .disabled(queueingVideoID != nil)
+            BilibiliAddToPlayNextButton(video: entry.video, tint: Theme.accent)
             BilibiliSongFavoriteButton(track: entry.track, tint: Theme.accent)
         }
         .padding(Theme.Spacing.small)
@@ -491,40 +544,44 @@ private struct BilibiliCreatorProfileView: View {
     }
 
     private func profileVideoRow(_ entry: BilibiliVideoTrackEntry) -> some View {
-        Button {
-            Task { await play(entry.video) }
-        } label: {
-            HStack(spacing: Theme.Spacing.control) {
-                CachedAsyncImage(url: entry.video.coverURL) {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.primary.opacity(0.08))
+        HStack(spacing: Theme.Spacing.small) {
+            Button {
+                Task { await play(entry.video) }
+            } label: {
+                HStack(spacing: Theme.Spacing.control) {
+                    CachedAsyncImage(url: entry.video.coverURL) {
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color.primary.opacity(0.08))
+                    }
+                    .frame(width: 112, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                        Text(entry.video.title)
+                            .font(Theme.Typography.body.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Text("\(BilibiliMetadataFormat.count(entry.video.playCount)) 播放 · \(BilibiliMetadataFormat.duration(entry.video.duration))")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if queueingVideoID == entry.id {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "play.fill")
+                            .foregroundStyle(BilibiliPlatformStyle.accentColor)
+                    }
                 }
-                .frame(width: 112, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                    Text(entry.video.title)
-                        .font(Theme.Typography.body.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Text("\(BilibiliMetadataFormat.count(entry.video.playCount)) 播放 · \(BilibiliMetadataFormat.duration(entry.video.duration))")
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if queueingVideoID == entry.id {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "play.fill")
-                        .foregroundStyle(BilibiliPlatformStyle.accentColor)
-                }
+                .padding(Theme.Spacing.small)
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
             }
-            .padding(Theme.Spacing.small)
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.standard))
+            .buttonStyle(.plain)
+            .disabled(queueingVideoID != nil)
+            BilibiliAddToPlayNextButton(video: entry.video, tint: BilibiliPlatformStyle.accentColor)
         }
-        .buttonStyle(.plain)
-        .disabled(queueingVideoID != nil)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
     }
 
     @MainActor
@@ -969,6 +1026,15 @@ final class BilibiliPlaybackController {
         PlayerService.shared.play(tracks: tracks, source: .none, startAt: startAt)
     }
 
+    func addToPlayNext(video: BilibiliVideo) async throws {
+        let playableVideo = try await playableVideo(video)
+        let track = try Self.previewTrack(playableVideo)
+        guard (track.platformSong?.bilibili?.cid ?? 0) > 0 else {
+            throw BilibiliAPIError.invalidVideo
+        }
+        PlayerService.shared.addToPlayNext(track)
+    }
+
     func play(
         videos: [BilibiliVideo],
         startingAt video: BilibiliVideo,
@@ -1268,6 +1334,10 @@ struct BilibiliView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("播放：\(entry.track.name)")
+                                BilibiliAddToPlayNextButton(
+                                    video: entry.video,
+                                    tint: isRecommended ? .white : Theme.accent
+                                )
                                 BilibiliSongFavoriteButton(
                                     track: entry.track,
                                     tint: isRecommended ? .white : Theme.accent

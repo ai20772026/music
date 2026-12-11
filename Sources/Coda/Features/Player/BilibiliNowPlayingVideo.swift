@@ -189,6 +189,10 @@ private final class BilibiliVideoPlayback: ObservableObject {
     private var latestProgress: TimeInterval = 0
     private var latestIsPlaying = false
     private var isSeeking = false
+    private var streamURLs: [URL] = []
+    private var streamIndex = 0
+    private var progressiveFallbackUsed = false
+    private var currentReference: BilibiliTrackReference?
 
     func load(track: Track, progress: TimeInterval, isPlaying: Bool) async {
         stop()
@@ -199,40 +203,18 @@ private final class BilibiliVideoPlayback: ObservableObject {
             errorMessage = "比站视频信息不可用"
             return
         }
+        currentReference = reference
 
         isLoading = true
         do {
             let api = BilibiliIOSAPI.shared
-            let url = try await api.videoURL(bvid: reference.bvid, cid: reference.cid)
+            let urls = try await api.videoURLs(bvid: reference.bvid, cid: reference.cid)
             try Task.checkCancellation()
             guard requestID == request else { return }
-
-            let asset = AVURLAsset(url: url, options: [
-                "AVURLAssetHTTPHeaderFieldsKey": api.playerHeaders(),
-            ])
-            let item = AVPlayerItem(asset: asset)
-            let player = AVPlayer(playerItem: item)
-            player.isMuted = true
-            self.player = player
-            itemObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
-                let ready = item.status == .readyToPlay
-                let failed = item.status == .failed
-                let message = item.error?.localizedDescription ?? "视频加载失败"
-                Task { @MainActor [weak self] in
-                    guard let self, self.requestID == request else { return }
-                    if ready {
-                        self.isLoading = false
-                        self.isReady = true
-                        self.synchronize(progress: self.latestProgress, isPlaying: self.latestIsPlaying, force: true)
-                    } else if failed {
-                        self.isLoading = false
-                        self.isReady = false
-                        self.errorMessage = message
-                        self.player?.pause()
-                    }
-                }
-            }
-            synchronize(progress: progress, isPlaying: isPlaying, force: true)
+            streamURLs = urls
+            streamIndex = 0
+            progressiveFallbackUsed = false
+            installPlayer(urls[0], api: api, request: request)
         } catch is CancellationError {
             guard requestID == request else { return }
             isLoading = false
@@ -240,6 +222,76 @@ private final class BilibiliVideoPlayback: ObservableObject {
             guard requestID == request else { return }
             isLoading = false
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func installPlayer(_ url: URL, api: BilibiliIOSAPI, request: UUID) {
+        itemObservation = nil
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+
+        let asset = AVURLAsset(url: url, options: [
+            "AVURLAssetHTTPHeaderFieldsKey": api.playerHeaders(),
+        ])
+        let item = AVPlayerItem(asset: asset)
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        self.player = player
+        isLoading = true
+        isReady = false
+        isSeeking = false
+        errorMessage = nil
+        itemObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            let ready = item.status == .readyToPlay
+            let failed = item.status == .failed
+            let message = item.error?.localizedDescription ?? "视频加载失败"
+            Task { @MainActor [weak self] in
+                guard let self, self.requestID == request,
+                      let currentItem = self.player?.currentItem, currentItem === item else { return }
+                if ready {
+                    self.isLoading = false
+                    self.isReady = true
+                    self.synchronize(progress: self.latestProgress, isPlaying: self.latestIsPlaying, force: true)
+                } else if failed {
+                    self.retryVideoSource(request: request, reason: message)
+                }
+            }
+        }
+        synchronize(progress: latestProgress, isPlaying: latestIsPlaying, force: true)
+    }
+
+    private func retryVideoSource(request: UUID, reason: String) {
+        isLoading = false
+        isReady = false
+        player?.pause()
+        if streamIndex + 1 < streamURLs.count {
+            streamIndex += 1
+            installPlayer(streamURLs[streamIndex], api: BilibiliIOSAPI.shared, request: request)
+            return
+        }
+        guard !progressiveFallbackUsed, let currentReference else {
+            errorMessage = reason
+            return
+        }
+        progressiveFallbackUsed = true
+        isLoading = true
+        itemObservation = nil
+        player?.replaceCurrentItem(with: nil)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let urls = try await BilibiliIOSAPI.shared.progressiveVideoURLs(
+                    bvid: currentReference.bvid, cid: currentReference.cid
+                )
+                guard self.requestID == request else { return }
+                self.streamURLs = urls
+                self.streamIndex = 0
+                self.installPlayer(urls[0], api: BilibiliIOSAPI.shared, request: request)
+            } catch {
+                guard self.requestID == request else { return }
+                self.isLoading = false
+                self.errorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -277,6 +329,10 @@ private final class BilibiliVideoPlayback: ObservableObject {
     func stop() {
         requestID = UUID()
         itemObservation = nil
+        streamURLs = []
+        streamIndex = 0
+        progressiveFallbackUsed = false
+        currentReference = nil
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         player = nil

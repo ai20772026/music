@@ -55,6 +55,60 @@ struct BilibiliVideoStreamTests {
         ])
     }
 
+    @Test func videoPlaybackUsesBiliMusicCompatiblePlayURLParameters() {
+        let query = Dictionary(
+            uniqueKeysWithValues: BilibiliIOSAPI.videoPlayURLQuery(bvid: "BV1234567890", cid: 123)
+        )
+
+        #expect(query == [
+            "bvid": "BV1234567890",
+            "cid": "123",
+            "qn": "80",
+            "voice_balance": "1",
+            "fnver": "0",
+            "fnval": "1040",
+            "fourk": "0",
+        ])
+    }
+
+    @Test func progressiveVideoFallbackRequestsSingleFileDelivery() {
+        let query = Dictionary(
+            uniqueKeysWithValues: BilibiliIOSAPI.progressiveVideoPlayURLQuery(
+                bvid: "BV1234567890", cid: 123
+            )
+        )
+
+        #expect(query["bvid"] == "BV1234567890")
+        #expect(query["cid"] == "123")
+        #expect(query["fnval"] == "0")
+    }
+
+    @Test func videoStreamSelectionKeepsBackupCDNs() throws {
+        let primary = try #require(URL(string: "https://cdn.example/video.m4s?token=primary"))
+        let backup = try #require(URL(string: "https://backup.example/video.m4s?token=backup"))
+        let response: [String: Any] = [
+            "dash": [
+                "video": [[
+                    "codecs": "avc1.640028",
+                    "baseUrl": primary.absoluteString,
+                    "backupUrl": [backup.absoluteString],
+                ]],
+            ],
+        ]
+
+        #expect(try BilibiliIOSAPI.videoStreamURLs(from: response) == [primary, backup])
+    }
+
+    @Test func progressiveVideoFallbackAcceptsSingleMP4Segment() throws {
+        let expected = try #require(URL(string: "https://video.example/full.mp4"))
+        let response: [String: Any] = [
+            "format": "mp4",
+            "durl": [["url": expected.absoluteString]],
+        ]
+
+        #expect(try BilibiliIOSAPI.progressiveVideoURL(from: response) == expected)
+    }
+
     @Test func creatorVideoRequestsUseSignedBilibiliPagingParameters() throws {
         let url = try BilibiliIOSAPI.makeCreatorVideosURL(mid: 42, page: 2, pageSize: 99, salt: "test-salt")
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
@@ -91,6 +145,12 @@ struct BilibiliVideoStreamTests {
         #expect(video.playCount == 900)
         #expect(video.publishedAt == Date(timeIntervalSince1970: 1_700_000_000))
         #expect(video.totalDuration == 65)
+
+        let creatorVideo = try #require(BilibiliIOSAPI.videoFromSearch([
+            "bvid": "BV1234567890", "aid": 7, "mid": 42, "author": "UP 主",
+            "length": "3:27",
+        ]))
+        #expect(creatorVideo.duration == 207)
     }
 
     @Test func rejectsMultipleUnsegmentedProgressiveStreams() {
