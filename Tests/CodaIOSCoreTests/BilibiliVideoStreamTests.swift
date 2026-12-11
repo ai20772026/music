@@ -178,6 +178,7 @@ struct BilibiliVideoStreamTests {
         #expect(video.uploaderAvatarURL?.absoluteString == "https://i.example/avatar.jpg")
         #expect(video.playCount == 900)
         #expect(video.partCount == 3)
+        #expect(video.selectionCount == 3)
         #expect(video.publishedAt == Date(timeIntervalSince1970: 1_700_000_000))
         #expect(video.totalDuration == 65)
 
@@ -186,6 +187,28 @@ struct BilibiliVideoStreamTests {
             "length": "3:27",
         ]))
         #expect(creatorVideo.duration == 207)
+        #expect(creatorVideo.selectionParts.isEmpty)
+        #expect(creatorVideo.selectionCount == 0)
+    }
+
+    @Test func seasonEpisodesTakePrecedenceOverVideoPages() {
+        let page = BilibiliVideo.Part(cid: 1, page: 1, title: "分 P", duration: 60)
+        let firstEpisode = BilibiliVideo.Part(
+            cid: 2, page: 1, title: "第一集", duration: 120,
+            videoBVID: "BV1234567890", videoAID: 7
+        )
+        let secondEpisode = BilibiliVideo.Part(
+            cid: 3, page: 1, title: "第二集", duration: 130,
+            videoBVID: "BV1234567891", videoAID: 8
+        )
+        let video = BilibiliVideo(
+            bvid: "BV1234567890", aid: 7, title: "视频", description: "",
+            uploader: "UP 主", uploaderID: 42, coverURL: nil, duration: 60, playCount: 0,
+            parts: [page], partCount: 1, season: [firstEpisode, secondEpisode]
+        )
+
+        #expect(video.selectionParts == [firstEpisode, secondEpisode])
+        #expect(video.selectionCount == 2)
     }
 
     @Test func rejectsMultipleUnsegmentedProgressiveStreams() {

@@ -384,9 +384,22 @@ struct BilibiliPlatformSearchResultsView: View {
                 playSearchResults(startingAt: entry)
             } label: {
                 HStack(spacing: Theme.Spacing.control) {
-                    CachedAsyncImage(url: entry.video.coverURL)
-                        .frame(width: 112, height: 64)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    ZStack(alignment: .bottomLeading) {
+                        CachedAsyncImage(url: entry.video.coverURL)
+                            .frame(width: 112, height: 64)
+                        if entry.video.selectionCount > 1 {
+                            Label("选集 \(entry.video.selectionCount)", systemImage: "list.number")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(.black.opacity(0.72), in: Capsule())
+                                .padding(4)
+                                .accessibilityLabel("\(entry.video.selectionCount) 个选集")
+                        }
+                    }
+                    .frame(width: 112, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                     VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                         Text(entry.track.name)
                             .font(Theme.Typography.body.weight(.medium))
@@ -397,14 +410,9 @@ struct BilibiliPlatformSearchResultsView: View {
                             .font(Theme.Typography.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        if let partCount = entry.video.partCount, partCount > 1 {
-                            Label("\(partCount) 个分 P", systemImage: "list.number")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(Theme.accent)
-                                .lineLimit(1)
-                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
                     if queueingVideoID == entry.id {
                         ProgressView()
                             .controlSize(.small)
@@ -416,6 +424,7 @@ struct BilibiliPlatformSearchResultsView: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .buttonStyle(.plain)
             BilibiliSongFavoriteButton(track: entry.track, tint: Theme.accent)
         }
@@ -1051,8 +1060,17 @@ final class BilibiliPlaybackController {
     private init() {}
 
     func play(video: BilibiliVideo, part: BilibiliVideo.Part) throws {
-        let tracks = try video.parts.map { try Self.track(video: video, part: $0) }
-        guard let startAt = tracks.first(where: { $0.platformSong?.bilibili?.cid == part.cid }) else {
+        let matchesSelection: (BilibiliVideo.Part) -> Bool = {
+            $0.cid == part.cid && ($0.videoBVID ?? video.bvid) == (part.videoBVID ?? video.bvid)
+        }
+        let parts = video.season.count > 1 && video.season.contains(where: matchesSelection)
+            ? video.season
+            : video.parts
+        let tracks = try parts.map { try Self.track(video: video, part: $0) }
+        guard let startAt = tracks.first(where: {
+            $0.platformSong?.bilibili?.cid == part.cid
+                && $0.platformSong?.bilibili?.bvid == (part.videoBVID ?? video.bvid)
+        }) else {
             throw BilibiliAPIError.invalidVideo
         }
         guard PlayerService.shared.playTransientSequence(tracks, startingAt: startAt) else {
@@ -1136,7 +1154,7 @@ final class BilibiliPlaybackController {
     }
 
     private static func track(video: BilibiliVideo, part: BilibiliVideo.Part) throws -> Track {
-        let reference = BilibiliTrackReference(bvid: part.videoBVID ?? video.bvid, aid: video.aid,
+        let reference = BilibiliTrackReference(bvid: part.videoBVID ?? video.bvid, aid: part.videoAID ?? video.aid,
                                                cid: part.cid, page: part.page, partTitle: part.title)
         let id = PlatformMusicAPI.identifier(provider: .netease, kind: "bilibili-audio",
                                              value: "\(reference.bvid):\(reference.cid)")

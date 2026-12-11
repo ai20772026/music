@@ -8,8 +8,10 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
     let progress: TimeInterval
     let isPlaying: Bool
     let showsVideoAsArtwork: Bool
+    var onVideoSizeChange: ((CGSize) -> Void)?
     @ViewBuilder private let artwork: () -> Artwork
     @StateObject private var playback = BilibiliVideoPlayback()
+    @State private var hasDisplayedVideoFrame = false
     @Environment(\.scenePhase) private var scenePhase
 
     private var videoIsPlaying: Bool {
@@ -21,12 +23,14 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
         progress: TimeInterval,
         isPlaying: Bool,
         showsVideoAsArtwork: Bool,
+        onVideoSizeChange: ((CGSize) -> Void)? = nil,
         @ViewBuilder artwork: @escaping () -> Artwork
     ) {
         self.track = track
         self.progress = progress
         self.isPlaying = isPlaying
         self.showsVideoAsArtwork = showsVideoAsArtwork
+        self.onVideoSizeChange = onVideoSizeChange
         self.artwork = artwork
     }
 
@@ -45,34 +49,30 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
             ZStack {
                 if showsVideoAsArtwork {
                     ZStack {
+                        artwork()
+                            .frame(width: geometry.size.width, height: geometry.size.height)
                         if let errorMessage = playback.errorMessage {
-                            artwork()
-                                .frame(width: videoSize.width, height: videoSize.height)
-                                .overlay {
-                                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                                        .font(.caption)
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.center)
-                                        .padding(10)
-                                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                                }
-                        } else {
-                            Color.black
-                            if let player = playback.player {
-                                BilibiliVideoLayer(player: player)
-                                    .frame(width: videoSize.width, height: videoSize.height)
-                                    .opacity(playback.isReady ? 1 : 0)
-                                    .animation(.easeInOut(duration: 0.18), value: playback.isReady)
+                            Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .padding(10)
+                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        } else if let player = playback.player {
+                            BilibiliVideoLayer(player: player) { isReadyForDisplay in
+                                hasDisplayedVideoFrame = isReadyForDisplay
                             }
-                            if playback.isLoading {
-                                ProgressView("正在加载视频…")
-                                    .tint(.white)
-                                    .padding(12)
-                                    .background(.ultraThinMaterial, in: Capsule())
-                            }
+                            .frame(width: videoSize.width, height: videoSize.height)
+                            .opacity(playback.isReady && hasDisplayedVideoFrame ? 1 : 0)
+                            .animation(.easeInOut(duration: 0.18), value: hasDisplayedVideoFrame)
+                        }
+                        if playback.isLoading || (playback.isReady && !hasDisplayedVideoFrame) {
+                            ProgressView("正在加载视频…")
+                                .tint(.white)
+                                .padding(12)
+                                .background(.ultraThinMaterial, in: Capsule())
                         }
                     }
-                    .frame(width: videoSize.width, height: videoSize.height)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 } else {
                     artwork()
@@ -83,7 +83,11 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
             .clipped()
         }
         .task(id: track.identityKey) {
+            hasDisplayedVideoFrame = false
             await playback.load(track: track, progress: progress, isPlaying: videoIsPlaying)
+        }
+        .onChange(of: playback.videoSize) { size in
+            onVideoSizeChange?(size)
         }
         .onChange(of: progress) { _ in
             playback.synchronize(progress: progress, isPlaying: videoIsPlaying)
@@ -108,8 +112,11 @@ struct BilibiliNowPlayingMetadata: View {
     @State private var requestID = UUID()
 
     private var selectedPart: BilibiliVideo.Part? {
-        guard let reference = track.platformSong?.bilibili else { return nil }
-        return video?.parts.first(where: { $0.cid == reference.cid })
+        guard let reference = track.platformSong?.bilibili,
+              let video else { return nil }
+        return video.selectionParts.first(where: {
+            $0.cid == reference.cid && ($0.videoBVID ?? video.bvid) == reference.bvid
+        })
     }
 
     var body: some View {
@@ -133,9 +140,9 @@ struct BilibiliNowPlayingMetadata: View {
                         }
                         Label(BilibiliMetadataFormat.duration(video.totalDuration), systemImage: "clock")
                         Spacer(minLength: 4)
-                        if video.parts.count > 1 {
+                        if video.selectionParts.count > 1 {
                             Menu {
-                                ForEach(video.parts) { part in
+                                ForEach(Array(video.selectionParts.enumerated()), id: \.element.id) { index, part in
                                     Button {
                                         do {
                                             try BilibiliPlaybackController.shared.play(video: video, part: part)
@@ -143,21 +150,27 @@ struct BilibiliNowPlayingMetadata: View {
                                             errorMessage = error.localizedDescription
                                         }
                                     } label: {
+                                        let title = video.season.count > 1
+                                            ? "\(index + 1). \(part.title)"
+                                            : "\(part.page). \(part.title)"
                                         if selectedPart?.id == part.id {
-                                            Label("\(part.page). \(part.title)", systemImage: "checkmark")
+                                            Label(title, systemImage: "checkmark")
                                         } else {
-                                            Text("\(part.page). \(part.title)")
+                                            Text(title)
                                         }
                                     }
                                 }
                             } label: {
+                                let selectionIndex = selectedPart.flatMap { selected in
+                                    video.selectionParts.firstIndex(where: { $0.id == selected.id })
+                                }
                                 Label(
-                                    selectedPart.map { "P\($0.page)/\(video.parts.count)" } ?? "选集",
+                                    selectionIndex.map { "\($0 + 1)/\(video.selectionParts.count)" } ?? "选集",
                                     systemImage: "list.number"
                                 )
                                 .lineLimit(1)
                             }
-                            .accessibilityLabel("选择视频分 P")
+                            .accessibilityLabel(video.season.count > 1 ? "选择视频选集" : "选择视频分 P")
                         }
                     }
                     .font(.caption2)
@@ -568,15 +581,45 @@ private final class BilibiliVideoPlayback: ObservableObject {
 private struct BilibiliVideoLayer: UIViewRepresentable {
     let player: AVPlayer
 
+    var onReadyForDisplay: (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onReadyForDisplay: onReadyForDisplay)
+    }
+
     func makeUIView(context: Context) -> BilibiliVideoLayerView {
         let view = BilibiliVideoLayerView()
         view.playerLayer.player = player
         view.playerLayer.videoGravity = .resizeAspect
+        context.coordinator.observe(view.playerLayer)
         return view
     }
 
     func updateUIView(_ view: BilibiliVideoLayerView, context: Context) {
-        view.playerLayer.player = player
+        context.coordinator.onReadyForDisplay = onReadyForDisplay
+        if view.playerLayer.player !== player {
+            view.playerLayer.player = player
+            let onReadyForDisplay = context.coordinator.onReadyForDisplay
+            Task { @MainActor in onReadyForDisplay(false) }
+        }
+    }
+
+    final class Coordinator {
+        var onReadyForDisplay: (Bool) -> Void
+        private var observation: NSKeyValueObservation?
+
+        init(onReadyForDisplay: @escaping (Bool) -> Void) {
+            self.onReadyForDisplay = onReadyForDisplay
+        }
+
+        func observe(_ layer: AVPlayerLayer) {
+            observation = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+                let ready = layer.isReadyForDisplay
+                Task { @MainActor [weak self] in
+                    self?.onReadyForDisplay(ready)
+                }
+            }
+        }
     }
 }
 

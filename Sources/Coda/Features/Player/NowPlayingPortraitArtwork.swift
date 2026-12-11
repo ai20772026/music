@@ -129,6 +129,14 @@ struct PortraitArtworkVideoFrameKey: PreferenceKey {
     }
 }
 
+struct PortraitArtworkMetadataFrameKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next.width > 0, next.height > 0 { value = next }
+    }
+}
+
 struct PortraitLyricsEntranceID: Equatable {
     let expanded: Bool
     let trackID: Int?

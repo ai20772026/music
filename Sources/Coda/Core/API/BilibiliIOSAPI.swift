@@ -33,6 +33,10 @@ struct BilibiliVideo: Identifiable, Hashable {
     var requestedPage = 1
 
     var id: String { bvid }
+    var selectionParts: [Part] { season.count > 1 ? season : parts }
+    var selectionCount: Int {
+        season.count > 1 ? season.count : max(partCount ?? 0, parts.count)
+    }
     var totalDuration: TimeInterval {
         let partsDuration = parts.reduce(0) { $0 + $1.duration }
         return partsDuration > 0 ? partsDuration : duration
@@ -44,7 +48,8 @@ struct BilibiliVideo: Identifiable, Hashable {
         let title: String
         let duration: TimeInterval
         var videoBVID: String? = nil
-        var id: Int64 { cid }
+        var videoAID: Int64? = nil
+        var id: String { "\(videoBVID ?? "")-\(cid)" }
     }
 }
 
@@ -1456,7 +1461,8 @@ final class BilibiliIOSAPI {
         guard let cid = int64(item["cid"]) else { return nil }
         return BilibiliVideo.Part(cid: cid, page: Int(int64(item["page"]) ?? 1),
                                   title: string(item["title"]), duration: TimeInterval(int64(item["duration"]) ?? 0),
-                                  videoBVID: item["bvid"] as? String)
+                                  videoBVID: item["bvid"] as? String,
+                                  videoAID: int64(item["aid"]))
     }
 
     private static func string(_ value: Any?) -> String {

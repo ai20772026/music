@@ -66,7 +66,9 @@ struct NowPlayingView: View {
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitArtworkVideoFrame: CGRect = .zero
+    @State private var portraitArtworkMetadataFrame: CGRect = .zero
     @State private var portraitArtworkTransitionReady = false
+    @State private var portraitBilibiliVideoSize = CGSize(width: 16, height: 9)
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
     @State private var portraitControlsActivityGeneration = 0
@@ -169,6 +171,7 @@ struct NowPlayingView: View {
         .onChange(of: player.currentTrack?.id) { _ in
             #if os(iOS)
             animatedArtworkBottomColor = nil
+            portraitBilibiliVideoSize = CGSize(width: 16, height: 9)
             #endif
             if playlistTrack != nil { playlistTrack = player.currentTrack }
             iPadComments = iPadPanel == .comments
@@ -606,6 +609,17 @@ struct NowPlayingView: View {
                 portraitArtworkVideoFrame = frame
             }
         }
+        .onPreferenceChange(PortraitArtworkMetadataFrameKey.self) { frame in
+            guard frame.width > 0, frame.height > 0,
+                  frame.minX.isFinite, frame.minY.isFinite,
+                  frame.width.isFinite, frame.height.isFinite else { return }
+            if abs(frame.minX - portraitArtworkMetadataFrame.minX) > 0.5
+                || abs(frame.minY - portraitArtworkMetadataFrame.minY) > 0.5
+                || abs(frame.width - portraitArtworkMetadataFrame.width) > 0.5
+                || abs(frame.height - portraitArtworkMetadataFrame.height) > 0.5 {
+                portraitArtworkMetadataFrame = frame
+            }
+        }
         .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -690,7 +704,7 @@ struct NowPlayingView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                portraitTrackInfoRow(width: controlsWidth)
+                portraitTrackInfoRow(width: controlsWidth, measuresArtwork: measuresArtwork)
                 Color.clear.frame(height: controlsHeight)
                     .accessibilityHidden(true)
             }
@@ -698,7 +712,7 @@ struct NowPlayingView: View {
         }
     }
 
-    private func portraitTrackInfoRow(width: CGFloat) -> some View {
+    private func portraitTrackInfoRow(width: CGFloat, measuresArtwork: Bool) -> some View {
         NowPlayingTrackInfoRow(
             onOpenDestination: openTrackDestination,
             largeMetadata: true,
@@ -716,6 +730,16 @@ struct NowPlayingView: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, 20)
         .padding(.bottom, 12)
+        .background {
+            if measuresArtwork {
+                GeometryReader { metadata in
+                    Color.clear.preference(
+                        key: PortraitArtworkMetadataFrameKey.self,
+                        value: metadata.frame(in: .named("NowPlayingPortraitArtwork"))
+                    )
+                }
+            }
+        }
     }
 
     /// Keep one Tall-artwork player mounted while its frame travels between the
@@ -757,7 +781,8 @@ struct NowPlayingView: View {
                         track: track,
                         progress: player.progress,
                         isPlaying: player.isPlaying,
-                        showsVideoAsArtwork: usesBilibiliVideoArtwork
+                        showsVideoAsArtwork: usesBilibiliVideoArtwork,
+                        onVideoSizeChange: { portraitBilibiliVideoSize = $0 }
                     ) {
                         artwork
                     }
@@ -800,18 +825,39 @@ struct NowPlayingView: View {
             : portraitArtworkPageFrame
         let layoutTopPadding: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
         let topBleed = layoutTopPadding + topSafeAreaInset
+        let fullBleedTop = artworkFrame.minY - topBleed
+        let fullBleedBottom = max(
+            artworkFrame.maxY,
+            portraitArtworkMetadataFrame.height > 0
+                ? portraitArtworkMetadataFrame.maxY
+                : artworkFrame.maxY
+        )
         let fullBleedFrame = CGRect(
-            x: artworkFrame.midX - viewportWidth / 2,
-            y: artworkFrame.minY - topBleed,
+            x: 0,
+            y: fullBleedTop,
             width: viewportWidth,
-            height: artworkFrame.height + topBleed
+            height: fullBleedBottom - fullBleedTop
+        )
+        let videoAspectRatio = portraitBilibiliVideoSize.width / portraitBilibiliVideoSize.height
+        let videoWidth = min(viewportWidth, portraitArtworkPageFrame.width)
+        let videoHeight = videoAspectRatio.isFinite && videoAspectRatio > 0
+            ? videoWidth / videoAspectRatio
+            : videoWidth * 9 / 16
+        let videoFrame = CGRect(
+            x: portraitArtworkPageFrame.midX - videoWidth / 2,
+            y: portraitArtworkPageFrame.midY - videoHeight / 2,
+            width: videoWidth,
+            height: videoHeight
         )
         let isFullBleed = expanded && usesAnimatedArtwork
-        let displayedFrame = isFullBleed
-            ? fullBleedFrame
-            : expanded
-                ? portraitArtworkPageFrame
-                : CGRect(x: headerLeading, y: 0, width: 72, height: 72)
+        let displayedFrame: CGRect
+        if isFullBleed {
+            displayedFrame = fullBleedFrame
+        } else if expanded {
+            displayedFrame = usesBilibiliVideoArtwork ? videoFrame : portraitArtworkPageFrame
+        } else {
+            displayedFrame = CGRect(x: headerLeading, y: 0, width: 72, height: 72)
+        }
         return (displayedFrame, isFullBleed)
     }
 
