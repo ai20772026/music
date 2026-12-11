@@ -5,17 +5,16 @@ import SwiftUI
 
 #if os(iOS)
 /// Portrait artwork backed by the already-loaded cover image.
-struct NowPlayingPortraitArtwork<BottomContent: View>: View {
+struct NowPlayingPortraitArtwork: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @ViewBuilder var bottomContent: () -> BottomContent
     let image: PlatformImage?
     let animatedArtworkURL: URL?
     let animatedArtworkFallbackURL: URL?
+    var onAnimatedArtworkBottomColorChange: ((Color?) -> Void)?
     let animatedArtworkRevision: Int
     let isArtworkPage: Bool
     let isPlaying: Bool
-    var bottomGradientHeight: CGFloat = 140
     var isFullBleed = false
     var showsStillImage = true
 
@@ -41,64 +40,48 @@ struct NowPlayingPortraitArtwork<BottomContent: View>: View {
     }
 
     private var artworkContent: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Rectangle().fill(
-                    isFullBleed && animatedArtworkURL != nil ? Color.clear : Color.white.opacity(0.06)
+        ZStack {
+            Rectangle().fill(.white.opacity(0.06))
+                .overlay {
+                    if image == nil, animatedArtworkURL == nil, showsStillImage {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 48, weight: .light))
+                            .foregroundStyle(.white.opacity(0.3))
+                    }
+                }
+            if showsStillImage, let image {
+                Image(platformImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            }
+            if let animatedArtworkURL {
+                AnimatedArtworkVideo(
+                    url: animatedArtworkURL,
+                    onBottomColorChange: onAnimatedArtworkBottomColorChange,
+                    fallbackURL: animatedArtworkFallbackURL,
+                    isPlaying: true,
+                    reloadID: animatedArtworkRevision,
+                    fitsFrame: !isFullBleed,
+                    restartOnForeground: true
                 )
-                    .overlay {
-                        if image == nil, animatedArtworkURL == nil, showsStillImage {
-                            Image(systemName: "music.note")
-                                .font(.system(size: 48, weight: .light))
-                                .foregroundStyle(.white.opacity(0.3))
-                        }
-                    }
-                if showsStillImage, let image {
-                    Image(platformImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                }
-                if let animatedArtworkURL {
-                    AnimatedArtworkVideo(
-                        url: animatedArtworkURL,
-                        fallbackURL: animatedArtworkFallbackURL,
-                        isPlaying: true,
-                        reloadID: animatedArtworkRevision,
-                        fitsFrame: true,
-                        restartOnForeground: true
-                    )
-                }
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            .mask(alignment: .top) {
-                if isFullBleed, animatedArtworkURL != nil {
-                    VStack(spacing: 0) {
-                        Color.white
-                        bottomFadeMask
-                            .frame(height: min(max(0, bottomGradientHeight), geometry.size.height))
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    Color.white
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if isFullBleed {
-                    bottomContent()
-                        .frame(maxWidth: .infinity)
-                        .allowsHitTesting(false)
-                }
             }
         }
-    }
-
-    private var bottomFadeMask: LinearGradient {
-        let stops: [Gradient.Stop] = (0...16).map { index in
-            let t = Double(index) / 16
-            let eased = t * t * t * (t * (t * 6 - 15) + 10)
-            return Gradient.Stop(color: .white.opacity(1 - eased), location: CGFloat(t))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .mask {
+            if isFullBleed {
+                LinearGradient(
+                    stops: [
+                        .init(color: .white, location: 0),
+                        .init(color: .white, location: 0.72),
+                        .init(color: .clear, location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            } else {
+                Color.white
+            }
         }
-        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
     }
 
     private var shouldBounce: Bool { isArtworkPage && !isFullBleed && isPlaying && !reduceMotion }
@@ -143,22 +126,6 @@ struct PortraitArtworkVideoFrameKey: PreferenceKey {
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         let next = nextValue()
         if next.width > 0, next.height > 0 { value = next }
-    }
-}
-
-struct PortraitArtworkArtistFrameKey: PreferenceKey {
-    static let defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if next.width > 0, next.height > 0, next.maxY > value.maxY { value = next }
-    }
-}
-
-struct PortraitArtworkInfoFrameKey: PreferenceKey {
-    static let defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if next.width > 0, next.height > 0, next.maxY > value.maxY { value = next }
     }
 }
 

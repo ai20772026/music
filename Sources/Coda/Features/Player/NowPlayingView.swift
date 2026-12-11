@@ -59,14 +59,13 @@ struct NowPlayingView: View {
     @State private var showsSingleColumnLyrics = false
     @State private var loadedArtwork = CachedImageState()
     @State private var loadedArtworkColors: ArtworkColors = .fallback
+    @State private var animatedArtworkBottomColor: Color?
     @State private var portraitLyricsEntrancePresented = true
     @State private var portraitLyricsEntranceStartedAt: ContinuousClock.Instant?
     @State private var portraitLyricsExitStartedAt: ContinuousClock.Instant?
     @State private var portraitPreparedLyricsTrackID: Int?
     @State private var portraitArtworkPageFrame: CGRect = .zero
     @State private var portraitArtworkVideoFrame: CGRect = .zero
-    @State private var portraitArtworkArtistFrame: CGRect = .zero
-    @State private var portraitArtworkInfoFrame: CGRect = .zero
     @State private var portraitArtworkTransitionReady = false
     @State private var portraitControlsCollapsed = false
     @State private var portraitControlsHeight: CGFloat = 320
@@ -95,7 +94,7 @@ struct NowPlayingView: View {
                 NowPlayingTouchShield()
                     .ignoresSafeArea()
                 #endif
-                backdrop(suppressingBlur: usesFullBleedAnimatedArtwork(size: geo.size))
+                backdrop
 
                 #if os(iOS)
                 if usesPortraitLayout(size: geo.size) {
@@ -168,10 +167,18 @@ struct NowPlayingView: View {
         }
         #endif
         .onChange(of: player.currentTrack?.id) { _ in
+            #if os(iOS)
+            animatedArtworkBottomColor = nil
+            #endif
             if playlistTrack != nil { playlistTrack = player.currentTrack }
             iPadComments = iPadPanel == .comments
                 ? player.currentTrack.map { SongCommentsStore(trackID: $0.id) } : nil
         }
+        #if os(iOS)
+        .onChange(of: portraitUsesAnimatedArtwork) { isEnabled in
+            if !isEnabled { animatedArtworkBottomColor = nil }
+        }
+        #endif
         #if os(macOS)
         .onExitCommand {
             close()
@@ -238,9 +245,9 @@ struct NowPlayingView: View {
         #endif
     }
 
-    private func backdrop(suppressingBlur: Bool) -> some View {
+    private var backdrop: some View {
         Group {
-            if settings.nowPlayingArtworkBackdropEnabled && !suppressingBlur {
+            if settings.nowPlayingArtworkBackdropEnabled {
                 NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
                                           colors: colors, playing: player.isPlaying)
             } else {
@@ -253,15 +260,26 @@ struct NowPlayingView: View {
                 .animation(.easeInOut(duration: 0.85), value: colors)
             }
         }
-        .environment(\.colorScheme, backgroundColorScheme)
-    }
-
-    private func usesFullBleedAnimatedArtwork(size: CGSize) -> Bool {
         #if os(iOS)
-        usesPortraitLayout(size: size) && portraitShowsArtwork && portraitUsesAnimatedArtwork
-        #else
-        false
+        .overlay(alignment: .bottom) {
+            if portraitArtworkWasShown, portraitUsesAnimatedArtwork,
+               let animatedArtworkBottomColor {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: animatedArtworkBottomColor.opacity(0.12), location: 0.58),
+                        .init(color: animatedArtworkBottomColor.opacity(0.42), location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .animation(.easeInOut(duration: 0.3), value: animatedArtworkBottomColor)
+            }
+        }
         #endif
+        .environment(\.colorScheme, backgroundColorScheme)
     }
 
     #if os(iOS)
@@ -562,8 +580,7 @@ struct NowPlayingView: View {
                 expanded: showsArtwork,
                 headerLeading: (width - contentWidth) / 2,
                 viewportWidth: size.width,
-                topSafeAreaInset: topSafeAreaInset,
-                metadataWidth: contentWidth
+                topSafeAreaInset: topSafeAreaInset
             )
         }
         .coordinateSpace(name: "NowPlayingPortraitArtwork")
@@ -587,28 +604,6 @@ struct NowPlayingView: View {
                 || abs(frame.width - portraitArtworkVideoFrame.width) > 0.5
                 || abs(frame.height - portraitArtworkVideoFrame.height) > 0.5 {
                 portraitArtworkVideoFrame = frame
-            }
-        }
-        .onPreferenceChange(PortraitArtworkArtistFrameKey.self) { frame in
-            guard frame.width > 0, frame.height > 0,
-                  frame.minX.isFinite, frame.minY.isFinite,
-                  frame.width.isFinite, frame.height.isFinite else { return }
-            if abs(frame.minX - portraitArtworkArtistFrame.minX) > 0.5
-                || abs(frame.minY - portraitArtworkArtistFrame.minY) > 0.5
-                || abs(frame.width - portraitArtworkArtistFrame.width) > 0.5
-                || abs(frame.height - portraitArtworkArtistFrame.height) > 0.5 {
-                portraitArtworkArtistFrame = frame
-            }
-        }
-        .onPreferenceChange(PortraitArtworkInfoFrameKey.self) { frame in
-            guard frame.width > 0, frame.height > 0,
-                  frame.minX.isFinite, frame.minY.isFinite,
-                  frame.width.isFinite, frame.height.isFinite else { return }
-            if abs(frame.minX - portraitArtworkInfoFrame.minX) > 0.5
-                || abs(frame.minY - portraitArtworkInfoFrame.minY) > 0.5
-                || abs(frame.width - portraitArtworkInfoFrame.width) > 0.5
-                || abs(frame.height - portraitArtworkInfoFrame.height) > 0.5 {
-                portraitArtworkInfoFrame = frame
             }
         }
         .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34)
@@ -659,7 +654,7 @@ struct NowPlayingView: View {
         .accessibilityIdentifier("portraitNowPlaying")
     }
 
-    /// Artwork and metadata share the space above the playback controls.
+    /// Artwork sits above metadata and playback controls in the portrait layout.
     /// Its size follows the available height so small phones keep every control reachable.
     private func portraitArtworkContent(
         width: CGFloat,
@@ -695,18 +690,7 @@ struct NowPlayingView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                portraitTrackInfoRow(width: controlsWidth, reportsArtistFrame: measuresArtwork)
-                    .opacity(measuresArtwork || !portraitUsesAnimatedArtwork ? 1 : 0)
-                    .background {
-                        if measuresArtwork {
-                            GeometryReader { info in
-                                Color.clear.preference(
-                                    key: PortraitArtworkInfoFrameKey.self,
-                                    value: info.frame(in: .named("NowPlayingPortraitArtwork"))
-                                )
-                            }
-                        }
-                    }
+                portraitTrackInfoRow(width: controlsWidth)
                 Color.clear.frame(height: controlsHeight)
                     .accessibilityHidden(true)
             }
@@ -714,12 +698,11 @@ struct NowPlayingView: View {
         }
     }
 
-    private func portraitTrackInfoRow(width: CGFloat, reportsArtistFrame: Bool = false) -> some View {
+    private func portraitTrackInfoRow(width: CGFloat) -> some View {
         NowPlayingTrackInfoRow(
             onOpenDestination: openTrackDestination,
             largeMetadata: true,
             usesPortraitHeaderSizing: true,
-            reportsPortraitArtistFrame: reportsArtistFrame,
             showsCompactLyrics: true,
             movesMoreToDeviceRow: true,
             showsMoreBesideFavorite: true,
@@ -742,8 +725,7 @@ struct NowPlayingView: View {
         expanded: Bool,
         headerLeading: CGFloat,
         viewportWidth: CGFloat,
-        topSafeAreaInset: CGFloat,
-        metadataWidth: CGFloat
+        topSafeAreaInset: CGFloat
     ) -> some View {
         if portraitArtworkPageFrame.width > 0 {
             let usesAnimatedArtwork = expanded && portraitUsesAnimatedArtwork
@@ -757,19 +739,17 @@ struct NowPlayingView: View {
             let displayedFrame = presentation.frame
             let sharedAnimatedArtworkURL = usesAnimatedArtwork ? portraitAnimatedArtworkURL : nil
             let artwork = NowPlayingPortraitArtwork(
-                bottomContent: {
-                    portraitTrackInfoRow(width: metadataWidth)
-                        .offset(y: max(0, portraitArtworkInfoFrame.maxY - portraitArtworkArtistFrame.maxY))
-                },
                 image: artworkImage,
                 animatedArtworkURL: sharedAnimatedArtworkURL,
                 animatedArtworkFallbackURL: portraitAnimatedArtworkFallbackURL,
+                onAnimatedArtworkBottomColorChange: expanded
+                    ? { color in animatedArtworkBottomColor = color }
+                    : nil,
                 animatedArtworkRevision: artworkStore.animatedArtworkRevision,
                 isArtworkPage: expanded,
                 isPlaying: player.isPlaying,
-                bottomGradientHeight: presentation.bottomGradientHeight,
                 isFullBleed: presentation.isFullBleed,
-                showsStillImage: !presentation.isFullBleed
+                showsStillImage: true
             )
             Group {
                 if showsVideo, let track = player.currentTrack {
@@ -813,7 +793,7 @@ struct NowPlayingView: View {
         headerLeading: CGFloat,
         viewportWidth: CGFloat,
         topSafeAreaInset: CGFloat
-    ) -> (frame: CGRect, isFullBleed: Bool, bottomGradientHeight: CGFloat) {
+    ) -> (frame: CGRect, isFullBleed: Bool) {
         let usesAnimatedArtwork = expanded && portraitUsesAnimatedArtwork
         let artworkFrame = usesAnimatedArtwork && portraitArtworkVideoFrame.width > 0
             ? portraitArtworkVideoFrame
@@ -824,20 +804,15 @@ struct NowPlayingView: View {
             x: artworkFrame.midX - viewportWidth / 2,
             y: artworkFrame.minY - topBleed,
             width: viewportWidth,
-            height: max(0, max(artworkFrame.maxY, portraitArtworkArtistFrame.maxY)
-                        - (artworkFrame.minY - topBleed))
+            height: artworkFrame.height + topBleed
         )
         let isFullBleed = expanded && usesAnimatedArtwork
-        let bottomGradientHeight = min(
-            fullBleedFrame.height,
-            max(64, max(0, portraitArtworkArtistFrame.maxY - artworkFrame.maxY) + 48)
-        )
         let displayedFrame = isFullBleed
             ? fullBleedFrame
             : expanded
                 ? portraitArtworkPageFrame
                 : CGRect(x: headerLeading, y: 0, width: 72, height: 72)
-        return (displayedFrame, isFullBleed, isFullBleed ? bottomGradientHeight : 0)
+        return (displayedFrame, isFullBleed)
     }
 
     @ViewBuilder
@@ -1786,7 +1761,6 @@ private struct NowPlayingTrackInfoRow: View {
     var actionsOnly = false
     var largeMetadata = false
     var usesPortraitHeaderSizing = false
-    var reportsPortraitArtistFrame = false
     var showsCompactLyrics = false
     var movesMoreToDeviceRow = false
     var showsMoreBesideFavorite = false
@@ -1868,18 +1842,6 @@ private struct NowPlayingTrackInfoRow: View {
                     color: .white.opacity(0.62),
                     onOpenDestination: onOpenDestination
                 )
-                #if os(iOS)
-                .background {
-                    if reportsPortraitArtistFrame {
-                        GeometryReader { artist in
-                            Color.clear.preference(
-                                key: PortraitArtworkArtistFrameKey.self,
-                                value: artist.frame(in: .named("NowPlayingPortraitArtwork"))
-                            )
-                        }
-                    }
-                }
-                #endif
                 #if os(iOS)
                 if track.isBilibili {
                     BilibiliNowPlayingMetadata(track: track)
@@ -2049,7 +2011,6 @@ struct NowPlayingTrackMoreMenu: View {
             nowPlayingActions
             #if os(iOS)
             if track.isBilibili, let reference = track.platformSong?.bilibili, reference.cid > 0 {
-                BilibiliNowPlayingPartPicker(track: track)
                 Button {
                     bilibiliNowPlayingVideoEnabled.toggle()
                 } label: {
@@ -2115,12 +2076,6 @@ struct NowPlayingTrackMoreMenu: View {
             playbackControls
             Divider()
         }
-        #if os(iOS)
-        if track.isBilibili, (track.platformSong?.bilibili?.cid ?? 0) > 0 {
-            BilibiliNowPlayingPartPicker(track: track)
-            Divider()
-        }
-        #endif
         Button {
             Platform.copyToPasteboard(string: track.musicShareURL?.absoluteString ?? "")
             ToastCenter.shared.show(String(localized: "链接已复制"))

@@ -397,6 +397,12 @@ struct BilibiliPlatformSearchResultsView: View {
                             .font(Theme.Typography.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                        if let partCount = entry.video.partCount, partCount > 1 {
+                            Label("\(partCount) 个分 P", systemImage: "list.number")
+                                .font(Theme.Typography.caption)
+                                .foregroundStyle(Theme.accent)
+                                .lineLimit(1)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if queueingVideoID == entry.id {

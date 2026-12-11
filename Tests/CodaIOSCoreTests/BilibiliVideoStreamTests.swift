@@ -173,10 +173,11 @@ struct BilibiliVideoStreamTests {
         let video = try #require(BilibiliIOSAPI.videoFromSearch([
             "bvid": "BV1234567890", "aid": 7, "mid": 42, "author": "UP 主",
             "face": "https://i.example/avatar.jpg", "pic": "https://i.example/cover.jpg",
-            "duration": "1:05", "play": 900, "pubdate": 1_700_000_000,
+            "duration": "1:05", "play": 900, "pubdate": 1_700_000_000, "videos": 3,
         ]))
         #expect(video.uploaderAvatarURL?.absoluteString == "https://i.example/avatar.jpg")
         #expect(video.playCount == 900)
+        #expect(video.partCount == 3)
         #expect(video.publishedAt == Date(timeIntervalSince1970: 1_700_000_000))
         #expect(video.totalDuration == 65)
 

@@ -32,46 +32,54 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let sourceSize = playback.videoSize
+            let aspectRatio = sourceSize.width / sourceSize.height
+            let videoSize: CGSize = {
+                guard geometry.size.width > 0, geometry.size.height > 0,
+                      aspectRatio.isFinite, aspectRatio > 0 else { return .zero }
+                if geometry.size.width / geometry.size.height > aspectRatio {
+                    return CGSize(width: geometry.size.height * aspectRatio, height: geometry.size.height)
+                }
+                return CGSize(width: geometry.size.width, height: geometry.size.width / aspectRatio)
+            }()
             ZStack {
                 if showsVideoAsArtwork {
-                    Color.black
-                    if let player = playback.player {
-                        BilibiliVideoLayer(player: player)
-                            .frame(width: geometry.size.width, height: geometry.size.height)
-                            .opacity(playback.isReady ? 1 : 0)
-                            .animation(.easeInOut(duration: 0.18), value: playback.isReady)
+                    ZStack {
+                        if let errorMessage = playback.errorMessage {
+                            artwork()
+                                .frame(width: videoSize.width, height: videoSize.height)
+                                .overlay {
+                                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                                        .font(.caption)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.center)
+                                        .padding(10)
+                                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                                }
+                        } else {
+                            Color.black
+                            if let player = playback.player {
+                                BilibiliVideoLayer(player: player)
+                                    .frame(width: videoSize.width, height: videoSize.height)
+                                    .opacity(playback.isReady ? 1 : 0)
+                                    .animation(.easeInOut(duration: 0.18), value: playback.isReady)
+                            }
+                            if playback.isLoading {
+                                ProgressView("正在加载视频…")
+                                    .tint(.white)
+                                    .padding(12)
+                                    .background(.ultraThinMaterial, in: Capsule())
+                            }
+                        }
                     }
+                    .frame(width: videoSize.width, height: videoSize.height)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 } else {
                     artwork()
                         .frame(width: geometry.size.width, height: geometry.size.height)
                 }
-                if playback.isReady {
-                    VStack {
-                        HStack {
-                            Spacer()
-                            BilibiliNowPlayingPartPicker(track: track)
-                        }
-                        Spacer()
-                    }
-                    .padding(10)
-                }
-                if playback.isLoading {
-                    ProgressView("正在加载视频…")
-                        .tint(.white)
-                        .padding(12)
-                        .background(.ultraThinMaterial, in: Capsule())
-                }
-                if let errorMessage = playback.errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                        .padding(10)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        .padding(12)
-                }
             }
+            .frame(width: geometry.size.width, height: geometry.size.height)
             .clipped()
         }
         .task(id: track.identityKey) {
@@ -88,95 +96,6 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
         }
         .onDisappear {
             playback.stop()
-        }
-    }
-}
-
-struct BilibiliNowPlayingPartPicker: View {
-    let track: Track
-    @State private var video: BilibiliVideo?
-    @State private var isLoading = false
-    @State private var errorMessage: String?
-    @State private var requestID = UUID()
-
-    private var selectedPart: BilibiliVideo.Part? {
-        guard let reference = track.platformSong?.bilibili else { return nil }
-        return video?.parts.first(where: { $0.cid == reference.cid })
-    }
-
-    var body: some View {
-        Group {
-            if let video, !video.parts.isEmpty {
-                Menu {
-                    ForEach(video.parts) { part in
-                        Button {
-                            do {
-                                try BilibiliPlaybackController.shared.play(video: video, part: part)
-                            } catch {
-                                ToastCenter.shared.show(error.localizedDescription)
-                            }
-                        } label: {
-                            if selectedPart?.id == part.id {
-                                Label("\(part.page). \(part.title)", systemImage: "checkmark")
-                            } else {
-                                Text("\(part.page). \(part.title)")
-                            }
-                        }
-                    }
-                } label: {
-                    Label(
-                        selectedPart.map { "P\($0.page)/\(video.parts.count)" } ?? "选集",
-                        systemImage: "list.number"
-                    )
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(.ultraThinMaterial, in: Capsule())
-                }
-                .accessibilityLabel("选择视频分 P")
-            } else if isLoading {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(.white)
-                    .padding(8)
-                    .background(.ultraThinMaterial, in: Circle())
-            } else if video != nil {
-                Label("暂无可选分 P", systemImage: "list.number")
-                    .font(.caption2)
-                    .foregroundStyle(.white)
-                    .padding(8)
-                    .background(.ultraThinMaterial, in: Capsule())
-            } else if let errorMessage {
-                Label("选集加载失败：\(errorMessage)", systemImage: "exclamationmark.triangle")
-                    .font(.caption2)
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .padding(8)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
-            }
-        }
-        .task(id: track.identityKey) {
-            guard let reference = track.platformSong?.bilibili else { return }
-            let request = UUID()
-            requestID = request
-            video = nil
-            isLoading = true
-            errorMessage = nil
-            defer {
-                if requestID == request { isLoading = false }
-            }
-            do {
-                let result = try await BilibiliIOSAPI.shared.video(bvid: reference.bvid)
-                try Task.checkCancellation()
-                guard requestID == request else { return }
-                video = result
-            } catch is CancellationError {
-                return
-            } catch {
-                guard requestID == request else { return }
-                errorMessage = error.localizedDescription
-            }
         }
     }
 }
@@ -214,7 +133,7 @@ struct BilibiliNowPlayingMetadata: View {
                         }
                         Label(BilibiliMetadataFormat.duration(video.totalDuration), systemImage: "clock")
                         Spacer(minLength: 4)
-                        if !video.parts.isEmpty {
+                        if video.parts.count > 1 {
                             Menu {
                                 ForEach(video.parts) { part in
                                     Button {
@@ -298,8 +217,11 @@ private final class BilibiliVideoPlayback: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var isReady = false
     @Published private(set) var errorMessage: String?
+    @Published private(set) var videoSize = CGSize(width: 16, height: 9)
 
     private var itemObservation: NSKeyValueObservation?
+    private var presentationSizeObservation: NSKeyValueObservation?
+    private var readinessTimeoutTask: Task<Void, Never>?
     private var requestID = UUID()
     private var latestProgress: TimeInterval = 0
     private var latestIsPlaying = false
@@ -463,6 +385,9 @@ private final class BilibiliVideoPlayback: ObservableObject {
 
     private func installPlayer(_ item: AVPlayerItem, request: UUID) {
         itemObservation = nil
+        presentationSizeObservation = nil
+        readinessTimeoutTask?.cancel()
+        readinessTimeoutTask = nil
         player?.pause()
         player?.replaceCurrentItem(with: nil)
 
@@ -481,6 +406,9 @@ private final class BilibiliVideoPlayback: ObservableObject {
                 guard let self, self.requestID == request,
                       let currentItem = self.player?.currentItem, currentItem === item else { return }
                 if ready {
+                    self.updateVideoSize(item.presentationSize)
+                    self.readinessTimeoutTask?.cancel()
+                    self.readinessTimeoutTask = nil
                     self.isLoading = false
                     self.isReady = true
                     self.synchronize(progress: self.latestProgress, isPlaying: self.latestIsPlaying, force: true)
@@ -489,10 +417,32 @@ private final class BilibiliVideoPlayback: ObservableObject {
                 }
             }
         }
+        presentationSizeObservation = item.observe(\.presentationSize, options: [.initial, .new]) { [weak self] item, _ in
+            let size = item.presentationSize
+            Task { @MainActor [weak self] in
+                guard let self, self.requestID == request,
+                      self.player?.currentItem === item else { return }
+                self.updateVideoSize(size)
+            }
+        }
+        readinessTimeoutTask = Task { @MainActor [weak self, weak player] in
+            do { try await Task.sleep(for: .seconds(10)) }
+            catch { return }
+            guard let self, let player, self.player === player,
+                  self.requestID == request, !self.isReady else { return }
+            self.retryVideoSource(request: request, reason: "视频加载超时")
+        }
         synchronize(progress: latestProgress, isPlaying: latestIsPlaying, force: true)
     }
 
+    private func updateVideoSize(_ size: CGSize) {
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return }
+        videoSize = size
+    }
+
     private func retryVideoSource(request: UUID, reason: String) {
+        readinessTimeoutTask?.cancel()
+        readinessTimeoutTask = nil
         isLoading = false
         isReady = false
         player?.pause()
@@ -595,6 +545,9 @@ private final class BilibiliVideoPlayback: ObservableObject {
         synchronizationTask?.cancel()
         synchronizationTask = nil
         itemObservation = nil
+        presentationSizeObservation = nil
+        readinessTimeoutTask?.cancel()
+        readinessTimeoutTask = nil
         streamURLs = []
         streamIndex = 0
         currentSource = .progressive
@@ -606,6 +559,7 @@ private final class BilibiliVideoPlayback: ObservableObject {
         player = nil
         isLoading = false
         isReady = false
+        videoSize = CGSize(width: 16, height: 9)
         errorMessage = nil
         isSeeking = false
     }

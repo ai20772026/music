@@ -28,6 +28,7 @@ struct BilibiliVideo: Identifiable, Hashable {
     var playCount: Int64
     var publishedAt: Date? = nil
     var parts: [Part] = []
+    var partCount: Int? = nil
     var season: [Part] = []
     var requestedPage = 1
 
@@ -407,6 +408,7 @@ final class BilibiliIOSAPI {
               let id = data["bvid"] as? String, let aid = Self.int64(data["aid"]),
               let owner = data["owner"] as? [String: Any],
               let pages = data["pages"] as? [[String: Any]] else { throw BilibiliAPIError.invalidResponse }
+        let parts = pages.compactMap(Self.partFromPage)
         let sections = (data["ugc_season"] as? [String: Any])?["sections"] as? [[String: Any]] ?? []
         let episodes = sections.flatMap { $0["episodes"] as? [[String: Any]] ?? [] }
         let season = episodes.compactMap(Self.partFromEpisode)
@@ -422,7 +424,8 @@ final class BilibiliIOSAPI {
             duration: TimeInterval(Self.int64(data["duration"]) ?? 0),
             playCount: Self.int64((data["stat"] as? [String: Any])?["view"]) ?? 0,
             publishedAt: Self.int64(data["pubdate"]).map { Date(timeIntervalSince1970: TimeInterval($0)) },
-            parts: pages.compactMap(Self.partFromPage),
+            parts: parts,
+            partCount: parts.count,
             season: season
         )
     }
@@ -1428,7 +1431,8 @@ final class BilibiliIOSAPI {
                              duration: duration, playCount: int64(item["play"] ?? stats?["view"]) ?? 0,
                              publishedAt: int64(item["pubdate"] ?? item["created"])
                                 .map { Date(timeIntervalSince1970: TimeInterval($0)) },
-                             parts: parts)
+                             parts: parts,
+                             partCount: int64(item["videos"]).flatMap { Int(exactly: $0) })
     }
 
     private static func videoFromDynamic(_ item: [String: Any], author: [String: Any]?) -> BilibiliVideo? {
