@@ -604,8 +604,7 @@ struct SearchView: View {
         if case .bilibili = session.scope {
             BilibiliPlatformSearchResultsView(
                 query: searchText,
-                searchTab: bilibiliSearchTab,
-                usesSearchResultOrder: true
+                searchTab: bilibiliSearchTab
             )
         } else {
             regularMusicSearchResults

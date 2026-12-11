@@ -743,7 +743,7 @@ struct NowPlayingView: View {
     ) -> some View {
         if portraitArtworkPageFrame.width > 0 {
             let usesAnimatedArtwork = expanded && portraitUsesAnimatedArtwork
-            let showsVideo = expanded && usesBilibiliVideoArtwork
+            let showsVideo = usesBilibiliVideoArtwork
             let presentation = portraitArtworkPresentationFrame(
                 expanded: expanded,
                 headerLeading: headerLeading,
@@ -1608,6 +1608,17 @@ struct NowPlayingView: View {
             }
             #else
             artwork
+            #endif
+        }
+        .overlay(alignment: .topTrailing) {
+            #if os(iOS)
+            if !showsVideo,
+               let track = player.currentTrack,
+               track.isBilibili,
+               (track.platformSong?.bilibili?.cid ?? 0) > 0 {
+                BilibiliNowPlayingPartPicker(track: track)
+                    .padding(10)
+            }
             #endif
         }
         .animation(.easeInOut(duration: 0.18), value: showsVideo)

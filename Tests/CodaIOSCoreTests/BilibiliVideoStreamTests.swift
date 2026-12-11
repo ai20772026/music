@@ -109,6 +109,20 @@ struct BilibiliVideoStreamTests {
         #expect(try BilibiliIOSAPI.progressiveVideoURL(from: response) == expected)
     }
 
+    @Test func progressiveVideoFallbackKeepsMultipleSegmentsInOrder() throws {
+        let first = try #require(URL(string: "https://video.example/part-1.mp4"))
+        let second = try #require(URL(string: "https://video.example/part-2.mp4"))
+        let response: [String: Any] = [
+            "format": "mp4",
+            "durl": [
+                ["url": first.absoluteString],
+                ["url": second.absoluteString],
+            ],
+        ]
+
+        #expect(try BilibiliIOSAPI.progressiveVideoSegments(from: response) == [[first], [second]])
+    }
+
     @Test func creatorVideoRequestsUseSignedBilibiliPagingParameters() throws {
         let url = try BilibiliIOSAPI.makeCreatorVideosURL(mid: 42, page: 2, pageSize: 99, salt: "test-salt")
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
