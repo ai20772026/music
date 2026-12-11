@@ -12,7 +12,7 @@ struct AnimatedArtworkResult: Codable, Equatable {
 
     var squareURL: URL? { url }
     var tallURL: URL? { urlTall }
-    var preferredURL: URL? { url ?? urlTall }
+    var preferredURL: URL? { urlTall ?? url }
 }
 
 enum AnimatedArtworkAPIError: LocalizedError {
@@ -309,6 +309,56 @@ final class AnimatedArtworkAPI {
         }
         guard let url = components.url else { throw URLError(.badURL) }
         return url
+    }
+
+    static func preferredPortraitVariantURL(in manifest: String, baseURL: URL) -> URL? {
+        struct Variant {
+            let url: URL
+            let width: Int
+            let height: Int
+            let bandwidth: Int
+        }
+
+        let lines = manifest.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        var variants: [Variant] = []
+        for index in lines.indices where lines[index].hasPrefix("#EXT-X-STREAM-INF:") {
+            let attributes = lines[index]
+                .dropFirst("#EXT-X-STREAM-INF:".count)
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard let resolutionAttribute = attributes.first(where: { $0.hasPrefix("RESOLUTION=") }) else {
+                continue
+            }
+            let resolution = resolutionAttribute.dropFirst("RESOLUTION=".count)
+            guard let separator = resolution.firstIndex(of: "x"),
+                  let width = Int(resolution[..<separator]),
+                  let height = Int(resolution[resolution.index(after: separator)...]),
+                  width > 0, height > 0, width <= 16_384, height <= 16_384 else { continue }
+            let bandwidth = attributes.first(where: { $0.hasPrefix("BANDWIDTH=") })
+                .flatMap { Int($0.dropFirst("BANDWIDTH=".count)) } ?? 0
+            let uriIndex = lines.index(after: index)
+            guard uriIndex < lines.endIndex,
+                  !lines[uriIndex].hasPrefix("#"),
+                  let url = URL(string: lines[uriIndex], relativeTo: baseURL)?.absoluteURL else {
+                continue
+            }
+            variants.append(Variant(url: url, width: width, height: height, bandwidth: bandwidth))
+        }
+
+        let portraitVariants = variants.filter { $0.height > $0.width }
+        let candidates = portraitVariants.isEmpty ? variants : portraitVariants
+        let withinTarget = candidates.filter { $0.width <= 2048 && $0.height <= 2732 }
+        guard !withinTarget.isEmpty else { return nil }
+        let preferredVariant = withinTarget.max {
+            let leftPixels = $0.width * $0.height
+            let rightPixels = $1.width * $1.height
+            return leftPixels == rightPixels
+                ? $0.bandwidth < $1.bandwidth
+                : leftPixels < rightPixels
+        }
+        return preferredVariant?.url
     }
 
     static func makeSongSearchURL(artist: String, title: String, album: String? = nil) throws -> URL {

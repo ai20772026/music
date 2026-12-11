@@ -18,8 +18,6 @@ struct NowPlayingPortraitArtwork: View {
     var isFullBleed = false
     var showsStillImage = true
 
-    @State private var bounceScale: CGFloat = 1
-
     var body: some View {
         Group {
             if isFullBleed {
@@ -30,13 +28,8 @@ struct NowPlayingPortraitArtwork: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .scaleEffect(bounceScale)
         .shadow(color: .black.opacity(shadowOpacity), radius: shadowRadius, y: shadowOffset)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isPlaying)
-        .task(id: shouldBounce) { await animateBounce() }
-        .onChange(of: reduceMotion) { reduced in
-            if reduced { resetBounce() }
-        }
     }
 
     private var artworkContent: some View {
@@ -61,7 +54,7 @@ struct NowPlayingPortraitArtwork: View {
                     fallbackURL: animatedArtworkFallbackURL,
                     isPlaying: true,
                     reloadID: animatedArtworkRevision,
-                    fitsFrame: !isFullBleed,
+                    fitsFrame: false,
                     restartOnForeground: true
                 )
             }
@@ -82,58 +75,28 @@ struct NowPlayingPortraitArtwork: View {
                 Color.white
             }
         }
+        .clipped()
     }
 
-    private var shouldBounce: Bool { isArtworkPage && !isFullBleed && isPlaying && !reduceMotion }
     private var shadowOpacity: Double { isArtworkPage && !isFullBleed ? (isPlaying ? 0.34 : 0.18) : 0 }
     private var shadowRadius: CGFloat { isArtworkPage && !isFullBleed ? (isPlaying ? 26 : 14) : 0 }
     private var shadowOffset: CGFloat { isArtworkPage && !isFullBleed ? (isPlaying ? 15 : 8) : 0 }
-
-    private func resetBounce() {
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { bounceScale = 1 }
-    }
-
-    private func animateBounce() async {
-        resetBounce()
-        guard shouldBounce else { return }
-        await Task.yield()
-        guard !Task.isCancelled else { return }
-        withAnimation(.easeOut(duration: 0.17)) { bounceScale = 1.055 }
-        do { try await Task.sleep(for: .milliseconds(170)) }
-        catch { return }
-        guard !Task.isCancelled else { return }
-        if #available(iOS 17, *) {
-            withAnimation(.spring(duration: 0.42, bounce: 0.24)) { bounceScale = 1 }
-        } else {
-            // iOS 16 has no duration/bounce spring API.
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.76)) { bounceScale = 1 }
-        }
-    }
 }
 
-struct PortraitArtworkFrameKey: PreferenceKey {
-    static let defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if next.width > 0, next.height > 0 { value = next }
-    }
+struct PortraitArtworkLayoutFrames: Equatable {
+    var artwork: CGRect = .zero
+    var video: CGRect = .zero
+    var metadata: CGRect = .zero
 }
 
-struct PortraitArtworkVideoFrameKey: PreferenceKey {
-    static let defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if next.width > 0, next.height > 0 { value = next }
-    }
-}
+struct PortraitArtworkLayoutFramesKey: PreferenceKey {
+    static let defaultValue = PortraitArtworkLayoutFrames()
 
-struct PortraitArtworkMetadataFrameKey: PreferenceKey {
-    static let defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+    static func reduce(value: inout PortraitArtworkLayoutFrames, nextValue: () -> PortraitArtworkLayoutFrames) {
         let next = nextValue()
-        if next.width > 0, next.height > 0 { value = next }
+        if next.artwork.width > 0, next.artwork.height > 0 { value.artwork = next.artwork }
+        if next.video.width > 0, next.video.height > 0 { value.video = next.video }
+        if next.metadata.width > 0, next.metadata.height > 0 { value.metadata = next.metadata }
     }
 }
 

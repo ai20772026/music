@@ -1,5 +1,7 @@
+import Foundation
 import AVFoundation
 import CoreVideo
+import OSLog
 import QuartzCore
 import SwiftUI
 
@@ -34,6 +36,7 @@ struct AnimatedArtworkVideo: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
         .onAppear {
             let isActive = UIApplication.shared.applicationState == .active
             applicationIsActive = isActive
@@ -138,6 +141,9 @@ private final class AnimatedArtworkPlayback: ObservableObject {
     private var sampledVideoFrameCount = 0
     private var shouldPlay = false
     private var preferredPeakBitRate: Double = 0
+    private var manifestTask: Task<Void, Never>?
+    private var manifestRequestID = UUID()
+    private let logger = Logger(subsystem: "Coda", category: "AnimatedArtworkPlayback")
 
     func configure(url: URL, fallbackURL: URL?, shouldPlay: Bool, preferredPeakBitRate: Double) {
         self.preferredPeakBitRate = preferredPeakBitRate
@@ -145,57 +151,90 @@ private final class AnimatedArtworkPlayback: ObservableObject {
             stop()
             currentURL = url
             self.fallbackURL = fallbackURL
-            let item = AVPlayerItem(url: url)
-            item.preferredMaximumResolution = CGSize(width: 2048, height: 2732)
-            item.preferredForwardBufferDuration = 1.5
-            if preferredPeakBitRate > 0 {
-                item.preferredPeakBitRate = preferredPeakBitRate
-            }
-            let videoOutput = AVPlayerItemVideoOutput(pixelBufferAttributes: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
-            ])
-            item.add(videoOutput)
-            self.videoOutput = videoOutput
-            let player = AVPlayer(playerItem: item)
-            player.isMuted = true
-            player.volume = 0
-            player.actionAtItemEnd = .none
-            self.player = player
-            itemObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
-                Task { @MainActor [weak self] in
-                    guard let self, self.player?.currentItem === item else { return }
-                    let isReady = item.status == .readyToPlay
-                    if item.status == .failed,
-                       let fallbackURL = self.fallbackURL,
-                       fallbackURL != self.currentURL {
-                        self.restart(
-                            url: fallbackURL,
-                            fallbackURL: nil,
-                            shouldPlay: self.shouldPlay,
-                            preferredPeakBitRate: preferredPeakBitRate
-                        )
-                        return
-                    }
-                    guard isReady, self.shouldPlay,
-                          let player = self.player else { return }
-                    player.playImmediately(atRate: 1)
-                    if let videoOutput = self.videoOutput { self.startFrameMonitoring(videoOutput) }
-                }
-            }
-            endObserver = NotificationCenter.default.addObserver(
-                forName: .AVPlayerItemDidPlayToEndTime,
-                object: item,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    guard let self, self.shouldPlay, let player = self.player else { return }
-                    self.seekToStartAndPlay(player)
-                }
+            let requestID = UUID()
+            manifestRequestID = requestID
+            manifestTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let playbackURL = await self.preferredPlaybackURL(for: url)
+                guard !Task.isCancelled,
+                      self.currentURL == url,
+                      self.manifestRequestID == requestID else { return }
+                self.manifestTask = nil
+                self.installPlayer(at: playbackURL, preferredPeakBitRate: preferredPeakBitRate)
             }
         } else {
             self.fallbackURL = fallbackURL
         }
         setPlaying(shouldPlay)
+    }
+
+    private func preferredPlaybackURL(for url: URL) async -> URL {
+        do {
+            var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 8)
+            request.setValue("application/vnd.apple.mpegurl", forHTTPHeaderField: "Accept")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let response = response as? HTTPURLResponse,
+                  (200..<300).contains(response.statusCode),
+                  data.count <= 1_000_000,
+                  let manifest = String(data: data, encoding: .utf8) else {
+                throw URLError(.badServerResponse)
+            }
+            return AnimatedArtworkAPI.preferredPortraitVariantURL(in: manifest, baseURL: url) ?? url
+        } catch {
+            guard !Task.isCancelled else { return url }
+            logger.error("Could not inspect animated artwork HLS variants: \(error.localizedDescription, privacy: .public)")
+            return url
+        }
+    }
+
+    private func installPlayer(at url: URL, preferredPeakBitRate: Double) {
+        let item = AVPlayerItem(url: url)
+        item.preferredMaximumResolution = CGSize(width: 2048, height: 2732)
+        item.preferredForwardBufferDuration = 1.5
+        if preferredPeakBitRate > 0 {
+            item.preferredPeakBitRate = preferredPeakBitRate
+        }
+        let videoOutput = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ])
+        item.add(videoOutput)
+        self.videoOutput = videoOutput
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        player.volume = 0
+        player.actionAtItemEnd = .none
+        self.player = player
+        itemObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.player?.currentItem === item else { return }
+                let isReady = item.status == .readyToPlay
+                if item.status == .failed,
+                   let fallbackURL = self.fallbackURL,
+                   fallbackURL != self.currentURL {
+                    self.restart(
+                        url: fallbackURL,
+                        fallbackURL: nil,
+                        shouldPlay: self.shouldPlay,
+                        preferredPeakBitRate: preferredPeakBitRate
+                    )
+                    return
+                }
+                guard isReady, self.shouldPlay,
+                      let player = self.player else { return }
+                player.playImmediately(atRate: 1)
+                if let videoOutput = self.videoOutput { self.startFrameMonitoring(videoOutput) }
+            }
+        }
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.shouldPlay, let player = self.player else { return }
+                self.seekToStartAndPlay(player)
+            }
+        }
     }
 
     func setPlaying(_ shouldPlay: Bool) {
@@ -232,6 +271,10 @@ private final class AnimatedArtworkPlayback: ObservableObject {
         let activeURL = currentURL ?? url
         let activeFallbackURL = activeURL == url ? fallbackURL : nil
         guard let player, let item = player.currentItem else {
+            if manifestTask != nil {
+                self.shouldPlay = true
+                return
+            }
             restart(url: activeURL, fallbackURL: activeFallbackURL, shouldPlay: true,
                     preferredPeakBitRate: preferredPeakBitRate)
             return
@@ -414,6 +457,9 @@ private final class AnimatedArtworkPlayback: ObservableObject {
 
     func stop() {
         seekGeneration += 1
+        manifestRequestID = UUID()
+        manifestTask?.cancel()
+        manifestTask = nil
         frameMonitoringTask?.cancel()
         frameMonitoringTask = nil
         resumeVerificationTask?.cancel()
@@ -445,6 +491,7 @@ private struct AnimatedArtworkPlayerLayer: UIViewRepresentable {
     func makeUIView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
         view.backgroundColor = .clear
+        view.clipsToBounds = true
         view.playerLayer.videoGravity = fitsFrame ? .resizeAspect : .resizeAspectFill
         view.playerLayer.player = player
         return view

@@ -94,7 +94,7 @@ struct AnimatedArtworkAPITests {
         #expect(result.urlTall?.absoluteString == "https://cdn.example/tall.m3u8")
         #expect(result.squareURL == result.url)
         #expect(result.tallURL == result.urlTall)
-        #expect(result.preferredURL == result.url)
+        #expect(result.preferredURL == result.urlTall)
     }
 
     @Test func fallsBackToTallVariantWhenSquareIsMissing() throws {
@@ -103,6 +103,45 @@ struct AnimatedArtworkAPITests {
 
         #expect(result.url == nil)
         #expect(result.preferredURL?.absoluteString == "https://cdn.example/tall.m3u8")
+    }
+
+    @Test func usesDefaultArtworkWhenTallVariantIsMissing() throws {
+        let data = Data(#"{"url":"https://cdn.example/default.m3u8"}"#.utf8)
+        let result = try JSONDecoder().decode(AnimatedArtworkResult.self, from: data)
+
+        #expect(result.urlTall == nil)
+        #expect(result.preferredURL?.absoluteString == "https://cdn.example/default.m3u8")
+    }
+
+    @Test func prefersHighestPortraitHLSVariantWithinTallArtworkResolution() throws {
+        let manifest = """
+        #EXTM3U
+        #EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1080x1440
+        1080/playlist.m3u8
+        #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=2048x2732
+        2048/playlist.m3u8
+        #EXT-X-STREAM-INF:BANDWIDTH=9000000,RESOLUTION=2560x1440
+        2560/playlist.m3u8
+        #EXT-X-STREAM-INF:BANDWIDTH=7000000,RESOLUTION=2160x2880
+        2160/playlist.m3u8
+        """
+        let baseURL = try #require(URL(string: "https://cdn.example/tall/master.m3u8"))
+
+        let variant = AnimatedArtworkAPI.preferredPortraitVariantURL(in: manifest, baseURL: baseURL)
+
+        #expect(variant?.absoluteString == "https://cdn.example/tall/2048/playlist.m3u8")
+    }
+
+    @Test func leavesMediaPlaylistUnchangedWhenItHasNoVariants() throws {
+        let manifest = """
+        #EXTM3U
+        #EXTINF:5.0,
+        segment.ts
+        #EXT-X-ENDLIST
+        """
+        let baseURL = try #require(URL(string: "https://cdn.example/tall/media.m3u8"))
+
+        #expect(AnimatedArtworkAPI.preferredPortraitVariantURL(in: manifest, baseURL: baseURL) == nil)
     }
 
     @Test func rejectsSearchesWithoutArtistOrAlbum() {

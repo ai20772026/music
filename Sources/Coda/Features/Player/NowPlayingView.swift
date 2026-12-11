@@ -305,6 +305,7 @@ struct NowPlayingView: View {
 
     private var portraitUsesAnimatedArtworkLayout: Bool {
         !usesBilibiliVideoArtwork
+            && player.currentTrack?.isBilibili != true
             && settings.animatedArtworkEnabled
             && !reducePlayerMotion
     }
@@ -587,41 +588,36 @@ struct NowPlayingView: View {
                 expanded: showsArtwork,
                 headerLeading: (width - contentWidth) / 2,
                 viewportWidth: size.width,
+                viewportHeight: size.height,
                 topSafeAreaInset: topSafeAreaInset
             )
         }
         .coordinateSpace(name: "NowPlayingPortraitArtwork")
-        .onPreferenceChange(PortraitArtworkFrameKey.self) { frame in
-            guard frame.width > 0, frame.height > 0,
-                  frame.minX.isFinite, frame.minY.isFinite,
-                  frame.width.isFinite, frame.height.isFinite else { return }
-            if abs(frame.minX - portraitArtworkPageFrame.minX) > 0.5
-                || abs(frame.minY - portraitArtworkPageFrame.minY) > 0.5
-                || abs(frame.width - portraitArtworkPageFrame.width) > 0.5
-                || abs(frame.height - portraitArtworkPageFrame.height) > 0.5 {
-                portraitArtworkPageFrame = frame
+        .onPreferenceChange(PortraitArtworkLayoutFramesKey.self) { frames in
+            let measuredFrames = [frames.artwork, frames.video, frames.metadata]
+            guard measuredFrames.allSatisfy({
+                $0.width > 0 && $0.height > 0 &&
+                $0.minX.isFinite && $0.minY.isFinite &&
+                $0.width.isFinite && $0.height.isFinite
+            }) else { return }
+            let changed = zip(
+                [portraitArtworkPageFrame, portraitArtworkVideoFrame, portraitArtworkMetadataFrame],
+                measuredFrames
+            ).contains { pair in
+                let current = pair.0
+                let measured = pair.1
+                return abs(current.minX - measured.minX) > 0.5
+                    || abs(current.minY - measured.minY) > 0.5
+                    || abs(current.width - measured.width) > 0.5
+                    || abs(current.height - measured.height) > 0.5
             }
-        }
-        .onPreferenceChange(PortraitArtworkVideoFrameKey.self) { frame in
-            guard frame.width > 0, frame.height > 0,
-                  frame.minX.isFinite, frame.minY.isFinite,
-                  frame.width.isFinite, frame.height.isFinite else { return }
-            if abs(frame.minX - portraitArtworkVideoFrame.minX) > 0.5
-                || abs(frame.minY - portraitArtworkVideoFrame.minY) > 0.5
-                || abs(frame.width - portraitArtworkVideoFrame.width) > 0.5
-                || abs(frame.height - portraitArtworkVideoFrame.height) > 0.5 {
-                portraitArtworkVideoFrame = frame
-            }
-        }
-        .onPreferenceChange(PortraitArtworkMetadataFrameKey.self) { frame in
-            guard frame.width > 0, frame.height > 0,
-                  frame.minX.isFinite, frame.minY.isFinite,
-                  frame.width.isFinite, frame.height.isFinite else { return }
-            if abs(frame.minX - portraitArtworkMetadataFrame.minX) > 0.5
-                || abs(frame.minY - portraitArtworkMetadataFrame.minY) > 0.5
-                || abs(frame.width - portraitArtworkMetadataFrame.width) > 0.5
-                || abs(frame.height - portraitArtworkMetadataFrame.height) > 0.5 {
-                portraitArtworkMetadataFrame = frame
+            guard changed else { return }
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                portraitArtworkPageFrame = frames.artwork
+                portraitArtworkVideoFrame = frames.video
+                portraitArtworkMetadataFrame = frames.metadata
             }
         }
         .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34)
@@ -690,8 +686,10 @@ struct NowPlayingView: View {
                     GeometryReader { artwork in
                         if measuresArtwork {
                             Color.clear.preference(
-                                key: PortraitArtworkVideoFrameKey.self,
-                                value: artwork.frame(in: .named("NowPlayingPortraitArtwork"))
+                                key: PortraitArtworkLayoutFramesKey.self,
+                                value: PortraitArtworkLayoutFrames(
+                                    video: artwork.frame(in: .named("NowPlayingPortraitArtwork"))
+                                )
                             )
                         }
                     }
@@ -700,8 +698,12 @@ struct NowPlayingView: View {
                         .background {
                             if measuresArtwork {
                                 GeometryReader { geometry in
-                                    Color.clear.preference(key: PortraitArtworkFrameKey.self,
-                                        value: geometry.frame(in: .named("NowPlayingPortraitArtwork")))
+                                    Color.clear.preference(
+                                        key: PortraitArtworkLayoutFramesKey.self,
+                                        value: PortraitArtworkLayoutFrames(
+                                            artwork: geometry.frame(in: .named("NowPlayingPortraitArtwork"))
+                                        )
+                                    )
                                 }
                             }
                         }
@@ -738,8 +740,10 @@ struct NowPlayingView: View {
             if measuresArtwork {
                 GeometryReader { metadata in
                     Color.clear.preference(
-                        key: PortraitArtworkMetadataFrameKey.self,
-                        value: metadata.frame(in: .named("NowPlayingPortraitArtwork"))
+                        key: PortraitArtworkLayoutFramesKey.self,
+                        value: PortraitArtworkLayoutFrames(
+                            metadata: metadata.frame(in: .named("NowPlayingPortraitArtwork"))
+                        )
                     )
                 }
             }
@@ -753,6 +757,7 @@ struct NowPlayingView: View {
         expanded: Bool,
         headerLeading: CGFloat,
         viewportWidth: CGFloat,
+        viewportHeight: CGFloat,
         topSafeAreaInset: CGFloat
     ) -> some View {
         if portraitArtworkPageFrame.width > 0 {
@@ -763,6 +768,7 @@ struct NowPlayingView: View {
                 expanded: expanded,
                 headerLeading: headerLeading,
                 viewportWidth: viewportWidth,
+                viewportHeight: viewportHeight,
                 topSafeAreaInset: topSafeAreaInset
             )
             let displayedFrame = presentation.frame
@@ -822,6 +828,7 @@ struct NowPlayingView: View {
         expanded: Bool,
         headerLeading: CGFloat,
         viewportWidth: CGFloat,
+        viewportHeight: CGFloat,
         topSafeAreaInset: CGFloat
     ) -> (frame: CGRect, isFullBleed: Bool) {
         let usesAnimatedArtwork = expanded && portraitUsesAnimatedArtworkLayout
@@ -830,18 +837,16 @@ struct NowPlayingView: View {
             : portraitArtworkPageFrame
         let layoutTopPadding: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 64 : 34
         let topBleed = layoutTopPadding + topSafeAreaInset
-        let fullBleedTop = artworkFrame.minY - topBleed
-        let fullBleedBottom = max(
-            artworkFrame.maxY,
-            portraitArtworkMetadataFrame.height > 0
-                ? portraitArtworkMetadataFrame.maxY
-                : artworkFrame.maxY
+        let fullBleedTop = min(max(artworkFrame.minY - topBleed, 0), viewportHeight)
+        let fullBleedBottom = min(
+            max(portraitArtworkMetadataFrame.maxY, fullBleedTop),
+            viewportHeight
         )
         let fullBleedFrame = CGRect(
             x: 0,
             y: fullBleedTop,
             width: viewportWidth,
-            height: fullBleedBottom - fullBleedTop
+            height: max(0, fullBleedBottom - fullBleedTop)
         )
         let videoAspectRatio = portraitBilibiliVideoSize.width / portraitBilibiliVideoSize.height
         let videoWidth = min(viewportWidth, portraitArtworkPageFrame.width)
@@ -1620,7 +1625,9 @@ struct NowPlayingView: View {
                     .transition(.opacity)
             }
             #if os(iOS)
-            if !videoAsArtwork, let animatedArtworkURL = artworkStore.animatedArtworkURL ?? artworkStore.animatedArtworkTallURL {
+            if !videoAsArtwork,
+               player.currentTrack?.isBilibili != true,
+               let animatedArtworkURL = artworkStore.animatedArtworkURL ?? artworkStore.animatedArtworkTallURL {
                 AnimatedArtworkVideo(
                     url: animatedArtworkURL,
                     fallbackURL: artworkStore.animatedArtworkURL == nil
