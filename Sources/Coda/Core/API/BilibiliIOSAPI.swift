@@ -1017,9 +1017,12 @@ final class BilibiliIOSAPI {
                     let seconds = Int(line[secondRange]) ?? 0
                     let fractionRange = Range(match.range(at: 4), in: line)
                     let fraction = fractionRange.flatMap { Int(line[$0]) } ?? 0
+                    let fractionDigits = fractionRange.map {
+                        line.distance(from: $0.lowerBound, to: $0.upperBound)
+                    } ?? 0
                     let fractionScale: TimeInterval = {
-                        guard let fractionRange else { return 1 }
-                        return fractionRange.count == 1 ? 10 : (fractionRange.count == 2 ? 100 : 1_000)
+                        guard fractionDigits > 0 else { return 1 }
+                        return fractionDigits == 1 ? 10 : (fractionDigits == 2 ? 100 : 1_000)
                     }()
                     let nextStart = matches.indices.contains(index + 1)
                         ? matches[index + 1].range.location
