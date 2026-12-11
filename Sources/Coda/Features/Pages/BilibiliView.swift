@@ -1139,7 +1139,14 @@ final class BilibiliPlaybackController {
     private func playableVideo(_ video: BilibiliVideo) async throws -> BilibiliVideo {
         let selectedPart = video.parts.first(where: { $0.page == video.requestedPage })
             ?? video.parts.first
-        guard (selectedPart?.cid ?? 0) <= 0 else { return video }
+        guard let selectedPart, selectedPart.cid > 0,
+              video.playbackDuration(for: selectedPart) > 1 else {
+            return try await detailedVideo(video)
+        }
+        return video
+    }
+
+    private func detailedVideo(_ video: BilibiliVideo) async throws -> BilibiliVideo {
         var detailed = try await BilibiliIOSAPI.shared.video(bvid: video.bvid)
         detailed.requestedPage = video.requestedPage
         return detailed
@@ -1160,7 +1167,7 @@ final class BilibiliPlaybackController {
                                              value: "\(reference.bvid):\(reference.cid)")
         let name = part.title.isEmpty ? video.title : "\(video.title) · \(part.title)"
         let song = ProviderSong(id: id, name: name, artists: video.uploader, album: video.title,
-                                coverURL: video.coverURL, duration: part.duration, source: .bilibili,
+                                coverURL: video.coverURL, duration: video.playbackDuration(for: part), source: .bilibili,
                                 bilibili: reference)
         return try PlatformMusicAPI.shared.register(song)
     }

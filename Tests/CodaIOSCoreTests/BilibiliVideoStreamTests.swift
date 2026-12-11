@@ -211,6 +211,34 @@ struct BilibiliVideoStreamTests {
         #expect(video.selectionCount == 2)
     }
 
+    @Test func singlePartUsesVideoDurationWhenSearchPartDurationIsTruncated() {
+        let part = BilibiliVideo.Part(cid: 1, page: 1, title: "长视频", duration: 0.4)
+        let video = BilibiliVideo(
+            bvid: "BV1234567890", aid: 7, title: "长视频", description: "",
+            uploader: "UP 主", uploaderID: 42, coverURL: nil, duration: 7_200, playCount: 0,
+            parts: [part]
+        )
+
+        #expect(video.playbackDuration(for: part) == 7_200)
+        #expect(video.totalDuration == 7_200)
+    }
+
+    @Test func parsesOrderedBilibiliTimeSlicesWithValidRanges() {
+        #expect(BilibiliIOSAPI.videoChapters(from: []).isEmpty)
+
+        let chapters = BilibiliIOSAPI.videoChapters(from: [
+            ["from": 60.25, "to": 120.5, "content": "第二段"],
+            ["from": 0, "to": 60.25, "content": " 第一段 "],
+            ["from": 0, "to": 30, "content": "重复起点"],
+            ["from": 120, "to": 120, "content": "空区间"],
+            ["from": 130, "to": 160, "content": "  "],
+        ])
+
+        #expect(chapters.map(\.title) == ["第一段", "第二段"])
+        #expect(chapters.map(\.start) == [0, 60.25])
+        #expect(chapters.map(\.end) == [60.25, 120.5])
+    }
+
     @Test func rejectsMultipleUnsegmentedProgressiveStreams() {
         let response: [String: Any] = [
             "durl": [

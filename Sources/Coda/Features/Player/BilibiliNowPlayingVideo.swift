@@ -107,6 +107,7 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
 struct BilibiliNowPlayingMetadata: View {
     let track: Track
     @State private var video: BilibiliVideo?
+    @State private var chapters: [BilibiliChapter] = []
     @State private var errorMessage: String?
     @State private var isLoading = false
     @State private var requestID = UUID()
@@ -172,6 +173,21 @@ struct BilibiliNowPlayingMetadata: View {
                             }
                             .accessibilityLabel(video.season.count > 1 ? "选择视频选集" : "选择视频分 P")
                         }
+                        if !chapters.isEmpty {
+                            Menu {
+                                ForEach(chapters) { chapter in
+                                    Button {
+                                        PlayerService.shared.seek(to: chapter.start)
+                                    } label: {
+                                        Text("\(BilibiliMetadataFormat.duration(chapter.start)) · \(chapter.title)")
+                                    }
+                                }
+                            } label: {
+                                Label("选集 \(chapters.count)", systemImage: "list.number")
+                                    .lineLimit(1)
+                            }
+                            .accessibilityLabel("选择视频时间选集")
+                        }
                     }
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.66))
@@ -199,6 +215,7 @@ struct BilibiliNowPlayingMetadata: View {
             let request = UUID()
             requestID = request
             video = nil
+            chapters = []
             isLoading = true
             errorMessage = nil
             defer {
@@ -209,6 +226,13 @@ struct BilibiliNowPlayingMetadata: View {
                 try Task.checkCancellation()
                 guard requestID == request else { return }
                 video = result
+                let metadata = try await BilibiliIOSAPI.shared.chaptersAndSubtitles(
+                    bvid: reference.bvid,
+                    cid: reference.cid
+                )
+                try Task.checkCancellation()
+                guard requestID == request else { return }
+                chapters = metadata.chapters
             } catch is CancellationError {
                 return
             } catch {

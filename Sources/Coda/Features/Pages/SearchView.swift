@@ -1065,6 +1065,7 @@ private struct SearchResultsView: View {
     private var tabContent: some View {
         switch model.tab {
         case .all:
+            VStack(alignment: .leading, spacing: HomeLayout.sectionSpacing) {
             if !visibleSearchSongs.isEmpty {
                 VStack(alignment: .leading, spacing: HomeLayout.songHeaderSpacing) {
                     songsHeader
@@ -1153,6 +1154,7 @@ private struct SearchResultsView: View {
                     .frame(minHeight: 300)
             }
             #endif
+            }
         case .songs:
             songResults(visibleSearchSongs)
             songPageFooter

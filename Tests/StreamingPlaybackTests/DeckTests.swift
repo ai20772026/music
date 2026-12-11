@@ -18,6 +18,15 @@ final class DeckTests: XCTestCase {
         XCTAssertEqual(AudioPlaybackDeck.validatedDuration(274, referenceDuration: 0), 274)
     }
 
+    func testBilibiliFullVideoTimelineRejectsUnusuallyShortStreamDuration() {
+        XCTAssertNil(AudioPlaybackDeck.validatedDuration(
+            0.4, referenceDuration: 7_200, allowsShorterMedia: false))
+        XCTAssertEqual(AudioPlaybackDeck.validatedDuration(
+            7_000, referenceDuration: 7_200, allowsShorterMedia: false), 7_000)
+        XCTAssertEqual(AudioPlaybackDeck.validatedDuration(
+            30, referenceDuration: 273), 30)
+    }
+
     private func fixture(_ name: String, _ ext: String) -> URL {
         Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Fixtures")!
     }

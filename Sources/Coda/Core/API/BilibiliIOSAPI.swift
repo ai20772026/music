@@ -37,8 +37,19 @@ struct BilibiliVideo: Identifiable, Hashable {
     var selectionCount: Int {
         season.count > 1 ? season.count : max(partCount ?? 0, parts.count)
     }
+    func playbackDuration(for part: Part) -> TimeInterval {
+        if part.duration.isFinite, part.duration > 1 {
+            return part.duration
+        }
+        if parts.count == 1,
+           part.videoBVID == nil || part.videoBVID == bvid,
+           duration.isFinite, duration > 1 {
+            return duration
+        }
+        return part.duration.isFinite ? max(0, part.duration) : 0
+    }
     var totalDuration: TimeInterval {
-        let partsDuration = parts.reduce(0) { $0 + $1.duration }
+        let partsDuration = parts.reduce(0) { $0 + playbackDuration(for: $1) }
         return partsDuration > 0 ? partsDuration : duration
     }
 
@@ -120,8 +131,9 @@ struct BilibiliSubtitleLine: Identifiable, Hashable {
 
 struct BilibiliChapter: Identifiable, Hashable {
     let start: TimeInterval
+    let end: TimeInterval
     let title: String
-    var id: String { "\(start)-\(title)" }
+    var id: String { "\(start)-\(end)" }
 }
 
 enum BilibiliAPIError: LocalizedError {
@@ -952,13 +964,7 @@ final class BilibiliIOSAPI {
         guard let data = result["data"] as? [String: Any] else { throw BilibiliAPIError.invalidResponse }
         let chapterRows = (data["view_points"] as? [[String: Any]])
             ?? (data["chapter"] as? [[String: Any]] ?? [])
-        let chapters = chapterRows.compactMap { item -> BilibiliChapter? in
-            let rawStart = item["from"] ?? item["start_time"]
-            guard let rawStart, let time = Double(String(describing: rawStart)) else { return nil }
-            let title = Self.string(item["content"] ?? item["title"])
-            guard !title.isEmpty else { return nil }
-            return BilibiliChapter(start: time, title: title)
-        }
+        let chapters = Self.videoChapters(from: chapterRows)
         let subtitles = ((data["subtitle"] as? [String: Any])?["subtitles"] as? [[String: Any]] ?? []).compactMap { item -> (String, String)? in
             guard let language = item["lan_doc"] as? String,
                   let text = (item["subtitle_url"] as? String) ?? (item["subtitleUrl"] as? String),
@@ -966,6 +972,25 @@ final class BilibiliIOSAPI {
             return (language, text.hasPrefix("//") ? "https:" + text : text)
         }
         return (chapters, subtitles)
+    }
+
+    static func videoChapters(from rows: [[String: Any]]) -> [BilibiliChapter] {
+        var chapters = rows.compactMap { item -> BilibiliChapter? in
+            let rawStart = item["from"] ?? item["start_time"]
+            let rawEnd = item["to"] ?? item["end_time"]
+            guard let rawStart, let rawEnd,
+                  let start = Double(String(describing: rawStart)),
+                  let end = Double(String(describing: rawEnd)),
+                  start.isFinite, end.isFinite, start >= 0, end > start else { return nil }
+            let title = Self.string(item["content"] ?? item["title"])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { return nil }
+            return BilibiliChapter(start: start, end: end, title: title)
+        }
+        chapters.sort { $0.start < $1.start }
+        var seenStarts = Set<TimeInterval>()
+        chapters.removeAll { !seenStarts.insert($0.start).inserted }
+        return chapters
     }
 
     func subtitleLines(url: String) async throws -> [BilibiliSubtitleLine] {

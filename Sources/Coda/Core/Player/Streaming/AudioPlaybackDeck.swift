@@ -37,18 +37,34 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
         guard let player, !isSeeking, initialSeek == nil else { return nil }
         return finishedPosition ?? max(player.progress, 0)
     }
-    func playbackDuration(referenceDuration: TimeInterval) -> TimeInterval? {
-        Self.validatedDuration(player?.exactDuration, referenceDuration: referenceDuration)
+    func playbackDuration(
+        referenceDuration: TimeInterval,
+        allowsShorterMedia: Bool = true
+    ) -> TimeInterval? {
+        Self.validatedDuration(
+            player?.exactDuration,
+            referenceDuration: referenceDuration,
+            allowsShorterMedia: allowsShorterMedia
+        )
     }
 
     /// Some external streams contain bogus packet/frame counts. Even a parser's
     /// "exact" duration must agree with the catalog before replacing its clock.
     /// Shorter media remains valid (for example a 30-second preview).
-    static func validatedDuration(_ duration: TimeInterval?, referenceDuration: TimeInterval) -> TimeInterval? {
+    static func validatedDuration(
+        _ duration: TimeInterval?,
+        referenceDuration: TimeInterval,
+        allowsShorterMedia: Bool = true
+    ) -> TimeInterval? {
         guard let duration, duration.isFinite, duration > 0 else { return nil }
-        if referenceDuration.isFinite, referenceDuration > 0,
-           duration > referenceDuration + max(30, referenceDuration * 0.2) {
-            return nil
+        if referenceDuration.isFinite, referenceDuration > 0 {
+            if duration > referenceDuration + max(30, referenceDuration * 0.2) {
+                return nil
+            }
+            if !allowsShorterMedia,
+               duration < referenceDuration - max(2, referenceDuration * 0.05) {
+                return nil
+            }
         }
         return duration
     }
