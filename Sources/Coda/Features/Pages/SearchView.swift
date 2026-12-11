@@ -1111,8 +1111,8 @@ private struct SearchResultsView: View {
                     compact: true,
                     existingTracks: model.songs,
                     showsResults: false,
-                    onTracksChanged: { pluginTracks = $0 },
-                    onSearchStateChanged: { pluginSearchStates["songs"] = $0 }
+                    onSearchStateChanged: { pluginSearchStates["songs"] = $0 },
+                    onTracksChanged: { pluginTracks = $0 }
                 )
                 ExternalPluginCatalogSearchView(
                     query: model.query,

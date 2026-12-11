@@ -48,7 +48,7 @@ struct SearchIdentity {
     }
 
     static func artist(_ artist: ArtistSummary) -> SearchIdentity? {
-        artist(named: artist.name)
+        Self.artist(named: artist.name)
     }
 
     static func artist(named name: String) -> SearchIdentity? {
