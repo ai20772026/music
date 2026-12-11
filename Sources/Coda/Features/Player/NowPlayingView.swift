@@ -2582,6 +2582,16 @@ private struct NowPlayingSingleLineLyric: View {
 private struct LyricsSourceMenu: View {
     @EnvironmentObject private var player: PlayerService
 
+    private var availableSources: [LyricsSource] {
+        #if os(iOS)
+        return LyricsSource.allCases.filter {
+            $0 != .bilibiliSubtitles || player.currentTrack?.platformSong?.source == .bilibili
+        }
+        #else
+        return LyricsSource.allCases.filter { $0 != .bilibiliSubtitles }
+        #endif
+    }
+
     private var selectedSourceTitle: String {
         let mode = LyricsSource.saved(for: player.currentTrack?.id ?? 0)
         if mode == .automatic && player.lyricsSourceLoading { return "自动优选中…" }
@@ -2593,7 +2603,7 @@ private struct LyricsSourceMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(LyricsSource.allCases) { source in
+            ForEach(availableSources) { source in
                 Button {
                     Task { await player.selectLyricsSource(source) }
                 } label: {

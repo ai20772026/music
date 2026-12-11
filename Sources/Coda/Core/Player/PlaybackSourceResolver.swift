@@ -85,6 +85,7 @@ enum PlaybackSourceResolver {
     struct Official {
         var data: SongURLData?
         var error: Error?
+        var qualityUpgrade: AudioQuality? = nil
 
         var isConnectivityFailure: Bool { error.map(ConnectivityFailure.matches) ?? false }
     }
@@ -95,6 +96,7 @@ enum PlaybackSourceResolver {
         var formatHint: String?
         /// The platform's answer, when its stream is the one to play.
         var data: SongURLData?
+        var qualityUpgrade: AudioQuality? = nil
         var unblock: ResolvedAudioSource?
         var attemptedSources: Set<AudioSourceID> = []
         var failure: PlaybackFailure
@@ -113,21 +115,28 @@ enum PlaybackSourceResolver {
                 guard let reference = track.platformSong?.bilibili else {
                     return Official(error: BilibiliAPIError.invalidVideo)
                 }
-                let url = try await BilibiliIOSAPI.shared.audioURL(
-                    bvid: reference.bvid, cid: reference.cid, duration: track.duration
+                let plan = try await BilibiliIOSAPI.shared.audioPlaybackPlan(
+                    bvid: reference.bvid,
+                    cid: reference.cid,
+                    duration: track.duration,
+                    quality: SettingsManager.shared.preferredPlaybackQuality
                 )
                 let data = try PlatformMusicAPI.decode(SongURLData.self, [
                     "id": track.id,
-                    "url": url.absoluteString,
-                    "br": 0,
+                    "url": plan.startupURL.absoluteString,
+                    "br": plan.startupBandwidth,
                     "size": 0,
                     "type": "mp4",
-                    "level": "exhigh",
+                    "level": plan.startupQuality.rawValue,
                     "fee": 0,
                     "time": track.durationMS,
                     "code": 200,
                 ])
-                return Official(data: data, error: nil)
+                return Official(
+                    data: data,
+                    error: nil,
+                    qualityUpgrade: plan.needsUpgrade ? plan.targetQuality : nil
+                )
                 #else
                 return Official(error: URLError(.unsupportedURL))
                 #endif
@@ -167,7 +176,12 @@ enum PlaybackSourceResolver {
         let url = official.data?.url.flatMap { track.playbackURL($0) }
         var failure = PlaybackFailure(platform: platformName(track), official: reason(official, url: url, track: track))
         if track.platformSong?.source == .bilibili {
-            return Resolution(url: url, data: url == nil ? nil : official.data, failure: failure)
+            return Resolution(
+                url: url,
+                data: url == nil ? nil : official.data,
+                qualityUpgrade: url == nil ? nil : official.qualityUpgrade,
+                failure: failure
+            )
         }
         if let url, official.data?.freeTrialInfo == nil {
             return Resolution(url: url, data: official.data, failure: failure)

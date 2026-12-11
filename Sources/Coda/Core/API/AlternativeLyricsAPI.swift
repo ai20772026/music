@@ -4,7 +4,7 @@ import Foundation
 import zlib
 
 enum LyricsSource: String, CaseIterable, Identifiable {
-    case automatic, netease, qqMusic, kugou, qishui, bodian, lrclib
+    case automatic, netease, qqMusic, kugou, qishui, bodian, lrclib, bilibiliSubtitles
     static let providers: [Self] = [.netease, .qqMusic, .kugou, .qishui, .bodian, .lrclib]
     var id: String { rawValue }
     var title: String {
@@ -16,6 +16,7 @@ enum LyricsSource: String, CaseIterable, Identifiable {
         case .qishui: return "蒸汽"
         case .bodian: return "冰点"
         case .lrclib: return "LRCLIB"
+        case .bilibiliSubtitles: return "B 站字幕"
         }
     }
     static func saved(for trackID: Int, defaults: UserDefaults = .standard) -> Self {
@@ -38,6 +39,11 @@ extension LyricsSource {
             return String(localized: "\(title)：\(error.localizedDescription)")
         }
         guard userInitiated else { return nil }
+        if self == .bilibiliSubtitles {
+            return keptLyrics
+                ? String(localized: "B 站视频暂无可用字幕，已保留当前歌词")
+                : String(localized: "B 站视频暂无可用字幕")
+        }
         if self == .automatic { return String(localized: "未找到这首歌的同步歌词") }
         return keptLyrics
             ? String(localized: "\(title)没有这首歌的歌词，已保留当前歌词")
@@ -126,6 +132,7 @@ enum AlternativeLyricsAPI {
         case .qishui: return try await qishui(track)
         case .bodian: return try await bodian(track)
         case .lrclib: return try await lrclib(track)
+        case .bilibiliSubtitles: return []
         }
     }
 

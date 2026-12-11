@@ -853,6 +853,21 @@ final class PlayerService: ObservableObject {
                 url = resolved.url
                 served = resolved.quality?.rawValue
                 external = resolved
+            } else if choice == nil, let reference = track.platformSong?.bilibili {
+                let targetQuality = alwaysHighest
+                    ? settings.preferredPlaybackQuality
+                    : settings.audioQuality
+                let plan = try await BilibiliIOSAPI.shared.audioPlaybackPlan(
+                    bvid: reference.bvid,
+                    cid: reference.cid,
+                    duration: track.duration,
+                    quality: targetQuality
+                )
+                guard !Task.isCancelled, generation == resolveGeneration,
+                      currentTrack?.id == track.id, scope == offlineAccountScope else { return }
+                url = plan.targetURL
+                served = plan.targetQuality.rawValue
+                bitrate = plan.targetBandwidth > 0 ? plan.targetBandwidth / 1000 : nil
             } else {
                 let result: SongURLData?
                 if case .official(let level)? = choice {
@@ -1578,8 +1593,50 @@ final class PlayerService: ObservableObject {
             isTrial = true
             ToastCenter.shared.show(String(localized: "VIP 歌曲，当前为试听片段"))
         }
-        _ = await loadResolvedURL(track, url: url, durationMS: data?.time, generation: generation,
-                                  resumeAt: resumeAt, headers: resolution.requestHeaders)
+        let loadResult = await loadResolvedURL(
+            track,
+            url: url,
+            durationMS: data?.time,
+            generation: generation,
+            resumeAt: resumeAt,
+            headers: resolution.requestHeaders
+        )
+        if case .loaded = loadResult, let targetQuality = resolution.qualityUpgrade {
+            scheduleBilibiliQualityUpgrade(
+                for: track,
+                generation: generation,
+                targetQuality: targetQuality
+            )
+        }
+    }
+
+    private func scheduleBilibiliQualityUpgrade(
+        for track: Track,
+        generation: Int,
+        targetQuality: AudioQuality
+    ) {
+        Task { @MainActor [weak self] in
+            for _ in 0..<12 {
+                do { try await Task.sleep(nanoseconds: 500_000_000) }
+                catch { return }
+                guard let self,
+                      self.resolveGeneration == generation,
+                      self.currentTrack?.id == track.id else { return }
+                guard !self.isSwitchingAudioQuality else { return }
+                guard self.engine.hasCurrentItem, !self.isBuffering,
+                      let currentQuality = AudioQuality(rawValue: self.servedQuality ?? "") else { continue }
+                let settings = SettingsManager.shared
+                guard BilibiliIOSAPI.audioQualityRank(targetQuality)
+                        > BilibiliIOSAPI.audioQualityRank(currentQuality),
+                      BilibiliIOSAPI.audioQualityRank(settings.preferredPlaybackQuality)
+                        > BilibiliIOSAPI.audioQualityRank(currentQuality) else { return }
+                await self.switchAudioQuality(
+                    to: settings.audioQuality,
+                    alwaysHighest: settings.alwaysHighestAudioQuality
+                )
+                return
+            }
+        }
     }
 
     /// Resolves the track and opens replacement streams one after another until
@@ -2008,6 +2065,22 @@ final class PlayerService: ObservableObject {
         defer { if lyricsRequestID == requestID { lyricsSourceLoading = false } }
         do {
             guard !usesOfflineQueue else { throw URLError(.notConnectedToInternet) }
+            if source == .bilibiliSubtitles {
+                guard let reference = track.platformSong?.bilibili else {
+                    throw AlternativeLyricsAPI.Failure.noMatch
+                }
+                let subtitles = try await BilibiliIOSAPI.shared.subtitleLyrics(
+                    bvid: reference.bvid,
+                    cid: reference.cid
+                )
+                guard !Task.isCancelled, lyricsRequestID == requestID,
+                      generation == resolveGeneration, currentTrack?.id == track.id else { return }
+                lyrics = subtitles
+                lyricsSource = source
+                resolvedLyricsSource = source
+                updateLyricsCursor(at: livePlaybackTime)
+                return
+            }
             if source == .automatic, let reference = track.externalPlugin,
                let pluginLyrics = try await ExternalPluginRegistry.store(for: reference.kind).lyrics(for: track) {
                 guard !Task.isCancelled, lyricsRequestID == requestID,
@@ -2018,16 +2091,35 @@ final class PlayerService: ObservableObject {
                 updateLyricsCursor(at: livePlaybackTime)
                 return
             }
-            let selection = try await AlternativeLyricsAPI.resolve(track: track, source: source, onUpdate: { [weak self] interim in
-                await MainActor.run {
-                    guard let self, self.lyricsRequestID == requestID,
-                          self.resolveGeneration == generation, self.currentTrack?.id == track.id else { return }
-                    self.displayLyrics(interim.response)
-                    self.lyricsSource = source
-                    self.resolvedLyricsSource = interim.source
-                    self.updateLyricsCursor(at: self.livePlaybackTime)
+            let selection: LyricsSelection
+            do {
+                selection = try await AlternativeLyricsAPI.resolve(track: track, source: source, onUpdate: { [weak self] interim in
+                    await MainActor.run {
+                        guard let self, self.lyricsRequestID == requestID,
+                              self.resolveGeneration == generation, self.currentTrack?.id == track.id else { return }
+                        self.displayLyrics(interim.response)
+                        self.lyricsSource = source
+                        self.resolvedLyricsSource = interim.source
+                        self.updateLyricsCursor(at: self.livePlaybackTime)
+                    }
+                })
+            } catch AlternativeLyricsAPI.Failure.noMatch
+                where source == .automatic && track.platformSong?.source == .bilibili {
+                guard let reference = track.platformSong?.bilibili else {
+                    throw AlternativeLyricsAPI.Failure.noMatch
                 }
-            })
+                let subtitles = try await BilibiliIOSAPI.shared.subtitleLyrics(
+                    bvid: reference.bvid,
+                    cid: reference.cid
+                )
+                guard !Task.isCancelled, lyricsRequestID == requestID,
+                      generation == resolveGeneration, currentTrack?.id == track.id else { return }
+                lyrics = subtitles
+                lyricsSource = source
+                resolvedLyricsSource = .bilibiliSubtitles
+                updateLyricsCursor(at: livePlaybackTime)
+                return
+            }
             guard !Task.isCancelled, lyricsRequestID == requestID,
                   generation == resolveGeneration, currentTrack?.id == track.id else { return }
             displayLyrics(selection.response)

@@ -131,6 +131,17 @@ struct BilibiliSubtitleLine: Identifiable, Hashable {
     var id: String { "\(start)-\(end)" }
 }
 
+struct BilibiliAudioPlaybackPlan {
+    let startupURL: URL
+    let startupQuality: AudioQuality
+    let startupBandwidth: Int
+    let targetURL: URL
+    let targetQuality: AudioQuality
+    let targetBandwidth: Int
+
+    var needsUpgrade: Bool { startupURL != targetURL }
+}
+
 struct BilibiliChapter: Identifiable, Hashable, Codable {
     var start: TimeInterval
     var end: TimeInterval
@@ -673,19 +684,26 @@ final class BilibiliIOSAPI {
     }
 
     func audioURL(bvid: String, cid: Int64, duration: TimeInterval, quality: AudioQuality? = nil) async throws -> URL {
-        let requestedAudioID: Int64?
-        if let quality {
-            switch quality {
-            case .standard: requestedAudioID = 30216
-            case .higher: requestedAudioID = 30232
-            case .exhigh: requestedAudioID = 30280
-            case .lossless, .hires, .jyeffect, .sky, .jymaster: requestedAudioID = 30251
-            }
-        } else {
-            requestedAudioID = nil
-        }
+        let plan = try await audioPlaybackPlan(bvid: bvid, cid: cid, duration: duration, quality: quality)
+        return plan.targetURL
+    }
+
+    func audioPlaybackPlan(
+        bvid: String,
+        cid: Int64,
+        duration: TimeInterval,
+        quality: AudioQuality? = nil
+    ) async throws -> BilibiliAudioPlaybackPlan {
         let result = try await request("/x/player/playurl", query: Self.audioPlayURLQuery(bvid: bvid, cid: cid))
         guard let data = result["data"] as? [String: Any] else { throw BilibiliAPIError.invalidResponse }
+        return try Self.audioPlaybackPlan(from: data, duration: duration, quality: quality)
+    }
+
+    static func audioPlaybackPlan(
+        from data: [String: Any],
+        duration: TimeInterval,
+        quality: AudioQuality? = nil
+    ) throws -> BilibiliAudioPlaybackPlan {
         if Self.int64(data["is_preview"]) == 1 { throw BilibiliAPIError.previewOnly }
 
         let dash = data["dash"] as? [String: Any]
@@ -697,6 +715,7 @@ final class BilibiliIOSAPI {
             let codec = Self.string($0["codecs"]).lowercased()
             return codec.hasPrefix("mp4a") || codec == "flac"
         }
+        let requestedAudioID = quality.map { Self.audioID($0) }
         let requested = requestedAudioID.flatMap { id in
             playableAudio.first { Self.int64($0["id"]) == id }
         }
@@ -707,15 +726,42 @@ final class BilibiliIOSAPI {
             }) ?? playableAudio.max(by: {
                 (Self.int64($0["bandwidth"]) ?? 0) < (Self.int64($1["bandwidth"]) ?? 0)
             })
-        if let item = selected {
-            let backups = (item["backupUrl"] as? [String] ?? []) + (item["backup_url"] as? [String] ?? [])
-            let urls = [(item["baseUrl"] as? String), (item["base_url"] as? String)]
-                .compactMap { $0 } + backups
-            for text in urls {
-                guard let stream = URL(string: text), stream.scheme?.lowercased() == "https",
-                      stream.user == nil, stream.password == nil else { continue }
-                return stream
+        if let item = selected, let targetURL = Self.audioStreamURL(item) {
+            let targetQuality = Self.audioQuality(for: item)
+            let targetBandwidth = Self.bandwidth(for: item)
+            let startup = playableAudio
+                .filter { candidate in
+                    let codec = Self.string(candidate["codecs"]).lowercased()
+                    let bandwidth = Self.bandwidth(for: candidate)
+                    return codec != "flac"
+                        && Self.int64(candidate["id"]) != Self.int64(item["id"])
+                        && bandwidth > 0
+                        && Self.audioStreamURL(candidate) != nil
+                        && Self.prefersFastAudioStartup(
+                            targetCodec: Self.string(item["codecs"]),
+                            targetBandwidth: Int64(targetBandwidth),
+                            startupBandwidth: Int64(bandwidth)
+                        )
+                }
+                .min { Self.bandwidth(for: $0) < Self.bandwidth(for: $1) }
+            if let startup, let startupURL = Self.audioStreamURL(startup) {
+                return BilibiliAudioPlaybackPlan(
+                    startupURL: startupURL,
+                    startupQuality: Self.audioQuality(for: startup),
+                    startupBandwidth: Self.bandwidth(for: startup),
+                    targetURL: targetURL,
+                    targetQuality: targetQuality,
+                    targetBandwidth: targetBandwidth
+                )
             }
+            return BilibiliAudioPlaybackPlan(
+                startupURL: targetURL,
+                startupQuality: targetQuality,
+                startupBandwidth: targetBandwidth,
+                targetURL: targetURL,
+                targetQuality: targetQuality,
+                targetBandwidth: targetBandwidth
+            )
         }
 
         let segments = data["durl"] as? [[String: Any]] ?? []
@@ -733,10 +779,70 @@ final class BilibiliIOSAPI {
                (length >= expectedLength ? length - expectedLength : expectedLength - length) < 1000,
                let text = segment["url"] as? String, let stream = URL(string: text),
                stream.scheme?.lowercased() == "https" {
-                return stream
+                return BilibiliAudioPlaybackPlan(
+                    startupURL: stream,
+                    startupQuality: .standard,
+                    startupBandwidth: 0,
+                    targetURL: stream,
+                    targetQuality: .standard,
+                    targetBandwidth: 0
+                )
             }
         }
         throw BilibiliAPIError.noAudio
+    }
+
+    static func prefersFastAudioStartup(
+        targetCodec: String,
+        targetBandwidth: Int64,
+        startupBandwidth: Int64
+    ) -> Bool {
+        startupBandwidth > 0
+            && (targetCodec.lowercased() == "flac"
+                || targetBandwidth >= 256_000 && startupBandwidth <= targetBandwidth / 2)
+    }
+
+    static func audioQualityRank(_ quality: AudioQuality) -> Int {
+        switch quality {
+        case .standard: return 0
+        case .higher: return 1
+        case .exhigh: return 2
+        case .lossless, .hires, .jyeffect, .sky, .jymaster: return 3
+        }
+    }
+
+    private static func audioID(_ quality: AudioQuality) -> Int64 {
+        switch quality {
+        case .standard: return 30216
+        case .higher: return 30232
+        case .exhigh: return 30280
+        case .lossless, .hires, .jyeffect, .sky, .jymaster: return 30251
+        }
+    }
+
+    private static func audioQuality(for item: [String: Any]) -> AudioQuality {
+        switch Self.int64(item["id"]) {
+        case .some(30216): return .standard
+        case .some(30232): return .higher
+        case .some(30251): return .lossless
+        case .some(30280): return .exhigh
+        default:
+            return Self.string(item["codecs"]).lowercased() == "flac" ? .lossless : .exhigh
+        }
+    }
+
+    private static func bandwidth(for item: [String: Any]) -> Int {
+        guard let value = Self.int64(item["bandwidth"]), value > 0 else { return 0 }
+        return Int(clamping: value)
+    }
+
+    private static func audioStreamURL(_ item: [String: Any]) -> URL? {
+        let backups = (item["backupUrl"] as? [String] ?? []) + (item["backup_url"] as? [String] ?? [])
+        let urls = [(item["baseUrl"] as? String), (item["base_url"] as? String)]
+            .compactMap { $0 } + backups
+        return urls.compactMap { URL(string: $0) }.first {
+            $0.scheme?.lowercased() == "https" && $0.user == nil && $0.password == nil
+        }
     }
 
     func videoURL(bvid: String, cid: Int64) async throws -> URL {
@@ -1111,6 +1217,41 @@ final class BilibiliIOSAPI {
                   let text = line["content"] as? String else { return nil }
             return BilibiliSubtitleLine(start: start, end: end, text: text)
         }
+    }
+
+    func subtitleLyrics(bvid: String, cid: Int64) async throws -> ParsedLyrics {
+        let (_, subtitles) = try await chaptersAndSubtitles(bvid: bvid, cid: cid)
+        let selected = subtitles.first {
+            let language = $0.0.lowercased()
+            return language.contains("中文") || language.contains("简体")
+                || language.contains("繁体") || language.contains("chinese")
+        } ?? subtitles.first
+        guard let (language, url) = selected else { throw AlternativeLyricsAPI.Failure.noMatch }
+        let parsed = Self.parsedSubtitleLyrics(from: try await subtitleLines(url: url), language: language)
+        guard !parsed.isEmpty else { throw AlternativeLyricsAPI.Failure.noMatch }
+        return parsed
+    }
+
+    static func parsedSubtitleLyrics(
+        from subtitles: [BilibiliSubtitleLine],
+        language: String
+    ) -> ParsedLyrics {
+        let lines = subtitles
+            .filter {
+                $0.start.isFinite && $0.start >= 0
+                    && $0.end.isFinite && $0.end >= $0.start
+                    && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            .sorted { $0.start < $1.start }
+            .enumerated()
+            .map { index, subtitle in
+                LyricLine(
+                    id: index,
+                    time: subtitle.start,
+                    text: subtitle.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                )
+            }
+        return ParsedLyrics(lines: lines, contributor: language)
     }
 
     func danmaku(cid: Int64) async throws -> [BilibiliDanmaku] {

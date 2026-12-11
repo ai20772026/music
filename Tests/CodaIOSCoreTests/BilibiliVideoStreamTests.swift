@@ -144,6 +144,65 @@ struct BilibiliVideoStreamTests {
         ])
     }
 
+    @Test func highQualityAudioStartsOnCompatibleAACAndRetainsUpgradeTarget() throws {
+        let startup = try #require(URL(string: "https://cdn.example/audio-64.m4s"))
+        let target = try #require(URL(string: "https://cdn.example/audio-flac.m4s"))
+        let response: [String: Any] = [
+            "dash": [
+                "audio": [
+                    ["id": 30216, "codecs": "mp4a.40.2", "bandwidth": 64_000,
+                     "baseUrl": startup.absoluteString],
+                    ["id": 30280, "codecs": "mp4a.40.2", "bandwidth": 320_000,
+                     "baseUrl": "https://cdn.example/audio-high.m4s"],
+                ],
+                "flac": [
+                    "audio": ["id": 30251, "codecs": "fLaC", "bandwidth": 1_500_000,
+                              "baseUrl": target.absoluteString],
+                ],
+            ],
+        ]
+
+        let plan = try BilibiliIOSAPI.audioPlaybackPlan(
+            from: response,
+            duration: 180,
+            quality: .lossless
+        )
+
+        #expect(plan.startupURL == startup)
+        #expect(plan.startupQuality == .standard)
+        #expect(plan.targetURL == target)
+        #expect(plan.targetQuality == .lossless)
+        #expect(plan.needsUpgrade)
+    }
+
+    @Test func audioStartupWaitsForLargeTargetsAndAvoidsOverflow() {
+        #expect(BilibiliIOSAPI.prefersFastAudioStartup(
+            targetCodec: "mp4a.40.2", targetBandwidth: 512_000, startupBandwidth: 64_000
+        ))
+        #expect(!BilibiliIOSAPI.prefersFastAudioStartup(
+            targetCodec: "mp4a.40.2", targetBandwidth: 192_000, startupBandwidth: 64_000
+        ))
+        #expect(BilibiliIOSAPI.prefersFastAudioStartup(
+            targetCodec: "fLaC", targetBandwidth: Int64.max, startupBandwidth: 64_000
+        ))
+    }
+
+    @Test func bilibiliSubtitlesBecomeTimedLyricsInPlaybackOrder() {
+        let parsed = BilibiliIOSAPI.parsedSubtitleLyrics(
+            from: [
+                BilibiliSubtitleLine(start: 3, end: 4, text: " 第二句 "),
+                BilibiliSubtitleLine(start: -1, end: 0, text: "忽略"),
+                BilibiliSubtitleLine(start: 1, end: 2, text: "第一句"),
+                BilibiliSubtitleLine(start: 5, end: 6, text: "   "),
+            ],
+            language: "中文"
+        )
+
+        #expect(parsed.lines.map(\.time) == [1, 3])
+        #expect(parsed.lines.map(\.text) == ["第一句", "第二句"])
+        #expect(parsed.contributor == "中文")
+    }
+
     @Test func videoPlaybackUsesBiliMusicCompatiblePlayURLParameters() {
         let query = Dictionary(
             uniqueKeysWithValues: BilibiliIOSAPI.videoPlayURLQuery(bvid: "BV1234567890", cid: 123)

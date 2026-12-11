@@ -566,7 +566,7 @@ private final class BilibiliVideoPlayback: ObservableObject {
         isLoading = true
         let api = BilibiliIOSAPI.shared
         do {
-            try await installProgressiveSource(
+            try await installDASHSource(
                 api: api,
                 reference: reference,
                 request: request
@@ -575,9 +575,9 @@ private final class BilibiliVideoPlayback: ObservableObject {
             guard requestID == request else { return }
             isLoading = false
         } catch {
-            let progressiveError = error
+            let dashError = error
             do {
-                try await installDASHSource(
+                try await installProgressiveSource(
                     api: api,
                     reference: reference,
                     request: request
@@ -588,7 +588,7 @@ private final class BilibiliVideoPlayback: ObservableObject {
             } catch {
                 guard requestID == request else { return }
                 isLoading = false
-                errorMessage = "\(progressiveError.localizedDescription); \(error.localizedDescription)"
+                errorMessage = "\(dashError.localizedDescription); \(error.localizedDescription)"
             }
         }
     }
