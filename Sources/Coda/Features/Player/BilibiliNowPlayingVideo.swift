@@ -76,7 +76,7 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
                                 .padding(12)
                                 .background(.ultraThinMaterial, in: Capsule())
                         }
-                        if let pageVideo, pageVideo.pages.count > 1 {
+                        if let pageVideo, pageVideo.selectionCount > 1 {
                             VStack {
                                 Spacer()
                                 HStack {
@@ -84,7 +84,12 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
                                     Button {
                                         showsPages = true
                                     } label: {
-                                        Label("分P \(pageVideo.pages.count)", systemImage: "list.number")
+                                        Label(
+                                            pageVideo.season.count > 1
+                                                ? "选集 \(pageVideo.selectionCount)"
+                                                : "分P \(pageVideo.selectionCount)",
+                                            systemImage: "list.number"
+                                        )
                                             .font(.caption.weight(.semibold))
                                             .foregroundStyle(.white)
                                             .padding(.horizontal, 10)
@@ -102,7 +107,7 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
                 } else {
                     artwork()
                         .frame(width: geometry.size.width, height: geometry.size.height)
-                    if let pageVideo, pageVideo.pages.count > 1 {
+                    if let pageVideo, pageVideo.selectionCount > 1 {
                         VStack {
                             Spacer()
                             HStack {
@@ -110,7 +115,12 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
                                 Button {
                                     showsPages = true
                                 } label: {
-                                    Label("分P \(pageVideo.pages.count)", systemImage: "list.number")
+                                    Label(
+                                        pageVideo.season.count > 1
+                                            ? "选集 \(pageVideo.selectionCount)"
+                                            : "分P \(pageVideo.selectionCount)",
+                                        systemImage: "list.number"
+                                    )
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, 10)
@@ -162,7 +172,7 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
             playback.stop()
         }
         .sheet(isPresented: $showsPages) {
-            if let pageVideo, pageVideo.pages.count > 1 {
+            if let pageVideo, pageVideo.selectionCount > 1 {
                 let reference = track.platformSong?.bilibili
                 NavigationStack {
                     List {
@@ -172,14 +182,14 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
                                     .foregroundStyle(.red)
                             }
                         }
-                        ForEach(pageVideo.pages) { part in
+                        ForEach(Array(pageVideo.selectionParts.enumerated()), id: \.element.id) { index, part in
                             let isCurrent = part.cid == reference?.cid
                                 && (part.videoBVID ?? pageVideo.bvid) == reference?.bvid
                             Button {
                                 switchPage(part, in: pageVideo)
                             } label: {
                                 HStack(spacing: 12) {
-                                    Text("P\(part.page)")
+                                    Text(pageVideo.season.count > 1 ? "E\(index + 1)" : "P\(part.page)")
                                         .font(.subheadline.weight(.semibold))
                                         .frame(minWidth: 38, alignment: .leading)
                                     VStack(alignment: .leading, spacing: 4) {
@@ -204,7 +214,7 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
                             .listRowBackground(isCurrent ? Color.accentColor.opacity(0.12) : Color.clear)
                         }
                     }
-                    .navigationTitle("分P列表")
+                    .navigationTitle(pageVideo.season.count > 1 ? "选集列表" : "分P列表")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
@@ -386,7 +396,7 @@ struct BilibiliNowPlayingMetadata: View {
             pageSwitchError = nil
             showsPages = false
             video = nil
-            chapters = []
+            chapters = BilibiliIOSAPI.savedCommentChapters(bvid: reference.bvid, cid: reference.cid)
             isLoading = true
             errorMessage = nil
             defer {
@@ -403,12 +413,15 @@ struct BilibiliNowPlayingMetadata: View {
                 )
                 try Task.checkCancellation()
                 guard requestID == request else { return }
-                chapters = metadata.chapters
+                chapters = metadata.chapters.isEmpty
+                    ? BilibiliIOSAPI.savedCommentChapters(bvid: reference.bvid, cid: reference.cid)
+                    : metadata.chapters
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled, requestID == request else { return }
-                errorMessage = error.localizedDescription
+                chapters = BilibiliIOSAPI.savedCommentChapters(bvid: reference.bvid, cid: reference.cid)
+                errorMessage = chapters.isEmpty ? error.localizedDescription : nil
             }
         }
         .sheet(isPresented: $showsPages) {

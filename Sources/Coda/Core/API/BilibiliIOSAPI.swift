@@ -131,7 +131,7 @@ struct BilibiliSubtitleLine: Identifiable, Hashable {
     var id: String { "\(start)-\(end)" }
 }
 
-struct BilibiliChapter: Identifiable, Hashable {
+struct BilibiliChapter: Identifiable, Hashable, Codable {
     var start: TimeInterval
     var end: TimeInterval
     var title: String
@@ -173,6 +173,8 @@ final class BilibiliIOSAPI {
     private var searchVisitorCookie = ""
     private var searchSessionCreatedAt: Date?
     private var wbiSaltCache: (salt: String, fetchedAt: Date)?
+    private var playURLCache: [String: (expiresAt: Date, data: Data)] = [:]
+    private var playURLRequests: [String: Task<Data, Error>] = [:]
 
     private init(configuration: URLSessionConfiguration = .ephemeral) {
         configuration.timeoutIntervalForRequest = 20
@@ -1000,31 +1002,45 @@ final class BilibiliIOSAPI {
     }
 
     static func commentChapters(from comments: [BilibiliComment]) -> [BilibiliChapter] {
-        let pattern = #"(?:(\d{1,2}):)?(\d{1,2}):([0-5]\d)(?:\s*[、.-]\s*|\s+)(.+)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return [] }
+        let pattern = #"(?<!\d)(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)(?:[.,](\d{1,3}))?(?!\d)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
         var chapters: [BilibiliChapter] = []
         for comment in comments {
-            let text = comment.message
-            let range = NSRange(text.startIndex..., in: text)
-            for match in regex.matches(in: text, range: range) {
-                guard let minuteRange = Range(match.range(at: 2), in: text),
-                      let secondRange = Range(match.range(at: 3), in: text),
-                      let titleRange = Range(match.range(at: 4), in: text) else {
-                    continue
-                }
-                let hour: Int
-                if match.range(at: 1).location != NSNotFound,
-                   let hourRange = Range(match.range(at: 1), in: text) {
-                    hour = Int(text[hourRange]) ?? 0
-                } else {
-                    hour = 0
-                }
-                let minute = Int(text[minuteRange]) ?? 0
-                let second = Int(text[secondRange]) ?? 0
-                let title = text[titleRange].trimmingCharacters(in: .whitespacesAndNewlines)
-                let start = TimeInterval(hour * 3600 + minute * 60 + second)
-                if !title.isEmpty {
-                    chapters.append(BilibiliChapter(start: start, end: start, title: title))
+            for line in comment.message.components(separatedBy: .newlines) {
+                let fullRange = NSRange(line.startIndex..., in: line)
+                let matches = regex.matches(in: line, range: fullRange)
+                for (index, match) in matches.enumerated() {
+                    guard let minuteRange = Range(match.range(at: 2), in: line),
+                          let secondRange = Range(match.range(at: 3), in: line) else { continue }
+                    let hours = Range(match.range(at: 1), in: line).flatMap { Int(line[$0]) } ?? 0
+                    let minutes = Int(line[minuteRange]) ?? 0
+                    let seconds = Int(line[secondRange]) ?? 0
+                    let fractionRange = Range(match.range(at: 4), in: line)
+                    let fraction = fractionRange.flatMap { Int(line[$0]) } ?? 0
+                    let fractionScale: TimeInterval = {
+                        guard let fractionRange else { return 1 }
+                        return fractionRange.count == 1 ? 10 : (fractionRange.count == 2 ? 100 : 1_000)
+                    }()
+                    let nextStart = matches.indices.contains(index + 1)
+                        ? matches[index + 1].range.location
+                        : fullRange.length
+                    let titleStart = match.range.location + match.range.length
+                    let titleRange = NSRange(location: titleStart, length: max(0, nextStart - titleStart))
+                    guard let titleSwiftRange = Range(titleRange, in: line) else { continue }
+                    var title = String(line[titleSwiftRange])
+                        .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(
+                            CharacterSet(charactersIn: "[]()（）:：、.-–—|｜")
+                        ))
+                    title = title.replacingOccurrences(
+                        of: #"^\d{1,3}\s*[、.．:：)]\s*"#,
+                        with: "",
+                        options: .regularExpression
+                    )
+                    let start = TimeInterval(hours * 3600 + minutes * 60 + seconds)
+                        + (fractionRange == nil ? 0 : TimeInterval(fraction) / fractionScale)
+                    if start.isFinite, !title.isEmpty {
+                        chapters.append(BilibiliChapter(start: start, end: start, title: title))
+                    }
                 }
             }
         }
@@ -1040,6 +1056,39 @@ final class BilibiliIOSAPI {
                 : TimeInterval.greatestFiniteMagnitude
         }
         return result
+    }
+
+    static func savedCommentChapters(
+        bvid: String,
+        cid: Int64,
+        defaults: UserDefaults = .standard
+    ) -> [BilibiliChapter] {
+        guard validBVID(bvid), cid > 0,
+              let data = defaults.data(forKey: commentChapterKey(bvid: bvid, cid: cid)),
+              let chapters = try? JSONDecoder().decode([BilibiliChapter].self, from: data) else {
+            return []
+        }
+        return chapters.sorted { $0.start < $1.start }
+    }
+
+    static func saveCommentChapters(
+        _ chapters: [BilibiliChapter],
+        bvid: String,
+        cid: Int64,
+        defaults: UserDefaults = .standard
+    ) throws {
+        guard validBVID(bvid), cid > 0 else { throw BilibiliAPIError.invalidVideo }
+        let key = commentChapterKey(bvid: bvid, cid: cid)
+        guard !chapters.isEmpty else {
+            defaults.removeObject(forKey: key)
+            return
+        }
+        let data = try JSONEncoder().encode(chapters.sorted { $0.start < $1.start })
+        defaults.set(data, forKey: key)
+    }
+
+    private static func commentChapterKey(bvid: String, cid: Int64) -> String {
+        "bilibili.commentChapters.\(bvid).\(cid)"
     }
 
     func subtitleLines(url: String) async throws -> [BilibiliSubtitleLine] {
@@ -1198,7 +1247,43 @@ final class BilibiliIOSAPI {
         if let cookieHeader = requestCookieHeader() {
             request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
         }
+        if url.path == "/x/player/playurl" {
+            let key = url.absoluteString + "\n" + (request.value(forHTTPHeaderField: "Cookie") ?? "")
+            if let cached = playURLCache[key], cached.expiresAt > Date() {
+                return try decodePlayURLResponse(cached.data)
+            }
+            if let inFlight = playURLRequests[key] {
+                return try decodePlayURLResponse(await inFlight.value)
+            }
+            let playURLRequest = request
+            let task = Task {
+                let response = try await self.perform(
+                    playURLRequest,
+                    allowUnauthenticated: allowUnauthenticated,
+                    allowQRStatus: allowQRStatus
+                )
+                return try JSONSerialization.data(withJSONObject: response)
+            }
+            playURLRequests[key] = task
+            do {
+                let data = try await task.value
+                playURLRequests[key] = nil
+                if playURLCache.count >= 64 { playURLCache.removeAll() }
+                playURLCache[key] = (Date().addingTimeInterval(20), data)
+                return try decodePlayURLResponse(data)
+            } catch {
+                playURLRequests[key] = nil
+                throw error
+            }
+        }
         return try await perform(request, allowUnauthenticated: allowUnauthenticated, allowQRStatus: allowQRStatus)
+    }
+
+    private func decodePlayURLResponse(_ data: Data) throws -> [String: Any] {
+        guard let response = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw BilibiliAPIError.invalidResponse
+        }
+        return response
     }
 
     private func passportRequest(_ path: String, query: [(String, String)] = [],

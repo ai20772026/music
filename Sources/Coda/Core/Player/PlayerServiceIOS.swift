@@ -505,10 +505,26 @@ final class PlayerService: ObservableObject {
     func playTransientSequence(_ tracks: [Track], startingAt track: Track) -> Bool {
         guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return false }
         play(tracks: [track], source: .none, startAt: track, honorsSourcePolicy: false)
-        setTransientSequenceCurrent(track)
         transientSequence = tracks
         transientSequenceIndex = index
+        setTransientSequenceCurrent(track)
+        persistState()
         return true
+    }
+
+    func updateTrackMetadata(_ track: Track) {
+        func replacing(_ tracks: [Track]) -> [Track] {
+            tracks.map { $0.id == track.id ? track : $0 }
+        }
+        queue = replacing(queue)
+        shuffledQueue = replacing(shuffledQueue)
+        playNextList = replacing(playNextList)
+        transientSequence = replacing(transientSequence)
+        if currentTrack?.id == track.id {
+            currentTrack = track
+            NowPlayingManager.shared.updateMetadata(for: track, duration: duration)
+        }
+        persistState()
     }
 
     private var hasTransientSequence: Bool {

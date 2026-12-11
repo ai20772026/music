@@ -23,6 +23,78 @@ struct BilibiliVideoStreamTests {
         #expect(chapters[1].title == "第二章")
     }
 
+    @Test func importsMultipleAndFractionalCommentTimestamps() {
+        let comments = [
+            BilibiliComment(id: 1, rootID: 1, parentID: 0, author: "A",
+                            message: "[00:12.5]开场 01:02:03.250 - 高潮",
+                            likes: 0, isLiked: false, replyCount: 0),
+        ]
+
+        let chapters = BilibiliIOSAPI.commentChapters(from: comments)
+
+        #expect(chapters.map(\.title) == ["开场", "高潮"])
+        #expect(chapters[0].start == 12.5)
+        #expect(chapters[0].end == 3723.25)
+        #expect(chapters[1].start == 3723.25)
+    }
+
+    @Test func commentChaptersPersistPerVideoPart() throws {
+        let suiteName = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let chapters = [
+            BilibiliChapter(start: 10, end: 20, title: "开场"),
+            BilibiliChapter(start: 20, end: 30, title: "副歌"),
+        ]
+
+        try BilibiliIOSAPI.saveCommentChapters(
+            chapters, bvid: "BV1234567890", cid: 123, defaults: defaults
+        )
+
+        #expect(BilibiliIOSAPI.savedCommentChapters(
+            bvid: "BV1234567890", cid: 123, defaults: defaults
+        ) == chapters)
+        #expect(BilibiliIOSAPI.savedCommentChapters(
+            bvid: "BV1234567890", cid: 124, defaults: defaults
+        ).isEmpty)
+    }
+
+    @Test func missingMultiPageDurationIsNotGuessedFromVideoTotal() {
+        let unknownPart = BilibiliVideo.Part(cid: 1, page: 1, title: "未知时长", duration: 0)
+        let otherPart = BilibiliVideo.Part(cid: 2, page: 2, title: "第二P", duration: 120)
+        let video = BilibiliVideo(
+            bvid: "BV1234567890",
+            aid: 1,
+            title: "合集",
+            description: "",
+            uploader: "UP",
+            uploaderID: 1,
+            coverURL: nil,
+            duration: 240,
+            playCount: 0,
+            parts: [unknownPart, otherPart]
+        )
+
+        #expect(video.playbackDuration(for: unknownPart) == 0)
+    }
+
+    @Test func matchedBilibiliMetadataSurvivesVideoTrackRestoration() {
+        let reference = BilibiliTrackReference(
+            bvid: "BV1234567890", aid: 1, cid: 123, page: 1, partTitle: "歌曲"
+        )
+        let matched = ProviderSong(
+            id: 1, name: "歌曲", artists: "歌手", album: "专辑",
+            coverURL: URL(string: "https://cover.example/song.jpg"), duration: 180,
+            source: .bilibili, bilibili: reference
+        )
+        let incoming = ProviderSong(
+            id: 1, name: "原视频标题", artists: "UP 主", album: "原视频标题",
+            coverURL: nil, duration: 180, source: .bilibili, bilibili: reference
+        )
+
+        #expect(PlatformMusicAPI.preferredPlaybackMetadata(cached: matched, incoming: incoming) == matched)
+    }
+
     @Test func prefersAVCAndUsesSecureBackupURLs() throws {
         let expected = try #require(URL(string: "https://avc.example/video?token=sample"))
         let response: [String: Any] = [
@@ -86,6 +158,15 @@ struct BilibiliVideoStreamTests {
             "fnval": "1040",
             "fourk": "0",
         ])
+    }
+
+    @Test func audioAndVideoPlaybackCanShareTheSamePlayURLResponse() {
+        #expect(
+            BilibiliIOSAPI.audioPlayURLQuery(bvid: "BV1234567890", cid: 123)
+                .map { "\($0.0)=\($0.1)" }
+                == BilibiliIOSAPI.videoPlayURLQuery(bvid: "BV1234567890", cid: 123)
+                    .map { "\($0.0)=\($0.1)" }
+        )
     }
 
     @Test func progressiveVideoFallbackRequestsSingleFileDelivery() {

@@ -191,8 +191,46 @@ final class PlatformMusicAPI {
                 album = AlbumRef(id: id, name: song.album, picUrl: album.picUrl)
             }
         }
+        if song.source == .bilibili, let saved = catalog.songs[id] {
+            return Track(
+                id: id,
+                song: saved,
+                artists: [ArtistRef(id: 0, name: saved.artists)],
+                album: AlbumRef(id: 0, name: saved.album, picUrl: saved.coverURL?.absoluteString ?? "")
+            )
+        }
         return Track(id: id, song: song, artists: artists, album: album)
     }
+
+    func updateBilibiliMetadata(for track: Track, matchedSong: ProviderSong) throws -> Track {
+        guard let original = track.platformSong,
+              original.source == .bilibili,
+              let reference = original.bilibili,
+              !matchedSong.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw ProviderRequestError.unknown("无法更新这首比站视频的歌曲资料")
+        }
+        let artists = matchedSong.artists.trimmingCharacters(in: .whitespacesAndNewlines)
+        let album = matchedSong.album.trimmingCharacters(in: .whitespacesAndNewlines)
+        let updated = ProviderSong(
+            id: original.id,
+            name: matchedSong.name,
+            artists: artists.isEmpty ? original.artists : artists,
+            album: album.isEmpty ? original.album : album,
+            coverURL: matchedSong.coverURL ?? original.coverURL,
+            duration: original.duration,
+            source: .bilibili,
+            bilibili: reference
+        )
+        catalog.songs[track.id] = updated
+        persist()
+        return Track(
+            id: track.id,
+            song: updated,
+            artists: [ArtistRef(id: 0, name: updated.artists)],
+            album: AlbumRef(id: 0, name: updated.album, picUrl: updated.coverURL?.absoluteString ?? "")
+        )
+    }
+
     nonisolated private static func providerSong(_ reference: MiguSongReference) -> ProviderSong {
         ProviderSong(id: Int(reference.songID) ?? 0, name: reference.title, artists: reference.artists,
             album: reference.album, coverURL: URL(string: reference.coverURL),
@@ -281,6 +319,10 @@ final class PlatformMusicAPI {
     }
 
     static func preferredPlaybackMetadata(cached: ProviderSong?, incoming: ProviderSong) -> ProviderSong {
+        if let cached, cached.source == .bilibili, incoming.source == .bilibili,
+           cached.bilibili == incoming.bilibili {
+            return cached
+        }
         guard let cached, incoming.source == .kugou, cached.source == incoming.source,
               cached.kugouCloud == incoming.kugouCloud,
               cached.kugouHash?.lowercased() == incoming.kugouHash?.lowercased(),

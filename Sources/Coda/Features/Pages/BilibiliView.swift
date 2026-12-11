@@ -36,6 +36,70 @@ private struct BilibiliVideoTrackEntry: Identifiable {
     var id: String { String(track.id) }
 }
 
+@MainActor
+private enum BilibiliMetadataMatcher {
+    static func match(for track: Track) async throws -> ProviderSong? {
+        guard let reference = track.platformSong?.bilibili else { return nil }
+        let queries = [reference.partTitle, track.name]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .reduce(into: [String]()) { result, query in
+                if !result.contains(where: { normalize($0) == normalize(query) }) {
+                    result.append(query)
+                }
+            }
+        guard !queries.isEmpty else { return nil }
+
+        var candidates: [ProviderSong] = []
+        var firstError: Error?
+        for query in queries.prefix(2) {
+            do {
+                candidates.append(contentsOf: try await QQMusicAPI.shared.searchSongs(keyword: query, limit: 10))
+            } catch {
+                if firstError == nil { firstError = error }
+            }
+            do {
+                candidates.append(contentsOf: try await KugouMusicAPI.shared.searchSongs(keyword: query, limit: 10))
+            } catch {
+                if firstError == nil { firstError = error }
+            }
+        }
+        guard !candidates.isEmpty else {
+            if let firstError { throw firstError }
+            return nil
+        }
+
+        let normalizedTitles = queries.map(normalize).filter { !$0.isEmpty }
+        guard !normalizedTitles.isEmpty else { return nil }
+        var bestSong: ProviderSong?
+        var bestScore = 0.0
+        for song in candidates {
+            let candidateTitle = normalize(song.name)
+            guard !candidateTitle.isEmpty else { continue }
+            let exactTitle = normalizedTitles.contains(candidateTitle)
+            let titleContained = candidateTitle.count >= 3 && normalizedTitles.contains {
+                $0.contains(candidateTitle) || candidateTitle.contains($0)
+            }
+            let durationDifference = track.duration > 0 && song.duration > 0
+                ? abs(track.duration - song.duration)
+                : 0
+            let durationMatches = track.duration > 0 && song.duration > 0 && durationDifference <= 3
+            let score = exactTitle ? 1 + (durationDifference <= 5 ? 0.1 : 0)
+                : (titleContained && durationMatches ? 0.8 : 0)
+            if score > bestScore {
+                bestSong = song
+                bestScore = score
+            }
+        }
+        return bestSong
+    }
+
+    private static func normalize(_ value: String) -> String {
+        String(value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .filter { $0.isLetter || $0.isNumber })
+    }
+}
+
 private enum BilibiliPageDestination: Identifiable {
     case video(BilibiliVideo)
     case creator(BilibiliCreator)
@@ -387,8 +451,13 @@ struct BilibiliPlatformSearchResultsView: View {
                     ZStack(alignment: .bottomLeading) {
                         CachedAsyncImage(url: entry.video.coverURL)
                             .frame(width: 112, height: 64)
-                        if entry.video.pageCount > 1 {
-                            Label("P\(entry.video.requestedPage)/\(entry.video.pageCount)", systemImage: "list.number")
+                        if entry.video.selectionCount > 1 {
+                            Label(
+                                entry.video.season.count > 1
+                                    ? "选集 \(entry.video.selectionCount)"
+                                    : "P\(entry.video.requestedPage)/\(entry.video.selectionCount)",
+                                systemImage: "list.number"
+                            )
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 6)
@@ -400,6 +469,17 @@ struct BilibiliPlatformSearchResultsView: View {
                     }
                     .frame(width: 112, height: 64)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(alignment: .bottomTrailing) {
+                        if entry.video.selectionCount > 1 {
+                            Label("分P \(entry.video.selectionCount)", systemImage: "list.number")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(.black.opacity(0.72), in: Capsule())
+                                .padding(4)
+                        }
+                    }
                     VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                         Text(entry.track.name)
                             .font(Theme.Typography.body.weight(.medium))
@@ -847,6 +927,13 @@ private final class BilibiliViewModel: ObservableObject {
         }
     }
 
+    func updateTrackMetadata(_ track: Track) {
+        guard let index = entries.firstIndex(where: { $0.track.id == track.id }) else { return }
+        var video = entries[index].video
+        video.coverURL = track.platformSong?.coverURL ?? video.coverURL
+        entries[index] = BilibiliVideoTrackEntry(video: video, track: track)
+    }
+
     func load(query: String = "", append: Bool = false) async {
         guard !isLoading, (!append || hasMorePages) else { return }
         if append, section == .search, query != loadedQuery { return }
@@ -1091,8 +1178,8 @@ final class BilibiliPlaybackController {
         to part: BilibiliVideo.Part,
         validatesVideo: Bool
     ) async throws {
-        let pages = video.pages
-        let tracks = try pages.map { try Self.track(video: video, part: $0) }
+        let parts = video.selectionParts
+        let tracks = try parts.map { try Self.track(video: video, part: $0) }
         guard let startAt = tracks.first(where: {
             $0.platformSong?.bilibili?.cid == part.cid
                 && $0.platformSong?.bilibili?.bvid == (part.videoBVID ?? video.bvid)
@@ -1277,14 +1364,7 @@ final class BilibiliPlaybackController {
                                              value: "\(reference.bvid):\(reference.cid)")
         let name = part.title.isEmpty ? video.title : "\(video.title) · \(part.title)"
         let duration: TimeInterval
-        if part.duration.isFinite, part.duration > 1 {
-            duration = part.duration
-        } else if video.duration.isFinite, video.duration > 1 {
-            let pageCount = max(1, video.pages.count)
-            duration = pageCount > 1 ? video.duration / TimeInterval(pageCount) : video.duration
-        } else {
-            duration = 0
-        }
+        duration = video.playbackDuration(for: part)
         let song = ProviderSong(id: id, name: name, artists: video.uploader, album: video.title,
                                 coverURL: video.coverURL, duration: duration, source: .bilibili,
                                 bilibili: reference)
@@ -1301,6 +1381,9 @@ struct BilibiliView: View {
     @State private var searchPlaybackRequestID = UUID()
     @State private var searchPlaybackTask: Task<Void, Never>?
     @State private var selectedPage: BilibiliPageDestination?
+    @State private var selectedMatchingTrackKeys: Set<String> = []
+    @State private var isBatchMatching = false
+    @State private var batchMatchingProgress = ""
     private let favoritesOnly: Bool
 
     init(startsInFavorites: Bool = false, favoriteFolderID: Int64? = nil) {
@@ -1345,6 +1428,30 @@ struct BilibiliView: View {
                     }
                 ))
             }
+
+                if !model.entries.isEmpty {
+                    let selectedCount = model.entries.filter {
+                        selectedMatchingTrackKeys.contains($0.track.identityKey)
+                    }.count
+                    HStack(spacing: Theme.Spacing.small) {
+                        Text(selectedCount == 0 ? "选择歌曲后可批量匹配资料、封面与歌词" : "已选 \(selectedCount) 首")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if isBatchMatching {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text(batchMatchingProgress)
+                                .font(.caption)
+                        } else {
+                            Button("批量匹配") {
+                                Task { await batchMatchSelectedEntries() }
+                            }
+                            .disabled(selectedCount == 0)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
 
                 if let folderID = model.folderID {
                     HStack {
@@ -1494,6 +1601,17 @@ struct BilibiliView: View {
                                         CachedAsyncImage(url: entry.video.coverURL)
                                             .frame(width: 112, height: 64)
                                             .clipShape(RoundedRectangle(cornerRadius: 8))
+                                            .overlay(alignment: .bottomTrailing) {
+                                                if entry.video.selectionCount > 1 {
+                                                    Label("分P \(entry.video.selectionCount)", systemImage: "list.number")
+                                                        .font(.system(size: 10, weight: .semibold))
+                                                        .foregroundStyle(.white)
+                                                        .padding(.horizontal, 6)
+                                                        .padding(.vertical, 3)
+                                                        .background(.black.opacity(0.72), in: Capsule())
+                                                        .padding(4)
+                                                }
+                                            }
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(entry.track.name)
                                                 .font(.subheadline.weight(.medium))
@@ -1509,6 +1627,23 @@ struct BilibiliView: View {
                                     }
                                 }
                                 .buttonStyle(.plain)
+                                Button {
+                                    let key = entry.track.identityKey
+                                    if selectedMatchingTrackKeys.contains(key) {
+                                        selectedMatchingTrackKeys.remove(key)
+                                    } else {
+                                        selectedMatchingTrackKeys.insert(key)
+                                    }
+                                } label: {
+                                    Image(systemName: selectedMatchingTrackKeys.contains(entry.track.identityKey)
+                                          ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(isRecommended ? Color.white : Theme.accent)
+                                        .frame(width: 36, height: 40)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(selectedMatchingTrackKeys.contains(entry.track.identityKey)
+                                                    ? "取消选择匹配歌曲" : "选择歌曲进行匹配")
                                 Button {
                                     play(entry)
                                 } label: {
@@ -1643,6 +1778,60 @@ struct BilibiliView: View {
                 model.errorMessage = error.localizedDescription
             }
         }
+    }
+
+    @MainActor
+    private func batchMatchSelectedEntries() async {
+        guard !isBatchMatching else { return }
+        let entries = model.entries.filter { selectedMatchingTrackKeys.contains($0.track.identityKey) }
+        guard !entries.isEmpty else { return }
+        isBatchMatching = true
+        var metadataMatches = 0
+        var coverMatches = 0
+        var metadataMisses = 0
+        var lyricMatches = 0
+        var lyricMisses = 0
+        var failures = 0
+        defer {
+            isBatchMatching = false
+            batchMatchingProgress = ""
+            selectedMatchingTrackKeys.subtract(entries.map(\.track.identityKey))
+        }
+
+        for (index, entry) in entries.enumerated() {
+            batchMatchingProgress = "\(index + 1)/\(entries.count)"
+            var track = entry.track
+            do {
+                if let matchedSong = try await BilibiliMetadataMatcher.match(for: track) {
+                    if matchedSong.coverURL != nil { coverMatches += 1 }
+                    track = try PlatformMusicAPI.shared.updateBilibiliMetadata(
+                        for: track,
+                        matchedSong: matchedSong
+                    )
+                    model.updateTrackMetadata(track)
+                    player.updateTrackMetadata(track)
+                    metadataMatches += 1
+                } else {
+                    metadataMisses += 1
+                }
+            } catch {
+                failures += 1
+            }
+            do {
+                _ = try await AlternativeLyricsAPI.resolve(track: track, source: .automatic)
+                lyricMatches += 1
+                if player.currentTrack?.id == track.id {
+                    await player.selectLyricsSource(.automatic)
+                }
+            } catch AlternativeLyricsAPI.Failure.noMatch {
+                lyricMisses += 1
+            } catch {
+                failures += 1
+            }
+        }
+        ToastCenter.shared.show(
+            "已匹配资料 \(metadataMatches) 首、封面 \(coverMatches) 首，未匹配 \(metadataMisses) 首；歌词 \(lyricMatches) 首，无歌词 \(lyricMisses) 首，失败 \(failures) 首"
+        )
     }
 }
 
@@ -2507,14 +2696,14 @@ private struct BilibiliVideoDetailView: View {
                         }
                         if !comments.isEmpty {
                             Button("重新导入评论章节") {
-                                editableChapters = BilibiliIOSAPI.commentChapters(from: comments)
+                                importCommentChapters()
                             }
                         }
                     }
                 } else if !comments.isEmpty {
                     Section("章节") {
                         Button("从带时间点的评论导入章节") {
-                            editableChapters = BilibiliIOSAPI.commentChapters(from: comments)
+                            importCommentChapters()
                         }
                     }
                 }
@@ -2632,6 +2821,7 @@ private struct BilibiliVideoDetailView: View {
                 ? editableChapters[itemIndex + 1].start
                 : TimeInterval.greatestFiniteMagnitude
         }
+        saveCommentChapters()
         showsChapterEditor = false
     }
 
@@ -2728,10 +2918,30 @@ private struct BilibiliVideoDetailView: View {
             subtitleLines = []
             let extra = try await BilibiliIOSAPI.shared.chaptersAndSubtitles(bvid: video.bvid, cid: part.cid)
             chapters = extra.chapters
+            editableChapters = BilibiliIOSAPI.savedCommentChapters(bvid: video.bvid, cid: part.cid)
             subtitles = extra.subtitles
             loadedExtras = true
             extrasCID = part.cid
         } catch { self.error = error.localizedDescription }
+    }
+
+    private func saveCommentChapters() {
+        guard let part = selectedPart ?? video.parts.first else { return }
+        do {
+            try BilibiliIOSAPI.saveCommentChapters(editableChapters, bvid: video.bvid, cid: part.cid)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func importCommentChapters() {
+        let imported = BilibiliIOSAPI.commentChapters(from: comments)
+        guard !imported.isEmpty else {
+            error = "未找到带时间点的章节评论"
+            return
+        }
+        editableChapters = imported
+        saveCommentChapters()
     }
 
     private func loadDanmaku() async {
