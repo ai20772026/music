@@ -1276,8 +1276,17 @@ final class BilibiliPlaybackController {
         let id = PlatformMusicAPI.identifier(provider: .netease, kind: "bilibili-audio",
                                              value: "\(reference.bvid):\(reference.cid)")
         let name = part.title.isEmpty ? video.title : "\(video.title) · \(part.title)"
+        let duration: TimeInterval
+        if part.duration.isFinite, part.duration > 1 {
+            duration = part.duration
+        } else if video.duration.isFinite, video.duration > 1 {
+            let pageCount = max(1, video.pages.count)
+            duration = pageCount > 1 ? video.duration / TimeInterval(pageCount) : video.duration
+        } else {
+            duration = 0
+        }
         let song = ProviderSong(id: id, name: name, artists: video.uploader, album: video.title,
-                                coverURL: video.coverURL, duration: video.playbackDuration(for: part), source: .bilibili,
+                                coverURL: video.coverURL, duration: duration, source: .bilibili,
                                 bilibili: reference)
         return try PlatformMusicAPI.shared.register(song)
     }
@@ -2272,6 +2281,11 @@ private struct BilibiliVideoDetailView: View {
     @State private var newFolderTitle = ""
     @State private var loadedExtras = false
     @State private var extrasCID: Int64?
+    @State private var editableChapters: [BilibiliChapter] = []
+    @State private var showsChapterEditor = false
+    @State private var editingChapterID: String?
+    @State private var editingChapterTitle = ""
+    @State private var editingChapterStart = ""
 
     init(video: BilibiliVideo) { _video = State(initialValue: video) }
 
@@ -2479,6 +2493,30 @@ private struct BilibiliVideoDetailView: View {
                             Text("\(Self.time(chapter.start)) · \(chapter.title)")
                         }
                     }
+                } else if !editableChapters.isEmpty {
+                    Section("章节（评论导入）") {
+                        ForEach(editableChapters) { chapter in
+                            Button {
+                                editingChapterID = chapter.id
+                                editingChapterTitle = chapter.title
+                                editingChapterStart = String(format: "%.0f", chapter.start)
+                                showsChapterEditor = true
+                            } label: {
+                                Text("\(Self.time(chapter.start)) · \(chapter.title)")
+                            }
+                        }
+                        if !comments.isEmpty {
+                            Button("重新导入评论章节") {
+                                editableChapters = BilibiliIOSAPI.commentChapters(from: comments)
+                            }
+                        }
+                    }
+                } else if !comments.isEmpty {
+                    Section("章节") {
+                        Button("从带时间点的评论导入章节") {
+                            editableChapters = BilibiliIOSAPI.commentChapters(from: comments)
+                        }
+                    }
                 }
                 if !subtitles.isEmpty {
                     Section("字幕") {
@@ -2530,6 +2568,44 @@ private struct BilibiliVideoDetailView: View {
                 Button("取消", role: .cancel) {}
             } message: {
                 Text("将此视频加入新收藏夹")
+            }
+            .sheet(isPresented: $showsChapterEditor) {
+                NavigationStack {
+                    Form {
+                        TextField("章节时间（秒）", text: $editingChapterStart)
+                            .keyboardType(.numbersAndPunctuation)
+                        TextField("章节标题", text: $editingChapterTitle)
+                    }
+                    .navigationTitle("编辑章节")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("取消") { showsChapterEditor = false }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("保存") {
+                                guard let editingChapterID,
+                                      let index = editableChapters.firstIndex(where: { $0.id == editingChapterID }),
+                                      let start = TimeInterval(editingChapterStart) else {
+                                    showsChapterEditor = false
+                                    return
+                                }
+                                let title = editingChapterTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard start >= 0, !title.isEmpty else { return }
+                                editableChapters[index].start = start
+                                editableChapters[index].title = title
+                                editableChapters.sort { $0.start < $1.start }
+                                for itemIndex in editableChapters.indices {
+                                    editableChapters[itemIndex].end = itemIndex + 1 < editableChapters.count
+                                        ? editableChapters[itemIndex + 1].start
+                                        : TimeInterval.greatestFiniteMagnitude
+                                }
+                                showsChapterEditor = false
+                            }
+                        }
+                    }
+                }
+                .presentationDetents([.medium])
             }
             .task {
                 do {

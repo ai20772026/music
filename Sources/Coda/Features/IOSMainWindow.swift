@@ -287,6 +287,7 @@ private struct OverFullScreenCover<CoverContent: View>: UIViewControllerRepresen
         private var motion: CoverZoomMotion?
         private var isTransitioning = false
         private var syncScheduled = false
+        private var pendingPresentAttempts = 0
 
         /// Brings UIKit in line with the binding. Runs after the current
         /// SwiftUI update and never starts a transition while one is running.
@@ -297,13 +298,23 @@ private struct OverFullScreenCover<CoverContent: View>: UIViewControllerRepresen
                 guard let self else { return }
                 self.syncScheduled = false
                 guard !self.isTransitioning else { return }
-                if self.wantsPresented() { self.present() } else { self.dismiss() }
+                if self.wantsPresented() {
+                    self.present()
+                } else {
+                    self.pendingPresentAttempts = 0
+                    self.dismiss()
+                }
             }
         }
 
         private func present() {
-            guard hosting == nil, let anchor, let window = anchor.view.window,
-                  var top = window.rootViewController else { return }
+            guard hosting == nil, let anchor else { return }
+            guard let window = anchor.view.window,
+                  var top = window.rootViewController else {
+                retryPresentation()
+                return
+            }
+            pendingPresentAttempts = 0
             while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
             let hosting = UIHostingController(rootView: makeContent())
             hosting.modalPresentationStyle = .overFullScreen
@@ -323,6 +334,14 @@ private struct OverFullScreenCover<CoverContent: View>: UIViewControllerRepresen
                     self?.isTransitioning = false
                     self?.sync()
                 }
+            }
+        }
+
+        private func retryPresentation() {
+            guard wantsPresented(), pendingPresentAttempts < 60 else { return }
+            pendingPresentAttempts += 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in
+                self?.sync()
             }
         }
 
@@ -877,7 +896,7 @@ public struct IOSMainWindow: View {
             .preferredColorScheme(settings.appearance.colorScheme)
             .onOpenURL { url in
                 guard NowPlayingActivityLink.matches(url) else { return }
-                player.showNowPlaying = true
+                player.openNowPlaying()
             }
             // `.preferredColorScheme(nil)` does not reliably hand a fixed theme
             // back to the system; set the windows' own style too.

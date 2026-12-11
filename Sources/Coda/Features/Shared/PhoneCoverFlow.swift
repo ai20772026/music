@@ -672,7 +672,7 @@ struct PhoneCoverFlow: View {
             go(to: .songs(.album(id)), forward: true) { openDestination(.album(id)) }
         case .track(let id):
             // The song already playing opens the player instead of starting over.
-            if PlayerService.shared.currentTrack?.id == id { PlayerService.shared.showNowPlaying = true } else { play(item) }
+            if PlayerService.shared.currentTrack?.id == id { PlayerService.shared.openNowPlaying() } else { play(item) }
         }
     }
 }

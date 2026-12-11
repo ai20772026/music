@@ -513,9 +513,15 @@ final class PlayerService: ObservableObject {
     }
 
     private func setTransientSequenceCurrent(_ track: Track) {
-        queue = [track]
-        shuffledQueue = [track]
-        currentIndex = 0
+        if transientSequence.indices.contains(transientSequenceIndex) {
+            queue = transientSequence
+            shuffledQueue = []
+            currentIndex = transientSequenceIndex
+        } else {
+            queue = [track]
+            shuffledQueue = [track]
+            currentIndex = 0
+        }
     }
 
     func playQishuiScene(_ scene: QishuiListeningScene) {

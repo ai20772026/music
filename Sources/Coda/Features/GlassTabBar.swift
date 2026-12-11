@@ -364,14 +364,14 @@ struct IOSMiniPlayerBar: View {
         guard player.hasCurrentTrack else { return }
         #if os(iOS)
         if #available(iOS 18.0, *) {
-            player.showNowPlaying = true
+            player.openNowPlaying()
         } else {
             withAnimation(NowPlayingPresentationMetrics.presentationAnimation) {
-                player.showNowPlaying = true
+                player.openNowPlaying()
             }
         }
         #else
-        withAnimation(AppAnimation.smooth) { player.showNowPlaying = true }
+        withAnimation(AppAnimation.smooth) { player.openNowPlaying() }
         #endif
     }
 }

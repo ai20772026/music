@@ -6,6 +6,23 @@ import Testing
 @Suite("Bilibili video stream selection")
 @MainActor
 struct BilibiliVideoStreamTests {
+    @Test func importsTimestampedCommentChapters() {
+        let comments = [
+            BilibiliComment(id: 1, rootID: 1, parentID: 0, author: "A", message: "01:23 前奏",
+                            likes: 0, isLiked: false, replyCount: 0),
+            BilibiliComment(id: 2, rootID: 2, parentID: 0, author: "B", message: "1:02:03 第二章",
+                            likes: 0, isLiked: false, replyCount: 0),
+        ]
+
+        let chapters = BilibiliIOSAPI.commentChapters(from: comments)
+
+        #expect(chapters.count == 2)
+        #expect(chapters[0].start == 83)
+        #expect(chapters[0].title == "前奏")
+        #expect(chapters[1].start == 3723)
+        #expect(chapters[1].title == "第二章")
+    }
+
     @Test func prefersAVCAndUsesSecureBackupURLs() throws {
         let expected = try #require(URL(string: "https://avc.example/video?token=sample"))
         let response: [String: Any] = [

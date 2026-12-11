@@ -133,8 +133,8 @@ struct BilibiliSubtitleLine: Identifiable, Hashable {
 
 struct BilibiliChapter: Identifiable, Hashable {
     let start: TimeInterval
-    let end: TimeInterval
-    let title: String
+    var end: TimeInterval
+    var title: String
     var id: String { "\(start)-\(end)" }
 }
 
@@ -997,6 +997,49 @@ final class BilibiliIOSAPI {
         var seenStarts = Set<TimeInterval>()
         chapters.removeAll { !seenStarts.insert($0.start).inserted }
         return chapters
+    }
+
+    static func commentChapters(from comments: [BilibiliComment]) -> [BilibiliChapter] {
+        let pattern = #"(?:(\d{1,2}):)?(\d{1,2}):([0-5]\d)(?:\s*[、.-]\s*|\s+)(.+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return [] }
+        var chapters: [BilibiliChapter] = []
+        for comment in comments {
+            let text = comment.message
+            let range = NSRange(text.startIndex..., in: text)
+            for match in regex.matches(in: text, range: range) {
+                guard let minuteRange = Range(match.range(at: 2), in: text),
+                      let secondRange = Range(match.range(at: 3), in: text),
+                      let titleRange = Range(match.range(at: 4), in: text) else {
+                    continue
+                }
+                let hour: Int
+                if match.range(at: 1).location != NSNotFound,
+                   let hourRange = Range(match.range(at: 1), in: text) {
+                    hour = Int(text[hourRange]) ?? 0
+                } else {
+                    hour = 0
+                }
+                let minute = Int(text[minuteRange]) ?? 0
+                let second = Int(text[secondRange]) ?? 0
+                let title = text[titleRange].trimmingCharacters(in: .whitespacesAndNewlines)
+                let start = TimeInterval(hour * 3600 + minute * 60 + second)
+                if !title.isEmpty {
+                    chapters.append(BilibiliChapter(start: start, end: start, title: title))
+                }
+            }
+        }
+        chapters.sort { $0.start < $1.start }
+        var result: [BilibiliChapter] = []
+        for chapter in chapters {
+            guard !result.contains(where: { abs($0.start - chapter.start) < 1 }) else { continue }
+            result.append(chapter)
+        }
+        for index in result.indices {
+            result[index].end = index + 1 < result.count
+                ? result[index + 1].start
+                : TimeInterval.greatestFiniteMagnitude
+        }
+        return result
     }
 
     func subtitleLines(url: String) async throws -> [BilibiliSubtitleLine] {

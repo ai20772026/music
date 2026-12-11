@@ -258,6 +258,18 @@ final class PlayerService: ObservableObject {
 
     var hasCurrentTrack: Bool { currentTrack != nil }
 
+    /// Present the player only when a real track is available.
+    /// Live-Activity and deep-link openings can arrive after playback state
+    /// has been cleared; mounting the full page without a track creates an
+    /// unnecessary empty native presentation and can flash or crash the app.
+    func openNowPlaying() {
+        if hasCurrentTrack {
+            showNowPlaying = true
+        } else {
+            showNowPlaying = false
+        }
+    }
+
     // MARK: - Engine
 
     private let engine = PlaybackEngine()

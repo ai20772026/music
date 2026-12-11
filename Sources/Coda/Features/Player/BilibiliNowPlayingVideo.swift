@@ -12,6 +12,10 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
     @ViewBuilder private let artwork: () -> Artwork
     @StateObject private var playback = BilibiliVideoPlayback()
     @State private var hasDisplayedVideoFrame = false
+    @State private var showsPages = false
+    @State private var pageVideo: BilibiliVideo?
+    @State private var pageSwitchError: String?
+    @State private var isSwitchingPage = false
     @Environment(\.scenePhase) private var scenePhase
 
     private var videoIsPlaying: Bool {
@@ -72,11 +76,53 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
                                 .padding(12)
                                 .background(.ultraThinMaterial, in: Capsule())
                         }
+                        if let pageVideo, pageVideo.pages.count > 1 {
+                            VStack {
+                                Spacer()
+                                HStack {
+                                    Spacer()
+                                    Button {
+                                        showsPages = true
+                                    } label: {
+                                        Label("分P \(pageVideo.pages.count)", systemImage: "list.number")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 7)
+                                            .background(.ultraThinMaterial, in: Capsule())
+                                    }
+                                    .accessibilityLabel("打开视频分P列表")
+                                }
+                            }
+                            .padding(.bottom, 10)
+                            .padding(.trailing, 10)
+                        }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 } else {
                     artwork()
                         .frame(width: geometry.size.width, height: geometry.size.height)
+                    if let pageVideo, pageVideo.pages.count > 1 {
+                        VStack {
+                            Spacer()
+                            HStack {
+                                Spacer()
+                                Button {
+                                    showsPages = true
+                                } label: {
+                                    Label("分P \(pageVideo.pages.count)", systemImage: "list.number")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 7)
+                                        .background(.ultraThinMaterial, in: Capsule())
+                                }
+                                .accessibilityLabel("打开视频分P列表")
+                            }
+                        }
+                        .padding(.bottom, 10)
+                        .padding(.trailing, 10)
+                    }
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
@@ -84,6 +130,20 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
         }
         .task(id: track.identityKey) {
             hasDisplayedVideoFrame = false
+            pageVideo = nil
+            if let reference = track.platformSong?.bilibili {
+                do {
+                    let video = try await BilibiliPlaybackController.shared.videoDetails(
+                        bvid: reference.bvid
+                    )
+                    try Task.checkCancellation()
+                    pageVideo = video
+                } catch {
+                    if !Task.isCancelled { pageVideo = nil }
+                }
+            }
+        }
+        .task(id: track.identityKey) {
             await playback.load(track: track, progress: progress, isPlaying: videoIsPlaying)
         }
         .onChange(of: playback.videoSize) { size in
@@ -100,6 +160,79 @@ struct BilibiliNowPlayingVideo<Artwork: View>: View {
         }
         .onDisappear {
             playback.stop()
+        }
+        .sheet(isPresented: $showsPages) {
+            if let pageVideo, pageVideo.pages.count > 1 {
+                let reference = track.platformSong?.bilibili
+                NavigationStack {
+                    List {
+                        if let pageSwitchError {
+                            Section {
+                                Label(pageSwitchError, systemImage: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.red)
+                            }
+                        }
+                        ForEach(pageVideo.pages) { part in
+                            let isCurrent = part.cid == reference?.cid
+                                && (part.videoBVID ?? pageVideo.bvid) == reference?.bvid
+                            Button {
+                                switchPage(part, in: pageVideo)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text("P\(part.page)")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(minWidth: 38, alignment: .leading)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(part.title.isEmpty ? pageVideo.title : part.title)
+                                            .lineLimit(2)
+                                        Text(BilibiliMetadataFormat.duration(
+                                            pageVideo.playbackDuration(for: part)
+                                        ))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if isCurrent {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(.tint)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isSwitchingPage)
+                            .listRowBackground(isCurrent ? Color.accentColor.opacity(0.12) : Color.clear)
+                        }
+                    }
+                    .navigationTitle("分P列表")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("完成") { showsPages = false }
+                        }
+                    }
+                }
+                .presentationDetents([.medium, .large])
+            }
+        }
+    }
+
+    private func switchPage(_ part: BilibiliVideo.Part, in video: BilibiliVideo) {
+        guard !isSwitchingPage else { return }
+        isSwitchingPage = true
+        pageSwitchError = nil
+        Task {
+            defer { isSwitchingPage = false }
+            do {
+                try await BilibiliPlaybackController.shared.switchPage(
+                    video: video,
+                    to: part,
+                    validatesVideo: false
+                )
+                showsPages = false
+            } catch {
+                pageSwitchError = error.localizedDescription
+            }
         }
     }
 }
