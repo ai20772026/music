@@ -132,7 +132,7 @@ struct BilibiliSubtitleLine: Identifiable, Hashable {
 }
 
 struct BilibiliChapter: Identifiable, Hashable {
-    let start: TimeInterval
+    var start: TimeInterval
     var end: TimeInterval
     var title: String
     var id: String { "\(start)-\(end)" }
